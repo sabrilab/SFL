@@ -444,9 +444,10 @@ export type MiseJaquette = (typeof JAQUETTE.mises)[number];
 
 /**
  * Ce que paie l'adhésion aujourd'hui (Bola, 10/12) : la saison en cours s'arrête à la J12 (27/12) et ses dimanches
- * restent gratuits ; payer réserve la place pour la Saison officielle 1, prévue fin janvier, début février.
+ * restent gratuits ; payer réserve la place pour la Saison officielle 1. Son premier dimanche est le 7 février (Bola,
+ * 27/12 ; saison-officielle.ts, SAISON_OFFICIELLE, la même date dans bola-plus-check.ts). Avant : « fin janvier ».
  */
-export const RESERVATION_SAISON = "Ta place pour la Saison officielle 1, fin janvier" as const;
+export const RESERVATION_SAISON = "Ta place pour la Saison officielle 1, le 7 février" as const;
 
 /** La ligne de tête de la carte SFL, à part des autres (Sabri, 28/11 : « en premier 18 journées, chaque dimanche, Sunday Five League », pour aller au Pépite d'Or ; Bola, 07/12 : « 32 journées sur l'année »). */
 export const SAISON_SFL = { titre: "32 journées sur l'année", ligne: "Chaque dimanche · Sunday Five League", but: "Jusqu'au Pépite d'Or." } as const;

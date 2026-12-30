@@ -102,6 +102,7 @@ import {
   lireEssais,
   montant,
   prix,
+  RESERVATION_SAISON,
   sourcesVisuel,
   type Avantage,
   type Visuel,
@@ -111,6 +112,8 @@ import { voitBolaPlus, COLLECTOR_TOTAL, STATUTS_COLLECTOR, collectorRestants, li
 import { createHmac } from "node:crypto";
 import { signatureValide } from "../src/lib/server/stripe.server";
 import { FIN_PREMIERS_JOUEURS, FIN_SAISON_EN_COURS, casesDe, resteAvant, resteCourt } from "../src/lib/sfl/compte-a-rebours";
+import { labelDateFr } from "../src/lib/sfl/convocation-temps";
+import { SAISON_OFFICIELLE } from "../src/lib/sfl/saison-officielle";
 import { abonnementRequis, apresJourneeGratuite, journeesJoueesPar } from "../src/lib/sfl/sfl-payant";
 import { clotureDesReponses, finDite, palierDeRelance, refDeRelance, TEXTES_RELANCE } from "../src/lib/sfl/relance-bola-plus";
 
@@ -353,6 +356,8 @@ async function banc() {
   assert.equal(resteCourt(resteAvant(FIN13, FIN13 - 65_500)), "01 min 05 s", "arrondi vers le bas");
   const apres = resteAvant(FIN13, FIN13 + 1);
   assert.ok(apres.fini && !apres.dernierJour && apres.jours === 0 && apres.secondes === 0, "après la fin : terminé, jamais négatif");
+  // 0 ter · Ce que paie l'adhésion : la ligne dit le premier dimanche de la saison officielle.
+  assert.equal(RESERVATION_SAISON, `Ta place pour la Saison officielle 1, le ${labelDateFr(new Date(`${SAISON_OFFICIELLE.du}T12:00:00Z`))}`);
   // 0 quater · Les maillots collector (03/12) : 100, jamais sous 0 ni au-dessus (sans nom depuis le 07/12).
   assert.equal(COLLECTOR_TOTAL, 100);
   assert.deepEqual([0, 37, 99, 100, 140, -3, 2.7].map(collectorRestants), [100, 63, 1, 0, 0, 100, 98]);
