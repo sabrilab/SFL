@@ -177,6 +177,12 @@ export const COUREUR = { de: [1.8, 2.1], flechi: 36 * DEG, tendu: 17 * DEG, roul
  */
 export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 0.7, arret: 0.05, avance: 0.08, tour: 0.7 };
 
+/**
+ * (30/12) Deux jambes côte à côte (ecarterJambes) : libre (m), de l'axe d'un tibia à l'autre, au moins ; le pied en l'air s'écarte à vite (m/s), de max (m)
+ * au plus, et revient à rend ; tourne (rad/s) : le côté où passe chacune ; les genoux s'ouvrent de genou (rad)
+ * au plus, à ouvre (rad/s), peu quand tourner autour de la jambe ne les écarte pas (mou, m²).
+ */
+export const COTE = { libre: 0.115, vite: 5, rend: 1, max: 0.14, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
@@ -257,6 +263,7 @@ export function creerJambes(perso) {
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
+      eK: 0, eG: 0, eX: 0, eZ: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes)
       cote: false, cx: 0, cz: 0, contour: 0, // (le côté par où il contourne l'autre jambe, et de combien : contourner)
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, retard: 0, tard: 0, garde: false, finDans: null, dessus: 0, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
@@ -1065,6 +1072,9 @@ export function creerJambes(perso) {
       P.vif = P.enTouche || P.jete || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
       P.repli = clamp((P.repli ?? 0) + (!FG && !P.sol && P.wC <= 0 && !P.veutTouche && ctx.libre >= 1 ? 1 : -1) * dt / 0.08, 0, 1);
       if (!P.sol) replier(P, P.repli);
+    }
+    ecarterJambes(FG, dt);
+    for (const P of pieds) {
       jambe(P, qHanches, dt);
       // (23/12, Bola : « un jeu triple A ») les os de la jambe telle qu'on la voit, pour ce qui les lit avant le rendu : l'ombre sous
       // les pieds, celles des lampes, les marques dans l'herbe, le ballon qui s'écrase. Ils lisaient la jambe d'avant ce calcul : les
@@ -1150,6 +1160,8 @@ export function creerJambes(perso) {
       if (suite && P.tord != null) { const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { P.tordV += (T.vite * T.vite * (r - P.tord) - 2 * T.vite * P.tordV) * h; P.tord += P.tordV * h; } } else { P.tord = r; P.tordV = 0; }
       if (!P.poleOk && Math.abs(P.tord) > 1e-3) p2.applyAxisAngle(nv, P.tord);
     }
+    (P.dirN ??= V()).copy(p2);
+    if (!P.poleOk && Math.abs(P.eG) > 1e-3) p2.applyAxisAngle(nv, P.eG); // (l'autre jambe est là : ecarterJambes)
     // (22/12) la cuisse ne vrille pas : presque tendue, la jambe n'a plus de plan net et le genou changeait de côté en une image
     // (110° au départ d'un trébuchement) ; il tourne autour de la jambe à 1 400° par seconde au plus
     if (suite) {
@@ -1400,6 +1412,53 @@ export function creerJambes(perso) {
     P.out.x = Li.x + x * cs + z * sn; P.out.z = Li.z + z * cs - x * sn;
     return th;
   }
+  const Je = { k: [V(), V()], n: [V(), V()], g: [V(), V()], r: V(), a: V(), b: V(), t: [0, 0], u: 0, tu: 1 };
+  /** Le genou de la jambe i, là où la cinématique inverse le mettra (avec sa direction de l'image d'avant), et ce qu'il fait (g) quand il tourne d'un radian autour de la jambe. */
+  function genouPrevu(P) {
+    const n = Je.n[P.i].copy(P.out).sub(P.H), D = clamp(n.length(), Math.abs(P.lc - P.lt) + 0.02, (P.lc + P.lt) * 0.999); n.normalize();
+    const cA = clamp((P.lc * P.lc + D * D - P.lt * P.lt) / (2 * P.lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA), d = P.dirN ?? P.dirG, k = Je.k[P.i];
+    k.copy(d).addScaledVector(n, -d.dot(n)).normalize(); Je.g[P.i].crossVectors(n, k).multiplyScalar(P.lc * sA);
+    k.multiplyScalar(P.lc * sA).addScaledVector(n, P.lc * cA).add(P.H);
+  }
+  /** Où deux segments sont le plus près l'un de l'autre : la part de chacun (Je.t), et le vecteur du second au premier (Je.r). */
+  function plusPres(a0, a1, b0, b1) {
+    const u = Je.a.copy(a1).sub(a0), v = Je.b.copy(b1).sub(b0), w = Je.r.copy(a0).sub(b0), a = u.dot(u), e = v.dot(v), f = v.dot(w), c = u.dot(w), b = u.dot(v), n = a * e - b * b;
+    let s = n > 1e-9 ? clamp((b * f - c * e) / n, 0, 1) : 0, t = (b * s + f) / e;
+    if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+    Je.t[0] = s; Je.t[1] = t; w.addScaledVector(u, s).addScaledVector(v, -t);
+  }
+  /**
+   * (30/12) Deux jambes ne se rentrent pas dedans. Un pied en l'air passait bien à côté de l'autre (contourner), pas son mollet ni son genou : au pas, au
+   * trot, en tournant, un tibia traversait l'autre une vingtaine de fois par minute et par joueur. Le pied en l'air s'écarte ; ce qu'il ne peut pas donner
+   * (il va toucher la balle, il se pose, les deux sont posés), les genoux le donnent : ils s'ouvrent autour de la jambe, le pied n'en sait rien.
+   */
+  function ecarterJambes(FG, dt) {
+    const [A, B] = pieds, L = COTE.libre, libre = (P) => !P.sol && P.wC <= 0.4 && !(FG && (FG.auBallon(P.i) || FG.contact(P.i))), la = libre(A), lb = libre(B), r = Je.r;
+    let ga = 0, gb = 0, w = 0; Je.tu += dt;
+    if (e.libre >= 1) {
+      genouPrevu(A); genouPrevu(B); plusPres(A.out, Je.k[0], B.out, Je.k[1]);
+      const hu = Math.hypot(r.x, r.z), a = Math.atan2(r.x, r.z), ta = Je.t[0], tb = Je.t[1];
+      if (Je.tu > 0.08) Je.u = hu > 0.02 ? a : Math.atan2(A.H.x - B.H.x, A.H.z - B.H.z); else if (hu > 0.02) Je.u = angle(Je.u + clamp(angle(a - Je.u), -COTE.tourne * dt, COTE.tourne * dt));
+      Je.tu = 0; const ux = Math.sin(Je.u), uz = Math.cos(Je.u);
+      const n = r.x * ux + r.z * uz, reste = L * L - (r.x * r.x + r.y * r.y + r.z * r.z - n * n), but = reste > 0 ? Math.sqrt(reste) - n : 0;
+      for (const P of pieds) { P.eX = P === A ? ux : -ux; P.eZ = P === A ? uz : -uz; }
+      if (but > 0) {
+        if (la || lb) w = Math.min(COTE.max, but / (1 - 0.5 * (la && lb ? (ta + tb) / 2 : la ? ta : tb)));
+        // (ce que le pied en l'air ne donne pas à cette image : les genoux s'ouvrent)
+        const fait = (la ? glisser(A, w * (lb ? 0.5 : 1), dt) * (1 - 0.5 * ta) : 0) + (lb ? glisser(B, w * (la ? 0.5 : 1), dt) * (1 - 0.5 * tb) : 0), manque = but - fait;
+        const qa = ta * (Je.g[0].x * ux + Je.g[0].z * uz), qb = -tb * (Je.g[1].x * ux + Je.g[1].z * uz), q = qa * qa + qb * qb;
+        if (manque > 0.002) { ga = clamp((manque * qa) / (q + COTE.mou), -COTE.genou, COTE.genou); gb = clamp((manque * qb) / (q + COTE.mou), -COTE.genou, COTE.genou); }
+      }
+    }
+    for (const P of pieds) {
+      P.eG += clamp((P === A ? ga : gb) - P.eG, -COTE.ouvre * dt, COTE.ouvre * dt);
+      if (P.sol) { P.eK = 0; continue; } // (posé : sa place compte déjà l'écart)
+      P.eK = glisser(P, P === A ? (la ? w * (lb ? 0.5 : 1) : 0) : lb ? w * (la ? 0.5 : 1) : 0, dt);
+      if (P.eK > 0) { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.out.x += P.eX * k; P.out.z += P.eZ * k; }
+    }
+  }
+  /** L'écart du pied en l'air, à cette image, s'il va vers k. */
+  const glisser = (P, k, dt) => P.eK + clamp(k - P.eK, -COTE.rend * dt, COTE.vite * dt);
   /**
    * Le tibia non plus : un pied en l'air passe à côté de la balle, pas la jambe au travers.
    * (22/12) Le côté par où elle l'évite est gardé d'une image à l'autre et tourne à 900° par seconde au plus, comme celui du pied ;
