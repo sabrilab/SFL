@@ -1981,6 +1981,14 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   de jour clair à la hanche levée. `protege.py <pièces> .0045 .0035` : la plaque a une vraie épaisseur, et les points de la chaussette glissent de part et d'autre de son bord. Garder les normales de la jambe, lissées, et
   laisser le shader (`BAS`, `sdP`) dessiner le bord : recalculées, elles montrent des stries en biais. `HAUT` (`protege.py`) et `yC - 0.3775` (`BAS`) sont le même nombre.
   *Perdus avant* : la plaque sans ces points calés (jury 98, 1 sur 3, « une arête torsadée, une corde sous le tissu ») ; le cuir noir plus sombre avec un filet clair à la semelle (jury 97, 1 sur 3, « les lacets se noient dans le noir »).
+- **À l'accueil, un joueur net et des blancs qui se lisent** (30/12, jury 103, 3 sur 3 ; accueil, debout, couché, hippodrome). L'accueil dessinait son joueur comme un match, à 1,5 point par point d'écran : la
+  moitié d'un iPhone. `NET` (`match.js`, à côté de `dims`) le porte à 2,5 au plus, 1,6 million de pixels au plus ; pas pour le réglage `jeu`. Si plus d'une image sur quatre dépasse 40 ms, un palier de moins (un écran
+  bridé à 30 images par seconde, 33 ms, ne le déclenche pas). Le régime n'est pas nourri pendant ce temps. La taille du match se reprend sous le choix de la map ou l'affiche (`couvert`), 700 ms après la dernière image :
+  accueil, Dribbles, retour, JOUER, match : 1861 × 860, 1266 × 585, 1861 × 860, 1266 × 585, et aucun programme lié en route. La grande lampe passe de 12,4 à 8, le seuil du halo monte à 1,5 (à l'accueil seulement).
+  Dans `joueur-sculpte.js`, le blanc du tissu et la peau plafonnent en douceur vers 1 après l'exposition (genou à 0,62) : au-dessus de la moitié du seuil, le halo prend déjà. L'exposition est lue à la compilation :
+  un renderer, un stade.
+  *Perdus avant, sur le joueur en match* : lacets élargis (jury 100), peau moins saturée (jury 101), revers de chaussette en deux plis (jury 102, « deux anneaux empilés »), 1 sur 3 chaque fois. Une « chaussette
+  mordue » vue par les juges était en fait une jambe dans l'autre : corrigé dans les jambes (`rendu/jambes.js`), pas dans la forme.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.

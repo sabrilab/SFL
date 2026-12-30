@@ -248,9 +248,14 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     : faible ? 'jeu' : petit ? 'jeuTel' : puissant ? 'jeuUltra' : 'jeuPlein';
   const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' || (mode === 'eleve' && petit) ? 2 : qualite === 'jeu' ? (petit ? 1.25 : 1) : 1.5);
   let echelle = 1; // la définition adaptative
+  // (30/12, l'accueil posé à côté de l'image de Bola : son joueur y était dessiné à la moitié de la définition d'un iPhone, le col crénelé, « SFL » et
+  // « BOLA » illisibles) à l'accueil, un joueur ou deux et rien qui court : jusqu'à 2,5 points par point d'écran, 1,6 million de pixels au plus. Si les
+  // images traînent (une sur trois au-delà de 40 ms), un palier de moins, et la page s'en souvient ; le match, lui, garde son régime.
+  const NET = { paliers: qualite === 'jeu' ? [1] : [2.5, 2, 1], palier: 0, actif: false, n: 0, lentes: 0, avant: 0 };
+  const gainNet = (w, h) => Math.max(1, Math.min(NET.paliers[NET.palier], window.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))) / pr);
   const dims = () => {
-    const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
-    return [w, h, Math.max(1, Math.round(w * pr * echelle)), Math.max(1, Math.round(h * pr * echelle))];
+    const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1, k = pr * (NET.actif ? gainNet(w, h) : echelle);
+    return [w, h, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
   };
   let [cw, ch, W, H] = dims();
   // (14/12) en réalité augmentée (8th Wall dans Safari, l'app iPhone ARKit), la caméra est derrière la page : un rendu
@@ -1356,7 +1361,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   // petite, froide, son ombre. Seulement sur les joueurs (rendu/lumiere.js) : le décor garde la sienne.
   const lumiereDecor = pl.scene.userData.lumiere ?? null, lumiereSalon = lumiereDecor && (() => {
     const dos = lumiereDecor.lampes.map((l, i) => [l, lumiereDecor.eclats[i], l[3] ? 1.7 : 1]).filter(([l]) => l[0] < 0).slice(0, 2);
-    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[12.4, 11.9, 11.1], [2.1, 2.7, 3.7], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
+    return { ...lumiereDecor, lampes: [[2.8, 2.9, 1.8, 1], [2.6, 1, -2.4, 1], ...dos.map(([l]) => l)], eclats: [[8.0, 7.6, 7.0], [1.4, 1.7, 2.2], ...dos.map(([, e, k]) => e.map((c) => c * k))] };
   })();
   /** La caméra du salon (repère du jeu, posée par versMondeJeu) ; la place du « + » à l'écran, pour la page. */
   function cameraVitrine() {
@@ -1514,9 +1519,11 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (chacun vient d'être posé à sa place, d'un coup : un ralenti ne commence pas avant)
     if (A && RL.etat === 'direct') viderTampon(tampon);
   }
+  const SEUIL = pl.image.reglages.seuil;
   function majCamera(dt) {
     const M = m(); if (!tirVu?.coin) viderDevant(null);
     const salon = vitrineActive(); if (lumiereDecor) pl.scene.userData.lumiere = salon ? lumiereSalon : lumiereDecor;
+    const seuil = salon ? Math.max(1.5, SEUIL) : SEUIL; if (seuil !== pl.image.reglages.seuil) pl.image.regler({ seuil }); // (30/12, le jury : « un liseré orangé autour des bras ») à l'accueil, la peau éclairée ne fait plus de halo sur le fond noir
     if (salon) { cameraVitrine(); return; }
     if (ecole.prete) {
       ecole.cadrer(vus, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), camera.aspect, dt, cam.pos, cam.regard);
@@ -1888,11 +1895,19 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // (gelée par le banc : c'est avancer(n) qui fait les pas et le rendu)
     if (gele) return;
     // (29/12) le choix de la map ou le chargement couvre l'écran (page.tsx) : rien à dessiner dessous, l'image du menu garde tout le téléphone
-    if (couvert && (m().phase === 'attente' || m().phase === 'fin')) { horloge.update(ms); horloge.getDelta(); manettes.lire(ms / 1000, m()); return; }
+    if (couvert && (m().phase === 'attente' || m().phase === 'fin')) {
+      if (NET.actif && ms - NET.avant > 700) { NET.actif = false; taille(); } // (la taille du match se reprend ici, sous l'affiche, pas à l'engagement)
+      horloge.update(ms); horloge.getDelta(); manettes.lire(ms / 1000, m()); return;
+    }
     const seRegle = regime && !renderer.xr.isPresenting;
     if (seRegle && regime.saute(ms)) return;
     // (avant de dessiner : changer la définition efface la toile)
-    if (seRegle) regime.image(ms, js);
+    const accueil = niveau < 2 && gainNet(cw, ch) > 1 && vitrineActive();
+    if (accueil !== NET.actif) { NET.actif = accueil; NET.n = NET.lentes = 0; NET.avant = 0; taille(); }
+    if (accueil) {
+      if (NET.avant && ++NET.n > 12 && ms - NET.avant > 40) NET.lentes++;
+      NET.avant = ms; if (NET.n >= 60) { if (NET.lentes > 16 && NET.palier < NET.paliers.length - 1) { NET.palier++; taille(); } NET.n = NET.lentes = 0; }
+    } else if (seRegle) regime.image(ms, js);
     mesure?.image(ms, js);
     const debut = performance.now();
     faireImage(ms);
