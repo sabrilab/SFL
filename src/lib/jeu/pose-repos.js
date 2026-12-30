@@ -3,7 +3,7 @@
 // (jambes écartées, bras tendus et symétriques) s'en va. Sert à l'aperçu de « Ton joueur ».
 import * as THREE from 'three';
 import { creerGestuelle } from './rendu/gestuelle.js';
-import { CALME, creerDoigts } from './rendu/doigts.js';
+import { creerDoigts } from './rendu/doigts.js';
 import { creerPose } from './rendu/pose.js';
 import { CONTACT } from './joueur-sculpte.js';
 
@@ -19,6 +19,13 @@ const POSE_D = [
   ['leftarm', Z, -6.5], ['leftarm', X, -5], ['leftforearm', X, -17], ['leftforearm', Y, 4], ['leftforearm', Z, -2],
   ['rightarm', Z, 4.5], ['rightarm', X, 5], ['rightforearm', X, -13], ['rightforearm', Y, -4], ['rightforearm', Z, 1],
 ];
+
+/**
+ * (30/12, jury 65, 2 sur 3) La main de celui qui attend, comme celle du joueur en noir de l'image de Bola : les doigts tombent, longs, à peine pliés et presque joints, le pouce le long de l'index.
+ * Le corps a déjà les doigts courbes au repos : celle du match (CALME, rendu/doigts.js) s'y ajoutait, et debout sans bouger cela faisait « des mains en griffe ». En pleine course, c'est elle qui reste
+ * la bonne : celle-ci y faisait « une palette ». Mêmes unités (degrés, rendu/doigts.js).
+ */
+const ATTEND = { index: [-2, 13, 8], middle: [4, 18, 9], ring: [9, 22, 10], pinky: [13, 23, 11], thumb: [10, 14, 15], serre: 1.4, pouce: 40 };
 
 /** (26/12) Les bras de ces poses-là : les mêmes gestes qu'en match (rendu/gestuelle.js), tenus. */
 const FICHES = {
@@ -63,7 +70,7 @@ function croiser(T, miroir) {
 /** { retirer() avant le mixer, poser() après } : ce qu'on ajoute est toujours ôté d'abord, donc rien ne s'accumule. */
 export function creerPoseRepos(perso, miroir = false, attitude = null) {
   const POSE = miroir ? POSE_D.map(([n, axe, deg]) => [n.startsWith('left') ? n.replace('left', 'right') : n.replace('right', 'left'), axe, axe === X ? deg : -deg]) : POSE_D; // (25/12) deux joueurs sur trois ne s'appuient pas sur la même jambe
-  const G = FICHES[attitude] ? creerGestuelle(perso, { fiches: FICHES }) : null, D = creerDoigts(perso, { calme: CALME }), croises = attitude === 'brasCroises', T = G ? creerPose(perso) : null;
+  const G = FICHES[attitude] ? creerGestuelle(perso, { fiches: FICHES }) : null, D = creerDoigts(perso, { calme: ATTEND }), croises = attitude === 'brasCroises', T = G ? creerPose(perso) : null;
   const noms = G ? Object.keys(perso.os).filter((n) => !/hand./.test(n)) : [...new Set(POSE.map((p) => p[0]))]; // (les doigts, eux, se reposent d'eux-mêmes)
   const os = noms.map((n) => perso.os[n]).filter(Boolean), avant = os.map((b) => b.quaternion.clone());
   const q = new THREE.Quaternion(), w = new THREE.Quaternion(), r = new THREE.Quaternion(), a = new THREE.Vector3();

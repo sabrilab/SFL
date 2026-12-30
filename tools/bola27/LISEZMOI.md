@@ -1925,6 +1925,24 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   dans le nuanceur de la peau, entre x = 0,618 et 0,670 au repos ; plus bas, il se tord sur la base du pouce.
   - *Essayé et perdu* (61, 0 sur 3) : la chaussure en une seule pente de la pointe à la languette (`pente.py`, mesurée sur la chaussure blanche de l'image). Troisième fois qu'un bout plus bas perd : « un coin »,
     « la chaussure plate dont le client se plaint ». Le bout reste rond et plein.
+- **Le cuir satiné** (30/12, jury 64 : 2 sur 3, le troisième à égalité). Un seul reflet large et doux sur le dessus de la chaussure, pris surtout sur la forme lisse (`vNormal`, un quart de relief), pas sur les
+  plis : « on lit un pied dedans », « plus près du cuir de l'objectif ». Le dessous des doigts est moins brun.
+  - *Essayé et perdu* (63, 1 sur 3) : le même reflet pris sur les plis du cuir (« fripé ») et une ligne de couture dessinée au-dessus de l'ourlet du maillot.
+- **La main qui attend, le nom sous les épaules, le poignet sans stries** (30/12, jury 65 : 2 sur 3). *La main* de l'aperçu (`ATTEND`, `pose-repos.js`) : le corps a déjà les doigts courbes au repos, les angles
+  s'y ajoutent ; presque à zéro, la main tombe, longue, comme celle de l'image. En pleine course elle fait « une palette » : le match garde `CALME`. *Le nom* (`M.plaque`, `maillot.js`) : centré à 1,374, sous la ligne
+  des épaules, lettres de 52 mm ; à 1,408 il montait vers le col et ses lettres se couchaient. Le bas du numéro reste dans la plaque (sinon il est coupé net). *Le poignet* : `poignetdoux.py <pièces> 40` fond les
+  normales et l'ombre de l'avant-bras à la main, la forme ne bouge pas (« des stries claires », « des griffures » avant).
+  - *Essayés et perdus* (66 et 67, 0 sur 3 chacun) : la chaussure plus longue et plus étroite, mesurée sur l'image (28 cm), « plate, allongée, une barque » ; la semelle pleine à petits crampons, comme sur
+    l'image, « une basket de salle », « crampons effacés ». La forme de la chaussure est arrêtée : ronde, compacte, bout haut, vrais crampons coniques. Bout plus bas (trois fois), plus long, crampons fins : ne plus y revenir.
+- **Un bras plus fin, d'une seule ligne** (30/12, jurys 68 à 71 : 2 sur 3 à chaque fois). *Mesuré sur l'image* : le bras du joueur en noir garde presque la même largeur de la manche à l'avant-bras ; le nôtre
+  bombait sous la manche puis se pinçait au coude (« un bras de culturiste », « deux boudins emboîtés »). `brasfin.py <pièces> .93 .92 10 .95 .13` : bras et avant-bras 7 % plus minces autour de leur axe, la pointe du
+  coude fondue, le biceps qui rentre et le pli du coude qui se remplit (`pli`) ; puis `poignetdoux.py <pièces> 45 .40 .68` : la tache sombre au creux du coude et l'arête de l'avant-bras se fondent. Le juge contraire dit
+  « un tube » : à `pli` = .22 ils le disaient tous les trois, .13 garde un galbe. Un coude épaissi autour de l'os (`coude` > 1) fait une bosse dehors : remplir le pli, pas l'os.
+  *Le grand revers de la chaussette* (30/12, jury 72, 3 sur 3, tenue 5,8 → 7) : sur l'image de Bola, le revers fait 9 cm et se replie par-dessus la chaussette ; le nôtre en faisait 4. `grandrevers.py <pièces>` repose huit
+  anneaux (mêmes points, mêmes triangles), le bord descend de y = 0,447 à 0,400 et s'écarte de 4,5 mm. Les ombres `a` des pièces vont de 0 à 255. Dans `BAS` : deux bandes de 1,7 cm dans le revers de la chaussette blanche, la
+  lune de Bola sous le revers de la noire, un peu vers l'extérieur (trop de côté, la silhouette la mange ; un creux trop fermé fait un œil).
+  *La lune du short* (jury 73, 3 sur 3) : la même, en bas de la jambe droite, l'étiquette SFL reste sur la gauche. Le genou lissé dans le même essai a été jugé « trop lisse » (2 sur 3 préfèrent l'ancien) : il n'est pas gardé.
+  *L'aisselle du maillot blanc* (jury 74, 3 sur 3) : l'ombre cuite dans la forme et l'ombre portée se cumulaient en une tache bleu marine ; sur le blanc, la première s'allège de 72 % sous le bras.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
