@@ -1994,6 +1994,17 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   de la peau passait pour du fond, et le disque l'étalait. Chaque pixel du bloc (2 × 2 ou 4 × 4) est lu en son centre. Au bloc de 2, celui des fêtes et des ralentis d'un téléphone, l'image et le scintillement ne changent pas (11,48 avant et après).
   *Perdus avant, sur le joueur en match* : lacets élargis (jury 100), peau moins saturée (jury 101), revers de chaussette en deux plis (jury 102, « deux anneaux empilés »), 1 sur 3 chaque fois. Une « chaussette
   mordue » vue par les juges était en fait une jambe dans l'autre : corrigé dans les jambes (`rendu/jambes.js`), pas dans la forme.
+- **À l'accueil, la pose de son image, un pied sur le ballon** (30/12, jury 107, 3 sur 3, la pose passe de 3 à 7,5). `rendu/pose-accueil.js` : chaque os, relevé sur le joueur témoin (même pose, même cadrage que l'image de Bola),
+  posé d'un coup après l'animateur, avant le tissu ; il ôte la pose avant que l'animateur repasse (`retirer`), rien n'en reste au coup d'envoi. Par-dessus : la respiration (colonne, épaules, nuque), et la jambe gauche qui vise
+  le dessus du ballon, quelle que soit la taille du joueur ; le pied le fait rouler de deux centimètres. Le ballon y est à sa vraie taille (en match il est grossi). Vu de 8° de côté, où que soit la caméra.
+  Vérifié à deux, debout, après un match. Le poing tourné de 50° : on voit le dos de la main et les doigts repliés ; les taches d'ombre des pieds 1,7 fois plus larges (`ombres.contact`) : la chaussure cachait la sienne.
+- **Des contours lisses devant le fond flou** (30/12, jury 108, 3 sur 3). Le FXAA lissait l'image nette, puis le fond flou, posé par-dessus au pixel près, recoupait le joueur en escalier. Il lit maintenant l'image avec son fond
+  (`brute`, `rendu/image.js`) : accueil, fêtes et ralentis. En jeu, sans flou, le programme est le même.
+- **SFL et BOLA à la taille du vrai maillot** (30/12, jury 108) : 8 et 9,2 cm au lieu de 5,2 et 6,4 (planche K-maillots : 17 % et 20 % de la poitrine), le sigle plus grand dans son écusson. Le petit SFL du short, illisible, est parti ; il reste la lune.
+- **Une peau brune, pas saumon** (30/12, jury 109, 3 sur 3 ; à l'accueil seulement, `uSalon`). Avant-bras 169-122-94 chez Bola, 187-131-104 chez nous : la lumière rendue par la peau est ramenée vers le brun, ses clairs et ses ombres
+  rapprochés. En match, la même idée avait perdu (jury 101).
+  Le tout contre la version en ligne de 23 h 59 (jury 110, 3 sur 3) : pose 2,5 → 7,3, corps 4,2 → 6,2, tenue 5 → 6,5, chaussures 5 → 6,5. Reste, disent les juges : le poing qui ne pèse pas sur la cuisse, le genou levé trop bas, les plis du maillot dans le noir.
+  *Perdue* : une chaussure au col plus bas, décollé et bordé de blanc (`colchauss.py`, jurys 105 et 106, 3 voix sur 6, « une coque posée sur la chaussette »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
