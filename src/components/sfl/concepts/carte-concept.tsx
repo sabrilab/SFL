@@ -11,6 +11,11 @@
 // dernier arrivé (concepts.ts, faceAFace) ; un côté libre garde son chiffre.
 // La finale est la même carte, la nuit : tout noir, les chiffres en jaune.
 //
+// Le 11 contre 11 (Bola, 30/12/2026 : « un vrai match amical, mais sur un grand
+// terrain ») : « 11 » contre « 11 », la coupe au travers, et les deux équipes
+// devant, en diagonale vers leur point de fuite (lib/sfl/perspective.ts) ;
+// chaque « Je viens » y ajoute un visage. Les équipes : lib/sfl/onze.ts.
+//
 // Un concept sans dessin à lui écrit son nom en lettres. Pas encore publié, sa
 // carte est voilée et dit « Caché » : seul un admin la voit.
 
@@ -19,7 +24,10 @@ import { EyeOff } from "lucide-react";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
 import { Buste } from "@/components/sfl/matchs/affiches";
 import { buste } from "@/lib/sfl/bustes";
-import { estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
+import { equipesDe, estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
+import type { Camp } from "@/lib/sfl/maillots";
+import { completer, photoDuOnze } from "@/lib/sfl/onze";
+import { rangee } from "@/lib/sfl/perspective";
 import { cn } from "@/lib/utils";
 
 const detoure = (nom: string) => !!buste(nom, "Noirs");
@@ -39,6 +47,34 @@ function UnContreUn({ c, moi, grand }: { c: ConceptLu; moi: string; grand?: bool
         <span className="cc__un">1</span>
         {droite && <Buste key={droite} nom={droite} camp="Blancs" place={DROITE} grand={grand} sansSilhouette />}
       </span>
+    </span>
+  );
+}
+
+/** Le premier de chaque équipe, contre la coupe ; les suivants s'enfoncent vers le bord. */
+const DEVANT = { x: 62, y: 53, f: 21 };
+
+function OnzeContreOnze({ c, moi, grand }: { c: ConceptLu; moi: string; grand?: boolean }) {
+  // Les équipes publiées ; avant, un camp après l'autre, dans l'ordre d'arrivée.
+  const places = equipesDe(c) ?? completer({}, venusDe(c).map((nom) => ({ nom })));
+  return (
+    <span className="am cc cc--onze" data-nuit={estFinale(c) || undefined}>
+      {(["Noirs", "Blancs"] as const).map((camp: Camp) => {
+        const noms = photoDuOnze(places, camp, moi, detoure);
+        const rang = rangee(noms.length, DEVANT, { sens: 1, pas: 0.62, raison: 0.82 });
+        return (
+          <span key={camp} className="cc__cote" data-cote={camp === "Noirs" ? "gauche" : "droite"}>
+            {/* Les quatre chiffres des deux côtés : la coupe les traverse et en change la couleur. */}
+            <span className="cc__onze">11</span>
+            <span className="cc__onze" data-droite>
+              11
+            </span>
+            {noms.map((nom, i) => (
+              <Buste key={nom} nom={nom} camp={camp} place={camp === "Noirs" ? { ...rang[i], x: 100 - rang[i].x } : rang[i]} rang={i} grand={grand && i < 3} sansSilhouette />
+            ))}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -79,6 +115,8 @@ export function CarteConcept({
     <span className={cn("am-vignette", cache && "cc-cachee")} style={{ width: grand ? 300 : LARGEUR_CONCEPT, paddingBottom: venus.length ? 15 : undefined }}>
       {c.face === "1c1" ? (
         <UnContreUn c={c} moi={moi} grand={grand} />
+      ) : c.face === "11c11" ? (
+        <OnzeContreOnze c={c} moi={moi} grand={grand} />
       ) : (
         <span className="am cc" data-nuit={estFinale(c) || undefined}>
           <span className="cc__mots" style={{ fontSize: `${tailleDesMots(c.nom)}cqw` }}>

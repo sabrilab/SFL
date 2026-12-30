@@ -17,9 +17,10 @@ import { supabase } from "@/lib/supabase";
 import { conceptsDemo, ecrireDemo, FAUX_JOUEUR } from "@/lib/sfl/concepts-demo";
 import { isHidden } from "@/lib/sfl/hidden";
 import { heureLisible } from "@/lib/sfl/moment-du-match";
+import { lirePlaces, retirer, type Places } from "@/lib/sfl/onze";
 
 /** Les dessins de carte. */
-export const FACES = { "1c1": "1 contre 1", mots: "Le nom en lettres" } as const;
+export const FACES = { "1c1": "1 contre 1", "11c11": "11 contre 11", mots: "Le nom en lettres" } as const;
 export type Face = keyof typeof FACES;
 
 export interface Concept {
@@ -48,6 +49,8 @@ export type ReponseConcept = "present" | "absent";
 /** Un concept et ses réponses, par nom de saison, dans l'ordre d'arrivée. */
 export interface ConceptLu extends Concept {
   joueurs: { id: string; name: string; reponse: ReponseConcept }[];
+  /** Au 11 contre 11 : la feuille que l'admin compose (onze.ts). Pas encore publiée, lui seul la reçoit ; null sinon. */
+  feuille: { places: Places; publiee: boolean } | null;
 }
 
 export type ReglagesConcept = Omit<Concept, "id">;
@@ -61,6 +64,9 @@ export const estFinale = (c: Pick<Concept, "etape">) => /finale/i.test(c.etape ?
 
 /** Ceux qui viennent, sans les joueurs masqués. */
 export const venusDe = (c: ConceptLu) => c.joueurs.filter((j) => j.reponse === "present" && !isHidden(j.name)).map((j) => j.name);
+
+/** Les équipes publiées, ou null. */
+export const equipesDe = (c: ConceptLu) => (c.feuille?.publiee ? c.feuille.places : null);
 
 /** Ce qu'il reste à voir : le jour même compris, dans l'ordre des dates. Un admin voit aussi ce qui est caché, pour le publier. */
 export const aVenir = (concepts: ConceptLu[], aujourdhui: string, admin = false) =>
@@ -95,17 +101,19 @@ export function faceAFace(venus: string[], moi: string, detoure: (nom: string) =
 
 /* -------------------------------- La base -------------------------------- */
 
-const COLONNES = "id, face, nom, etape, jour, heure, lieu, adresse, lat, lng, ouvert, reponses, concept_joueurs ( player_id, reponse, created_at, profiles ( name ) )";
+const COLONNES = "id, face, nom, etape, jour, heure, lieu, adresse, lat, lng, ouvert, reponses, concept_joueurs ( player_id, reponse, created_at, profiles ( name ) ), concept_feuilles ( places, publiee )";
 
 type Un<T> = T | T[] | null;
 interface Ligne extends Omit<Concept, "face"> {
   face: string;
   concept_joueurs: { player_id: string; reponse: ReponseConcept; created_at: string; profiles: Un<{ name: string }> }[];
+  concept_feuilles: Un<{ places: unknown; publiee: boolean }>;
 }
 
 const PRODUCTION = process.env.NEXT_PUBLIC_BOLA_ENV === "production";
-/** PostgREST ou Postgres : la table n'existe pas (un aperçu, avant la mise en ligne). */
-const TABLE_ABSENTE = new Set(["PGRST205", "42P01"]);
+/** PostgREST : une table n'existe pas encore (un aperçu, avant la mise en ligne) ; PGRST200, celle qu'on lit avec. */
+const TABLE_ABSENTE = new Set(["PGRST205", "PGRST200", "42P01"]);
+const seul = <T,>(x: Un<T>): T | null => (Array.isArray(x) ? (x[0] ?? null) : x);
 /** Dans un aperçu sans la table, tout se passe sur le téléphone (concepts-demo.ts). */
 let demo = false;
 
@@ -119,16 +127,20 @@ export async function listerConcepts(): Promise<ConceptLu[]> {
     return demo ? conceptsDemo().map((c) => (c.ouvert ? c : { ...c, joueurs: [] })).sort((a, b) => a.jour.localeCompare(b.jour)) : [];
   }
   demo = false;
-  return (data as unknown as Ligne[]).map(({ concept_joueurs, ...c }) => ({
-    ...c,
-    face: c.face in FACES ? (c.face as Face) : "mots",
-    joueurs: [...concept_joueurs]
-      .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .flatMap((r) => {
-        const name = (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles)?.name;
-        return name ? [{ id: r.player_id, name, reponse: r.reponse }] : [];
-      }),
-  }));
+  return (data as unknown as Ligne[]).map(({ concept_joueurs, concept_feuilles, ...c }) => {
+    const feuille = seul(concept_feuilles);
+    return {
+      ...c,
+      face: c.face in FACES ? (c.face as Face) : "mots",
+      feuille: feuille && { places: lirePlaces(feuille.places), publiee: feuille.publiee },
+      joueurs: [...concept_joueurs]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .flatMap((r) => {
+          const name = seul(r.profiles)?.name;
+          return name ? [{ id: r.player_id, name, reponse: r.reponse }] : [];
+        }),
+    };
+  });
 }
 
 /** Prévient les écrans de cet appareil, sans attendre le temps réel (use-concepts.ts). */
@@ -178,7 +190,7 @@ async function ecrire(enDemo: (l: ConceptLu[]) => ConceptLu[], enBase: () => Pro
 
 export const creerConcept = (c: ReglagesConcept) =>
   ecrire(
-    (l) => [...l, { ...c, id: Math.max(0, ...l.map((x) => x.id)) + 1, joueurs: [] }],
+    (l) => [...l, { ...c, id: Math.max(0, ...l.map((x) => x.id)) + 1, joueurs: [], feuille: null }],
     () => supabase().from("concepts").insert(c).select("id"),
   );
 
@@ -194,9 +206,30 @@ export const supprimerConcept = (id: number) =>
     () => supabase().from("concepts").delete().eq("id", id).select("id"),
   );
 
-/** Efface la réponse d'un joueur : il peut répondre de nouveau. */
-export const retirerJoueur = (id: number, joueur: { id: string; name: string }) =>
-  ecrire(
+/** Efface la réponse d'un joueur : il peut répondre de nouveau. Il quitte aussi la feuille du 11 contre 11. */
+export async function retirerJoueur({ id, feuille }: ConceptLu, joueur: { id: string; name: string }): Promise<string | null> {
+  const refus = await ecrire(
     (l) => l.map((c) => (c.id === id ? { ...c, joueurs: c.joueurs.filter((j) => j.name !== joueur.name) } : c)),
     () => supabase().from("concept_joueurs").delete().eq("concept_id", id).eq("player_id", joueur.id).select("player_id"),
+  );
+  return refus ?? (feuille ? changerFeuille(id, (places) => retirer(places, joueur.name)) : null);
+}
+
+/** Change les places du 11 contre 11 à partir de la feuille de la base, relue à l'instant : jamais d'une copie d'avant. */
+export const changerFeuille = (id: number, changer: (places: Places) => Places) =>
+  ecrire(
+    (l) => l.map((c) => (c.id === id ? { ...c, feuille: { publiee: !!c.feuille?.publiee, places: changer(c.feuille?.places ?? {}) } } : c)),
+    async () => {
+      const feuilles = () => supabase().from("concept_feuilles");
+      const lue = await feuilles().select("places").eq("concept_id", id);
+      if (lue.error) return lue;
+      return feuilles().upsert({ concept_id: id, places: changer(lirePlaces(lue.data[0]?.places)) }).select("concept_id");
+    },
+  );
+
+/** Montre les équipes à la ligue, ou les remet en brouillon. */
+export const publierFeuille = (id: number, publiee: boolean) =>
+  ecrire(
+    (l) => l.map((c) => (c.id === id ? { ...c, feuille: { places: {}, ...c.feuille, publiee } } : c)),
+    () => supabase().from("concept_feuilles").upsert({ concept_id: id, publiee }).select("concept_id"),
   );

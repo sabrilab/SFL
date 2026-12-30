@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { PageJournee } from "@/components/sfl/admin/journee/page-journee";
 
@@ -11,5 +12,10 @@ export const metadata: Metadata = {
 // l'ancien tableau complet, avec chacune de ses fonctions, reste sous
 // /admin/tableau.
 export default function AdminPage() {
-  return <PageJournee />;
+  return (
+    // La page lit ?onze= (le 11 contre 11 demandé depuis la Map).
+    <Suspense>
+      <PageJournee />
+    </Suspense>
+  );
 }

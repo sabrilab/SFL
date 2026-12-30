@@ -11110,3 +11110,39 @@ exception
   when undefined_object then null;
 end;
 $$;
+
+-- Les équipes d'un 11 contre 11 (Bola, 30/12/2026 : « des remplaçants, un arbitre, des gardiens et deux
+-- coachs », composés « dans l'espace admin »). Un nom par place (lib/sfl/onze.ts : N9, B1, NC, A…).
+-- Un nom, pas un compte : un arbitre ou un renfort peut ne pas être de la ligue. À part de
+-- concepts : tant que `publiee` est faux, c'est un brouillon, que seul un admin peut lire.
+create table if not exists public.concept_feuilles (
+  concept_id bigint primary key references public.concepts(id) on delete cascade,
+  places     jsonb not null default '{}'::jsonb check (jsonb_typeof(places) = 'object' and length(places::text) < 8000),
+  publiee    boolean not null default false
+);
+alter table public.concept_feuilles enable row level security;
+
+drop policy if exists "concept_feuilles: lecture ligue" on public.concept_feuilles;
+create policy "concept_feuilles: lecture ligue"
+  on public.concept_feuilles for select
+  to authenticated
+  using (publiee and (select public.est_membre()));
+
+drop policy if exists "concept_feuilles: composition admin" on public.concept_feuilles;
+create policy "concept_feuilles: composition admin"
+  on public.concept_feuilles for all
+  to authenticated
+  using ((select public.is_league_admin()))
+  with check ((select public.is_league_admin()));
+
+revoke all on public.concept_feuilles from anon, authenticated;
+grant select, insert, update on public.concept_feuilles to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.concept_feuilles;
+exception
+  when duplicate_object then null;
+  when undefined_object then null;
+end;
+$$;

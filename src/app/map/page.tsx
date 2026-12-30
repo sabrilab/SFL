@@ -2381,6 +2381,7 @@ export default function MapPage() {
                   <FicheConcept
                     key={conceptIci.id}
                     c={conceptIci}
+                    moi={player.name}
                     mine={maReponse}
                     horsSfl={sansSfl || supporter}
                     onRepondre={(rep) => {
@@ -2417,6 +2418,11 @@ export default function MapPage() {
                   <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 items-center gap-1 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
                     {auLieu.filter((m) => m.cle !== choisi?.cle).reverse().map(carteDuLieu)}
                   </div>
+                )}
+                {admin && conceptIci?.face === "11c11" && (
+                  <Link href={`/admin?onze=${conceptIci.id}`} className="bouton-principal flex h-11 items-center justify-center text-[14px] font-semibold">
+                    Composer les équipes
+                  </Link>
                 )}
                 {admin && !choisi?.partie && !choisi?.team && (
                   <button

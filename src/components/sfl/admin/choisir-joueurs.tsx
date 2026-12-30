@@ -49,6 +49,7 @@ export function ChoisirJoueurs({
   onChoisir,
   suspendus,
   onLever,
+  horsLigue = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -68,6 +69,8 @@ export function ChoisirJoueurs({
   suspendus?: ReadonlySet<string>;
   /** Toucher un suspendu : lever sa suspension (l'appelant confirme). */
   onLever?: (nom: string) => void;
+  /** Le nom tapé peut être celui de quelqu'un qui n'est pas de la ligue (un arbitre, un renfort). */
+  horsLigue?: boolean;
 }) {
   const { allPlayers, divisions: etatLu } = useSeason();
   const ids = useIdentites();
@@ -133,6 +136,9 @@ export function ChoisirJoueurs({
     const range = [...garde].sort((a, b) => ordre(a) - ordre(b) || a.nom.localeCompare(b.nom, "fr"));
     return chercherTolerant(range, (x) => [x.nom, ids.nom(x.nom), ids.pseudo(x.nom), x.poste, x.division ? `d${x.division}` : null, x.lieu], q);
   }, [joueurs, filtre, q, ids]);
+
+  const tape = q.trim().replace(/\s+/g, " ");
+  const invite = horsLigue && tape.length > 1 && !places.has(tape.toLowerCase()) && !joueurs.some((x) => x.nom.toLowerCase() === tape.toLowerCase()) ? tape.slice(0, 40).replace(/(^|[\s-])\S/g, (x) => x.toUpperCase()) : null;
 
   const plein = !!plusieurs && coches.length >= plusieurs.max;
 
@@ -235,7 +241,22 @@ export function ChoisirJoueurs({
                 </button>
               );
             })}
-            {liste.length === 0 && <p className="mono-label py-10 text-center text-encre-3">Personne</p>}
+            {invite && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptique.choix();
+                  onChoisir?.(invite);
+                  fermer(false);
+                }}
+                className="flex min-h-[60px] shrink-0 items-center gap-3 rounded-[18px] border border-dashed border-foreground/35 px-3 py-2 text-left text-lecture font-semibold"
+              >
+                <CarteDe name={invite} size={FORMAT_CARTE.petite} inerte />
+                <span className="min-w-0 flex-1 truncate">{invite}</span>
+                <span className="mono-label text-encre-3">Hors ligue</span>
+              </button>
+            )}
+            {liste.length === 0 && !invite && <p className="mono-label py-10 text-center text-encre-3">Personne</p>}
           </div>
           {plusieurs && coches.length > 0 && (
             <button

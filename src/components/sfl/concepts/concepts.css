@@ -14,6 +14,10 @@
 .cc__cote[data-cote="droite"] .cc__un { right: 3cqw; }
 .cc__cote[data-cote="gauche"] .am-buste { animation: am-gauche 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
 .cc__cote[data-cote="droite"] .am-buste { animation: am-droite 0.5s cubic-bezier(0.2, 0.85, 0.25, 1) both; }
+/* Le 11 contre 11 : les mêmes chiffres des deux côtés, à la même place. */
+.cc__onze { position: absolute; top: 3cqw; left: 3.5cqw; font-family: var(--font-anton); font-size: 66cqw; line-height: 1.02; letter-spacing: -0.02em; white-space: nowrap; }
+.cc__onze[data-droite] { left: auto; right: 4.5cqw; }
+.cc--onze:not(:has(.am-buste)) .cc__onze { top: 10cqw; }
 /* Sans dessin à lui : le nom, calé en bas. */
 .cc__mots { position: absolute; left: 6cqw; bottom: 6cqw; font-family: var(--font-archivo); font-weight: 900; font-stretch: 125%; line-height: 0.9; letter-spacing: -0.045em; text-transform: uppercase; white-space: pre-wrap; max-width: 88cqw; }
 /* La finale, la nuit : un filet jaune garde la coupe. */
@@ -33,12 +37,41 @@
 .stk__concept { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 100%; padding: 0 7px; background: linear-gradient(111.8deg, #ffe13a 50%, #0b0b0c 50.5%); color: #ffe13a; }
 .stk__concept b { font: 400 50px/1 var(--font-anton); }
 .stk__concept b:first-child { color: #0b0b0c; }
+.stk__concept--onze { padding: 0 5px; }
+.stk__concept--onze b { font-size: 34px; letter-spacing: -0.02em; }
 .stk__concept svg { width: 34px; height: 34px; margin: auto; }
 .stk__concept:has(svg) { background: #ffe13a; color: #0b0b0c; }
 .stk__concept[data-nuit], .stk__concept[data-nuit]:has(svg) { background: linear-gradient(111.8deg, #0b0b0c 49%, #ffe13a 49% 51%, #0b0b0c 51%); color: #ffe13a; }
 .stk__concept[data-nuit]:has(svg) { background: #0b0b0c; }
 .stk__concept[data-nuit] b:first-child { color: #ffe13a; }
 .stk--concept .stk__cal-jour { background: #0b0b0c; color: #ffe13a; }
+
+/* La feuille du 11 contre 11 (terrain-onze.tsx), en cqw : le grand terrain vu
+   de haut, une moitié par équipe, et les deux bancs le long de la touche. */
+.onze { --j: #ffe13a; --n: #0b0b0c; container-type: inline-size; position: relative; width: 100%; max-width: 440px; margin-inline: auto; aspect-ratio: 100 / 132; user-select: none; }
+.onze__sol { position: absolute; inset: 0 auto 0 0; width: 84cqw; height: 100%; border-radius: 5cqw; }
+.onze__place { position: absolute; display: grid; place-items: center; width: 11cqw; height: 11cqw; transform: translate(-50%, -50%); }
+/* Le fond du sol sous les numéros et les noms : les lignes ne les traversent pas. */
+.onze__libre { display: grid; place-items: center; width: 100%; height: 100%; border: 0.45cqw dashed currentColor; border-radius: 28%; background: var(--fond); font: 400 5.4cqw/1 var(--font-anton); }
+.onze__place[data-camp="Noirs"] { --fond: var(--j); color: var(--n); }
+.onze__place[data-camp="Blancs"] { --fond: var(--n); color: var(--j); }
+.onze__nom { position: absolute; top: calc(100% + 0.7cqw); left: 50%; max-width: 17cqw; padding: 0 0.6cqw; border-radius: 1cqw; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 2.9cqw; font-weight: 700; line-height: 1.15; transform: translateX(-50%); }
+.onze__place.onze__place--banc { --fond: transparent; width: 8.4cqw; height: 8.4cqw; color: var(--foreground); }
+.onze__place--banc .onze__nom { top: calc(100% + 0.4cqw); max-width: 14.5cqw; padding: 0; font-size: 2.6cqw; }
+.onze__place--banc .onze__libre { font-size: 4cqw; }
+.onze__place--banc .onze__libre { border-color: color-mix(in srgb, currentColor 38%, transparent); }
+.onze__place--arbitre .onze__libre { border: 0; background: #fff; }
+/* Sa case dans la frise de l'admin (journee/page-journee.tsx). */
+.case-onze { background: linear-gradient(111.8deg, #ffe13a 50%, #0b0b0c 50.5%); color: #ffe13a; }
+.case-onze span span:first-child { color: #0b0b0c; }
+.case-onze:not(.case-onze--choisie) { opacity: 0.45; }
+/* L'admin compose : la place choisie, et celle que survole la carte tenue. */
+button.onze__place { touch-action: manipulation; -webkit-touch-callout: none; }
+button.onze__place img { pointer-events: none; }
+button.onze__place::after { content: ""; position: absolute; inset: -0.9cqw; border-radius: 30%; border: 0.7cqw solid currentColor; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+button.onze__place[data-choisie]::after, button.onze__place[data-survol]::after { opacity: 1; }
+button.onze__place[data-survol] { z-index: 2; scale: 1.14; }
+button.onze__place[data-choisie] .onze__libre { border-style: solid; }
 
 @media (prefers-reduced-motion: reduce) {
   .cc .am-buste { animation: none !important; }

@@ -43,11 +43,18 @@
 // geste devient « Reprendre la J5 ». Sa grille reste ouverte : rien n'y
 // compte tant qu'elle est en suspens.
 //
+// Un 11 contre 11 à venir (Bola, 30/12/2026, un concept de la Map) a sa case
+// jaune et noire au bout de la frise : la choisir met son grand terrain à la
+// place de la journée (composer-onze.tsx). Il n'est pas une journée : rien
+// d'ici ne le range dans la saison. La page s'ouvre sur lui s'il vient avant la
+// journée, sauf si elle est bloquée ; et sur celui de ?onze=, depuis la Map.
+//
 // Aucune phrase d'aide : la pastille, le pointillé et le libellé de chaque
 // bouton (qui dit son résultat) suffisent. Noir et blanc ; la braise ne sert
 // qu'à « Il manque N ».
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Ellipsis, Lock, Redo2, Undo2 } from "lucide-react";
@@ -65,14 +72,16 @@ import { usePresence } from "@/hooks/use-presence";
 import { useSaisieAdmin } from "@/hooks/use-saisie-admin";
 import { useFeuillesDirect } from "@/hooks/use-feuilles-direct";
 import { useChronosDirect } from "@/hooks/use-chronos-direct";
+import { useConcepts } from "@/hooks/use-concepts";
 import { useMaintenant } from "@/hooks/use-missions";
 import { FeuilleDuMatch } from "@/components/sfl/direct/feuille-du-match";
 import { scoreDeLaFeuille } from "@/lib/sfl/feuille-direct";
 import { isAdmin } from "@/lib/sfl/admin";
+import { aVenir, quandDuConcept } from "@/lib/sfl/concepts";
 import { TERRAINS_MAX } from "@/lib/sfl/equipes-division";
 import { haptique } from "@/lib/sfl/haptique";
 import { fermerDimanche, ouvrirDimanche } from "@/lib/sfl/convocation-ouverte";
-import { dimanchePasse, joursAvantDimanche, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
+import { cleDimanche, dimanchePasse, joursAvantDimanche, reponsesOuvertesPour } from "@/lib/sfl/convocation-temps";
 import { dejaPubliee, estBrouillon, jeterBrouillon } from "@/lib/sfl/saisie/brouillon";
 import { estEnSuspens, SIGNE_SUSPENS } from "@/lib/sfl/saisie/suspens";
 import { computeJournees } from "@/lib/sfl/saisie/engine";
@@ -93,6 +102,7 @@ import { cn } from "@/lib/utils";
 import { BlocConvocation, FeuilleConvocation, OuvrirConvocation } from "./bloc-convocation";
 import { BlocMatchs, matchsVus } from "./bloc-matchs";
 import { BlocVenus } from "./bloc-venus";
+import { ComposerOnze } from "./composer-onze";
 import { FeuilleArbitre } from "./feuille-arbitre";
 import { FeuilleCartonRouge } from "./feuille-carton-rouge";
 import { FeuilleConsulter } from "./feuille-consulter";
@@ -263,11 +273,20 @@ export function PageJournee() {
     })();
   }, [brouillonDuJour, j, venusDuServeur, presence.teams, divisions, saison, faire]);
 
+  // Le 11 contre 11 choisi dans la frise ; undefined : celui qui vient, si aucune journée ne le précède.
+  const onzes = aVenir(useConcepts(), cleDimanche(maintenant), true).filter((c) => c.face === "11c11");
+  const demande = Number(useSearchParams().get("onze")) || undefined;
+  const [onzeChoisi, setOnzeChoisi] = useState<number | null | undefined>(demande);
+  const joursAvantOnze = onzes[0] ? (Date.parse(onzes[0].jour) - Date.parse(cleDimanche(maintenant))) / 86_400_000 : 0;
+  const joursAvantJournee = (meta && joursAvantDimanche(meta.date, maintenant)) ?? -1;
+  const journeeDAbord = etatSaisi === "bloquee" || (joursAvantJournee >= 0 && joursAvantJournee <= joursAvantOnze);
+  const onze = onzeChoisi === undefined ? (choix === undefined && !journeeDAbord ? onzes[0] : undefined) : onzes.find((c) => c.id === onzeChoisi);
+
   // La frise : la journée ouverte reste en vue.
   const frise = useRef<HTMLDivElement>(null);
   useEffect(() => {
     frise.current?.querySelector<HTMLElement>("[aria-current='true']")?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [j, isClient]);
+  }, [j, onze?.id, isClient]);
 
   if (!isClient) return null;
   if (!isAdmin(me)) {
@@ -488,7 +507,7 @@ export function PageJournee() {
     // barre admin (--admin-barre, coquille.tsx). Sur ordinateur, deux : la
     // journée à gauche, le geste et les outils à droite (24/11/2026).
     <div className="mx-auto w-full max-w-[600px] px-5 pt-3 pb-[calc(var(--admin-barre,0px)+12px)] lg:max-w-[1176px] lg:px-12 lg:pt-5 lg:pb-0">
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10">
+    <div className={cn(!onze && "lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10")}>
     <div className="flex min-w-0 flex-col gap-4">
       {/* En-tête : le titre de l'onglet et la synchro (la barre admin remplace le retour et ≡). */}
       <Entete titre="Journée" droite={<PastilleSynchro onClick={() => setSynchro(true)} />} />
@@ -497,7 +516,7 @@ export function PageJournee() {
       {/* La frise des journées. */}
       <div ref={frise} className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Journées">
         {triees.map((m) => {
-          const actif = m.j === j;
+          const actif = m.j === j && !onze;
           // « ! » : un défaut de la feuille, ou une journée bloquée (une équipe sans résultat, la nuit passée).
           const defaut = verifierFeuille(saison, m.j).some((e) => e.r !== "I5" || estBrouillon(m)) || etatJournee(saison, m.j, maintenant) === "bloquee";
           // « ‖ » : la journée en suspens, à rattraper.
@@ -512,6 +531,7 @@ export function PageJournee() {
               onClick={() => {
                 haptique.choix();
                 setChoix(m.j);
+                setOnzeChoisi(null);
                 setMatchCourant(1);
               }}
               className={cn(
@@ -525,17 +545,39 @@ export function PageJournee() {
             </button>
           );
         })}
+        {onzes.map((c) => (
+          <button
+            key={`c${c.id}`}
+            type="button"
+            role="tab"
+            aria-selected={c.id === onze?.id}
+            aria-current={c.id === onze?.id}
+            aria-label={`${c.nom}, ${quandDuConcept(c)}`}
+            onClick={() => {
+              haptique.choix();
+              setOnzeChoisi(c.id);
+            }}
+            className={cn("case-onze flex h-14 shrink-0 flex-col items-center justify-center rounded-[18px] px-3", c.id === onze?.id && "case-onze--choisie")}
+          >
+            <span className="font-display flex gap-2 text-titre-m leading-none">
+              <span>11</span>
+              <span>11</span>
+            </span>
+            {onzes.length > 1 && <span className="mt-1 rounded-full bg-background px-1.5 text-micro leading-tight font-semibold text-foreground">{quandDuConcept({ jour: c.jour, heure: null }, true)}</span>}
+          </button>
+        ))}
         <button
           type="button"
-          aria-current={j == null}
+          aria-current={j == null && !onze}
           onClick={() => {
             haptique.choix();
+            setOnzeChoisi(null);
             setChoix(null);
             setPreparer(true);
           }}
           className={cn(
             "flex h-14 min-w-12 shrink-0 flex-col items-center justify-center rounded-[18px] border-[1.5px] border-dashed px-2.5",
-            j == null ? "border-foreground text-foreground" : "border-foreground/30 text-encre-3"
+            j == null && !onze ? "border-foreground text-foreground" : "border-foreground/30 text-encre-3"
           )}
           aria-label={`Préparer la J${aPreparer}`}
         >
@@ -550,8 +592,10 @@ export function PageJournee() {
         </div>
       )}
 
-      {/* La journée. */}
-      {meta && j != null ? (
+      {/* La journée, ou le 11 contre 11 choisi dans la frise. */}
+      {onze ? (
+        <ComposerOnze key={onze.id} c={onze} saison={saison} />
+      ) : meta && j != null ? (
         <section
           className={cn(
             "flex flex-col gap-5 rounded-[28px] p-4 transition-[border-color,background-color] duration-200",
@@ -731,7 +775,7 @@ export function PageJournee() {
         </button>
       )}
       {/* Sans journée ouverte, le carton rouge reste à portée (13/11/2026). */}
-      {!(meta && j != null) && (
+      {!onze && !(meta && j != null) && (
         <div className="flex lg:hidden">
           <Pastille onClick={() => setCartonRouge(true)}>Carton rouge</Pastille>
         </div>
@@ -739,7 +783,7 @@ export function PageJournee() {
     </div>
 
       {/* Sur ordinateur, la colonne de droite : le geste du moment, puis les outils. */}
-      <aside className="hidden flex-col gap-6 pt-[120px] lg:flex">
+      <aside className={cn("hidden flex-col gap-6 pt-[120px]", !onze && "lg:flex")}>
         {gesteDuMomentUI(true)}
         <Liste titre="Outils de la journée">
           {meta && j != null && (
@@ -758,9 +802,11 @@ export function PageJournee() {
     </div>
 
       {/* Le geste du moment, sous le pouce, au-dessus de la barre admin. */}
-      <div className="publier-admin fixed inset-x-0 z-[35] lg:hidden" style={{ bottom: "calc(var(--admin-barre, 0px) + 12px)" }}>
-        <div className="mx-auto max-w-[600px] px-5">{gesteDuMomentUI(false)}</div>
-      </div>
+      {!onze && (
+        <div className="publier-admin fixed inset-x-0 z-[35] lg:hidden" style={{ bottom: "calc(var(--admin-barre, 0px) + 12px)" }}>
+          <div className="mx-auto max-w-[600px] px-5">{gesteDuMomentUI(false)}</div>
+        </div>
+      )}
 
       {/* Les feuilles. */}
       <FeuillePreparer
@@ -775,6 +821,7 @@ export function PageJournee() {
         faire={faire}
         onOuverte={(n) => {
           setChoix(n);
+          setOnzeChoisi(null);
           setMatchCourant(1);
           setVue("admin");
         }}

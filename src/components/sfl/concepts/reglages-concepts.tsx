@@ -35,6 +35,9 @@ const dire = async (geste: Promise<string | null>, fait: string) => {
   else toast.success(fait);
 };
 
+/** Une autre carte : le nom suit, tant que c'est celui de la carte d'avant. */
+const changerDeFace = (c: ConceptLu, face: Face): Partial<ReglagesConcept> => ({ face, ...(face !== "mots" && c.nom === FACES[c.face] && { nom: FACES[face] }) });
+
 export function ReglagesConcepts({
   concepts,
   premier,
@@ -177,7 +180,7 @@ function Reglage({ c, aujourdhui, terrains, chercher }: { c: ConceptLu; aujourdh
         })}
       <label className="flex flex-col gap-1">
         <span className="text-[12px] text-muted-foreground">Carte</span>
-        <select value={c.face} onChange={(e) => regler({ face: e.target.value as Face }, "Carte changée.")} className="h-10 rounded-xl border border-input bg-transparent px-3 text-[14px]">
+        <select value={c.face} onChange={(e) => regler(changerDeFace(c, e.target.value as Face), "Carte changée.")} className="h-10 rounded-xl border border-input bg-transparent px-3 text-[14px]">
           {Object.entries(FACES).map(([face, nom]) => (
             <option key={face} value={face}>
               {nom}
@@ -203,7 +206,7 @@ function Reglage({ c, aujourdhui, terrains, chercher }: { c: ConceptLu; aujourdh
               key={j.name}
               type="button"
               aria-label={`Effacer la réponse de ${j.name}`}
-              onClick={() => void dire(retirerJoueur(c.id, j), "Réponse effacée, il peut répondre de nouveau.")}
+              onClick={() => void dire(retirerJoueur(c, j), "Réponse effacée, il peut répondre de nouveau.")}
               className={`flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-[12.5px] font-semibold ${j.reponse === "absent" ? "text-muted-foreground line-through" : ""}`}
             >
               <Nom n={j.name} /> <X className="size-3" strokeWidth={3} />
