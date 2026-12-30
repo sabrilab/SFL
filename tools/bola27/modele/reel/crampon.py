@@ -4,7 +4,8 @@ jusqu'à la cheville, le col entoure la malléole, le talon est plein, la langue
     (barres : 7 = sept lacets droits ; -1 = croisés, épais)
 Quatre morceaux, dits au nuanceur par l'ombre de chaque point (0..255 = 64 × morceau + reste) : 0 la tige (le reste dit la distance au bord
 de l'ouverture), 1 la semelle et les barrettes, 2 les lacets, 3 la languette et le dedans."""
-import sys, numpy as np
+import sys, os, numpy as np
+EV = lambda k, d: float(os.environ.get(k, d))
 from forme import Champ
 from scipy.interpolate import PchipInterpolator as Pch
 C = Champ(np.load(sys.argv[1])); doux = lambda v, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
@@ -37,7 +38,7 @@ def arete(z):                                                            # la li
     z = np.asarray(z, float); x = np.interp(z, [-.01, .02, .06, .10, .14], [.1465, .1480, .1525, .1580, .1625]); return x
 ZB, ZH = .0980, .0230                                                    # le bas et le haut du laçage
 def bord(cote, n=60):
-    z = np.linspace(ZB, ZH, 34); w = np.interp(z, [ZH, .06, ZB - .006, ZB], [.0165, .0130, .0095, .0]) * cote; x = arete(z) + w; P = C.rayon(np.stack([x, 0 * z + .035, z - .006], 1), np.tile([0, 1., .10], (34, 1)), epais(z), .16)
+    z = np.linspace(ZB, ZH, 34); w = np.interp(z, [ZH, .06, ZB - .006, ZB], [.0165 * EV('OUV', 1), .0130 * EV('OUV', 1), .0095 * EV('OUB', 1), .0]) * cote; x = arete(z) + w; P = C.rayon(np.stack([x, 0 * z + .035, z - .006], 1), np.tile([0, 1., .10], (34, 1)), epais(z), .16)
     a0 = np.arctan2(P[-1, 0] - CX, P[-1, 2] - CZ); a = np.linspace(a0, cote * np.pi, 40)[1:]; k = (a - a0) / (cote * np.pi - a0)
     y = Pch([0, .16, .42, .60, .80, 1.], [P[-1, 1], P[-1, 1] - .0030, .0850 if cote > 0 else .0890, .0855 if cote > 0 else .0895, .0955, .1030])(k)
     Q = C.rayon(np.stack([0 * a + CX, y, 0 * a + CZ - .004], 1), np.stack([np.sin(a), 0 * a, np.cos(a)], 1), .0038, .1); return etaler(np.concatenate([P, Q]), np.linspace(0, 1, 200))
@@ -75,10 +76,10 @@ Lr = [G[-1], dedans(.0004, e * .40) + [0, .0009, 0] * np.ones((N, 1)) * col[:, N
 
 # ── la languette : sous les lacets, elle dépasse du col, rembourrée, le bout arrondi ──
 zt = np.linspace(ZB - .001, ZH + .004, 12); axeL = C.rayon(np.stack([arete(zt), 0 * zt + .035, zt - .006], 1), np.tile([0, 1., .10], (12, 1)), .0030, .16)
-yh = np.linspace(axeL[-1, 1] + .004, axeL[-1, 1] + .019, 6); haut = C.rayon(np.stack([0 * yh + arete(ZH - .005), yh, 0 * yh - .03], 1), np.tile([0, 0, 1.], (6, 1)), .0030, .12); axeL = np.concatenate([axeL, haut]); lt = long(axeL); T = 13; axeL = etaler(axeL, np.linspace(0, 1, T)); s = np.linspace(0, lt[-1], T)
-fin = lt[-1]; larg = np.interp(s, [0, fin * .25, fin * .7, fin * .86, fin], [.0100, .0150, .0205, .0205, .0165]); W = np.linspace(-1, 1, 9); Pl = []
+yh = np.linspace(axeL[-1, 1] + .004, axeL[-1, 1] + .019 + EV('HL', 0), 6); haut = C.rayon(np.stack([0 * yh + arete(ZH - .005), yh, 0 * yh - .03], 1), np.tile([0, 0, 1.], (6, 1)), .0030, .12); axeL = np.concatenate([axeL, haut]); lt = long(axeL); T = 13; axeL = etaler(axeL, np.linspace(0, 1, T)); s = np.linspace(0, lt[-1], T)
+fin = lt[-1]; larg = np.interp(s, [0, fin * .25, fin * .7, fin * .86, fin], [.0100, .0150 * EV('OUV', 1), .0205 * EV('LANG', 1), .0205 * EV('LANG', 1), .0165 * EV('LANG', 1)]); W = np.linspace(-1, 1, 9); Pl = []
 for i in range(T):
-    ec = doux(s[i], fin * .72, fin); q = axeL[i] + np.stack([W * larg[i], 0 * W, 0 * W], 1); t0 = .0030 + .0036 * ec; q = C.pose(q, t0, 14)
+    ec = doux(s[i], fin * .72, fin); q = axeL[i] + np.stack([W * larg[i], 0 * W, 0 * W], 1); t0 = .0030 + .0036 * EV('DEC', 1) * ec; q = C.pose(q, t0, 14)
     q[:, 1] -= (.0070 * np.abs(W) ** 2.6) * doux(s[i], fin * .80, fin) ; Pl.append(q)
 Pl = np.array(Pl); Nl = C.n(Pl.reshape(-1, 3)).reshape(Pl.shape); dos = Pl - Nl * .0042; bombe = (1 - np.abs(W) ** 4)[None, :, None] * .0010; Pl = Pl + Nl * bombe
 # le tour : devant, le bord du haut, derrière
@@ -99,7 +100,7 @@ if BARRES > 0:                                                            # (30/
     q_ = np.linspace(0, 5, BARRES); po = lambda O, q: np.stack([np.interp(q, np.arange(6), O[:, k]) for k in range(3)], 1)
     for a_g, a_d in zip(po(OG, q_), po(OD, q_)): lacet(a_g, a_d, .0008, 9, .0031, .0019)
 elif BARRES < 0:                                                         # (jurys 32 et 33 : « des lacets fins qui s'emmêlent », puis « des barreaux d'échelle, jamais croisés ») croisés, mais épais, un dessous et un dessus francs
-    e_ = (.0031, .0017); lacet(OG[0], OD[0], .0004, 9, *e_)
+    e_ = (.0031 * EV('LAC', 1), .0017 * EV('LAH', 1)); lacet(OG[0], OD[0], .0004, 9, *e_)
     for i in range(5): lacet(OD[i], OG[i + 1], .0002, 9, *e_); lacet(OG[i], OD[i + 1], .0030, 9, *e_)
     lacet(OG[5], OD[5], .0016, 9, *e_)
 else:

@@ -193,13 +193,13 @@ async function corps() {
       }
       // (celui qui le tient par le côté et lève le poing : l'autre main, loin de lui, mais entre ses yeux et la caméra)
       for (const C of F.copains) if (C.la && M.joueurs[C.i].humeur?.nom === 'accolade') { N.serre++; if (cache(persos[C.i], persos[F.j])) N.poing++; }
-      // (un pied au sol qui avance sans que le corps marche)
-      for (const a of G) for (const c of ['left', 'right']) { const cle = `${a}${c}`, p = place(persos[a], `${c}toebase`), q = avant.get(cle), o = M.joueurs[a]; if (q && p[1] < 0.036 && q[1] < 0.036 && H(o.v.x, o.v.z) < 0.05) chemin.set(cle, (chemin.get(cle) ?? 0) + H(p[0] - q[0], p[2] - q[2])); avant.set(cle, p); }
+      // (un pied au sol qui avance sans que le corps marche ; 30/12 : chaque fois qu'il se pose, et non plus tous ses appuis bout à bout, 20 cm au plus)
+      for (const a of G) for (const c of ['left', 'right']) { const cle = `${a}${c}`, p = place(persos[a], `${c}toebase`), q = avant.get(cle), o = M.joueurs[a]; if (q && p[1] < 0.036 && q[1] < 0.036 && H(o.v.x, o.v.z) < 0.05) { const d = (chemin.get(cle) ?? 0) + H(p[0] - q[0], p[2] - q[2]); chemin.set(cle, d); N.glisse = Math.max(N.glisse, d); } else chemin.delete(cle); avant.set(cle, p); }
     });
-    if (vu) N.fetes++; N.glisse = Math.max(N.glisse, ...chemin.values());
+    if (vu) N.fetes++;
   }
-  verifier("L'accolade à quatre", N.fetes >= 3 && N.la >= 4 && N.tronc / N.images < 0.35 && N.jambe / N.images < 0.05 && N.glisse < 0.2,
-    `${N.fetes} fêtes, ${N.images} images ; un bras dans un tronc qu'il ne tient pas de plus de 5 cm : ${N.tronc} fois (35 pour cent images au plus), pire ${cm(N.pireT)} cm ; une jambe dans une autre une fois qu'ils sautent : ${N.jambe} fois (5 pour cent au plus), pire ${cm(N.pireJ)} cm ; un pied glisse de ${cm(N.glisse)} cm au plus (20)`);
+  verifier("L'accolade à quatre", N.fetes >= 3 && N.la >= 4 && N.tronc / N.images < 0.35 && N.jambe / N.images < 0.05 && N.glisse < 0.1,
+    `${N.fetes} fêtes, ${N.images} images ; un bras dans un tronc qu'il ne tient pas de plus de 5 cm : ${N.tronc} fois (35 pour cent images au plus), pire ${cm(N.pireT)} cm ; une jambe dans une autre une fois qu'ils sautent : ${N.jambe} fois (5 pour cent au plus), pire ${cm(N.pireJ)} cm ; un pied posé glisse de ${cm(N.glisse)} cm au plus (10)`);
   if (detail) for (const l of cas.filter((_, i) => i % 9 === 0).slice(0, 14)) console.log(`       ${l}`);
   // (26/12 : dans ces fêtes serrées, un avant-bras barrait la bouche du voisin, tout contre lui)
   verifier('Les visages dégagés', N.visage / N.images <= 0.06, `une main ou un avant-bras devant le visage d'un copain, à moins de 24 cm : ${N.visage} images sur ${N.images} (6 pour cent au plus ; 75 avant)`);
