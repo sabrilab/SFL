@@ -17,7 +17,7 @@ export function poidsTissu(g, source, genre) {
   const P = source.attributes.position, A = new Float32Array(P.count * 3), D = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(x);
-    if (genre === 'maillot') { const m = doux(0.23, 0.391, ax); A[i * 3] = doux(1.27, 0.92, y) * doux(0.27, 0.21, ax); A[i * 3 + (x > 0 ? 1 : 2)] = m; }
+    if (genre === 'maillot') { const m = doux(0.23, 0.391, ax); A[i * 3] = doux(1.27, 0.90, y) * doux(0.27, 0.21, ax); A[i * 3 + (x > 0 ? 1 : 2)] = m; }
     // (29/12, quatorze jurys : « une pointe de tissu qui pend entre les cuisses ») le dedans de la jambe n'a que 17 cm de haut, de l'entrejambe à
     // l'ourlet : s'il suit la masse comme le dehors, son coin est tiré en pointe sous la cuisse. Il ne prend qu'un tiers du mouvement.
     else A[i * 3 + (x > 0 ? 0 : 1)] = doux(0.84, 0.54, y) * doux(0, 0.045, ax) * (0.3 + 0.7 * doux(0.05, 0.12, ax));
