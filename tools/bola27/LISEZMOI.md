@@ -1970,6 +1970,10 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   la place des orteils. La languette s'élargit d'un tiers et épouse la cheville, au lieu de monter en cheminée. La semelle noire passe dans l'ombre sous son filet clair. 2 juges sur 3 (6,0 → 6,6 et 6,5).
   *Ce qui perd* : le dessus en pente droite jusqu'à la pointe (1 sur 3, « plat, un chausson pointu ») ; la même pente adoucie avec des crampons fins et une plaque mince (0 sur 3, « des griffes »).
   Ne plus amincir le bout, ni les crampons, ni la semelle : c'est la quatrième fois que ça perd.
+- **Le short dans la ligne de la jambe, le bracelet net, la chaussette qui serre** (30/12, jury 93, 2 sur 3, le troisième sans préférence). `ourletdroit.py <pièces> .3 1` ramène l'ourlet du short, derrière, dans la ligne
+  de la jambe et fait descendre l'entrejambe droit ; cuisse levée, les côtés du short rentrent jusqu'à 31 mm (`tissu.js`, `cp` : 13 mm seulement sur le dessus, au-delà la peau perce). `bracelet.py` coupe deux anneaux
+  nets aux bords du bracelet (garder la clé `entier` de `bras.npz`). `levre.py <pièces> .003 .001` : le haut de la chaussette se referme sur la jambe (vide de 10 à 1 mm) et sa lèvre reste dans l'ombre (`joueur-sculpte.js`, genre `bas`).
+  *Perdu ensuite* (jury 94, 1 sur 3) : la manche allongée de 3 cm (« une manche trop longue, le bras paraît court »). Elle s'arrête aux deux tiers du bras, comme sur l'image.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
