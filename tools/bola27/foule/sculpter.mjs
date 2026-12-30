@@ -174,7 +174,8 @@ function yeux() {
 /** La manche : [|x|, centre y, centre z] ; le bras y tient avec près d'un centimètre d'aisance. Les deux derniers rangs rentrent : l'épaisseur, puis le dedans, fermé sur le poignet. */
 const EPAULE = 0.300, POIGNET = 0.680, MANCHE = [[0.332, 1.418, -0.031], [0.366, 1.418, -0.034], [0.402, 1.418, -0.037], [0.436, 1.418, -0.040], [0.464, 1.418, -0.041], [0.492, 1.419, -0.040], [0.535, 1.419, -0.039], [0.585, 1.4195, -0.039], [0.640, 1.419, -0.037], [POIGNET, 1.417, -0.033], [POIGNET - 0.002, 1.417, -0.033], [POIGNET - 0.012, 1.417, -0.033]];
 /** Le bas du maillot : la veste et la ceinture se calent dessus (le corps du 23/12 au soir a les jambes plus longues, il est monté de 4 cm). */
-const BAS = J.maillot.P.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), 9);
+// (30/12 : l'ourlet descend maintenant sur les hanches et remonte devant ; la veste part de son point le plus haut, là où le maillot fait encore tout le tour)
+const BAS = (() => { let bas = -9; for (let k = 0; k < 72; k++) { const a = (k / 72) * 2 * Math.PI, dx = Math.sin(a), dz = Math.cos(a); let m = 9; for (let i = 0; i < J.maillot.n; i++) { const [x, y, z] = J.maillot.P.slice(i * 3, i * 3 + 3); if (y < 1.05 && x * dx + z * dz > 0.985 * Math.hypot(x, z)) m = Math.min(m, y); } if (m < 9) bas = Math.max(bas, m); } return bas; })();
 /** Le bas de la veste, droit ; puis le dedans, fermé sur la ceinture. */
 const OURLET = BAS + 0.073, BASQUE = [0.038, 0.001, 0.004, 0.033].map((v) => BAS + v);
 /** La jambe du pantalon : [y, centre x, centre z, demi-largeur, demi-profondeur], avec 1 à 2 cm d'aisance. */

@@ -24,6 +24,7 @@ const FACONS = {
   sombrero: { ...DROIT, apres: 2.3 }, arcEnCiel: { ...DROIT, apres: 2.4 }, louche: { ...DROIT, apres: 2.1 }, kangourou: { ...DROIT, apres: 2.1 },
   pont: { ...DROIT, apres: 2, dabord: [2.3, 4.2, -1] }, grandPont: { ...DROIT, apres: 2.3, dabord: [2.7, 4.8, -1] }, feinteFrappe: { apres: 2.1, dabord: [3.1, 5.2, 1] },
   rateau: RETOUR, cruyff: RETOUR, talonnade: { sort: [0, 1], but: 'passe', apres: 1.8 },
+  pivot: { sort: [0.2, 1], but: 'passer', apres: 2.1, dos: 0.95 }, // (30/12) arrêté dos au but, un adversaire collé à tant de mètres derrière lui
 };
 const FACON = { sort: [0.75, 1], but: 'passer', apres: 2.1 };
 
@@ -44,7 +45,8 @@ export function creerLecon(m, { action, e = 0, c = 1, d = 2.3, v = 4 }) {
   poser(A, 0, 4.7, -v); poser(B, 0.1 * c, -0.9, 0); B.cap = g > 0 ? 0 : Math.PI; B.v.z = 0;
   const suit = action.nom === 'talonnade';
   if (suit) poser(K, 0.9 * c, 8.2, -v);
-  b.p.x = 0.05 * g; b.p.y = R; b.p.z = 4.15 * g; b.v.x = b.v.y = 0; b.v.z = -v * 1.05 * g; rouler(b);
+  if (F.dos) { poser(A, 0, 1, 0); poser(B, 0.15 * c, 1 - F.dos, 0); A.capV = B.capV = A.cap; }
+  b.p.x = F.dos ? 0 : 0.05 * g; b.p.y = R; b.p.z = (F.dos ? 1.45 : 4.15) * g; b.v.x = b.v.y = 0; b.v.z = F.dos ? 0 : -v * 1.05 * g; rouler(b);
   b.possesseur = b.dernier = a; b.dernierT = m.t; b.garde = b.tir = b.recepteur = null;
   // le stick : devant lui, puis du côté où il sort, une demi-seconde après son geste de nouveau devant
   const l = hypot(F.sort[0], F.sort[1]), sx = (F.sort[0] * c * g) / l, sz = (-F.sort[1] * g) / l, t0 = m.t;
@@ -54,10 +56,11 @@ export function creerLecon(m, { action, e = 0, c = 1, d = 2.3, v = 4 }) {
       const ecart = hypot(A.p.x - B.p.x, A.p.z - B.p.z), t = L.part == null ? -1 : M.t - L.part;
       // (la talonnade : un partenaire court derrière lui, il la trouve dans ses pieds)
       if (suit && L.part == null) K.uneDeux = { t: M.t, cible: null, x: A.p.x + 0.9 * c * g, z: A.p.z + 3.6 * g };
-      const it = { dx: 0, dz: -g, allure: Math.min(1, v / 4.5), sprint: v > 4.5 ? (v - 4.5) / 2.6 : 0, stickHumain: 1 };
+      const it = { dx: 0, dz: F.dos ? 0 : -g, allure: F.dos ? 0 : Math.min(1, v / 4.5), sprint: v > 4.5 ? (v - 4.5) / 2.6 : 0, stickHumain: 1 };
+      const va = F.dos ? M.t - t0 - 0.9 : (d - ecart) / (v + 0.8); // (il part, à tant de secondes près)
       // (le pouce part un peu avant le geste : à l'écran, on voit l'un puis l'autre)
-      if (ecart < d + (v + 0.8) * 0.18) L.annonce = true;
-      if (L.part == null && ecart < d) { L.part = M.t; it.action = { ...action, dx: sx, dz: sz }; }
+      if (va > -0.18) L.annonce = true;
+      if (L.part == null && va > 0) { L.part = M.t; it.action = { ...action, dx: sx, dz: sz }; }
       if (t > 0.02) { it.dx = sx; it.dz = sz; it.allure = 1; it.sprint = 0.6; if (t > 1.35 && F.but === 'passer') { it.dx = 0; it.dz = -g; } }
       if (t >= 0) L.reste = F.apres - t;
       if (t > F.apres || M.t - t0 > 5 || M.phase !== 'jeu') L.fini = true;

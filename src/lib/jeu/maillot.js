@@ -311,5 +311,5 @@ export async function maillotPour(o, base, { tenue, peau = null, numero = null, 
 export async function plaqueDos(numero, nom) {
   if (numero == null) return null;
   const Q = nom ? M.plaque : { y: M.numero.y, l: M.numero.h, h: M.numero.h };
-  return { toile: toileNumero(numero, await chargerPolice(), nom), place: new THREE.Vector3(Q.y, Q.l, Q.h) };
+  return { n: numero, toile: toileNumero(numero, await chargerPolice(), nom), place: new THREE.Vector3(Q.y, Q.l, Q.h) };
 }

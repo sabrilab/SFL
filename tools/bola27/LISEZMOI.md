@@ -1908,6 +1908,23 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   *L'épaule* : `epaule.py <pièces> -0.008 0 0 0`. *La main* : `maindouce.py <pièces> 3 1 .6` (4 mm au plus).
   - *Essayés et perdus* : main lissée fort (`8 3 .8`, « une moufle »), cheville épaissie de 10 % (« un tube »), cuir noir brillant (0,82 : « plastique », des éclats blancs sur les plis) (53, 1 sur 3) ;
     bras au maillage plus fin et à la lumière lissée : plus une facette, mais plus de muscle non plus (55, 1 sur 3, « poupée en plastique »).
+- **Les bras sans facettes, le maillot qui retombe** (30/12, jurys 56 à 58 ; 2 sur 3 contre le lot précédent). *Le maillage* : `affiner.py <pièces> bras 12 2 .8 0 .25 .70` puis `jambe 12 2 .7`
+  coupe les longues arêtes en suivant la courbe (bras 3 700 → 6 148 points, jambe 1 500 → 3 684), ensuite `normales.py <pièces> -0.22 24 0 -0.14 18` y redessine les muscles, doucement. *L'ourlet* :
+  `chute.py <pièces> .014 .009 .003` (le short.npz à côté) le fait descendre sur les hanches et remonter devant, à 9 mm du short ; la même courbe est recopiée dans `MAILLOT` (`chuteB`) et dans `SHORT` (l'ombre du
+  maillot) : changer les trois ensemble. `ombrebas.py <pièces>` lisse l'ombre du bas du maillot. *La lumière* : contour clair des membres adouci (0,42 et 0,65), entre les doigts un brun doux et plus de fente noire.
+  - *Essayés et perdus* : le même maillage avec des muscles deux fois plus marqués (−0,42 : « des taches », 56, 1 sur 3) ; `affiner.py` sur le maillot (des marbrures, 280 ko de plus).
+  - La foule porte ce maillot : `foule/sculpter.mjs` prend maintenant le point le plus haut de l'ourlet (`BAS`), sinon la veste ne se ferme plus. `joueur.bin` passe de 794 à 932 ko (les paliers vus de loin ne changent pas).
+- **Mains détendues dans l'aperçu, lacets noirs, protège-tibia fondu** (30/12, jurys 59 et 60 ; 2 sur 3 contre le lot précédent). *Les mains* : l'aperçu de l'avatar (`pose-repos.js`) prend la main `CALME` du match.
+  *Les lacets* : `LAC=1.30 LAH=1.25`, le reste de la commande de la languette plus bas ne change pas ; noirs comme le cuir. *Le protège-tibia* : bord fondu sur la chaussette noire, lisible sur la blanche, comme sur l'image.
+  *Les noirs* : hors du stade ils perdent la teinte de la lampe (bloc `nb`, `matiere`).
+  - *Le banc photo* : hors d'un match, toujours `STADE.value = 0.4` (comme `avatar-apercu.js`). À 1, les noirs et la peau partent plus chauds pour l'image du stade, qui n'est pas là : tout sort brun et dur.
+  - *Essayé et perdu* : la lumière des bras et des jambes moins contrastée (puissance 0,62) et les noirs éclaircis de 35 % (59, 1 sur 3 : « terre cuite », « un short délavé »).
+- **La peau nuancée et le bracelet éponge** (30/12, jury 62 : 3 sur 3). *Mesuré sur l'image* : la peau y pâlit au jour (saturation 0,42) et se colore à l'ombre (0,55 à 0,62) ; la nôtre gardait 0,48 partout, « un orange
+  uniforme ». La dernière ligne de lumière de la peau du corps suit maintenant cette courbe ; sous la rotule, au coude et aux jointures, le sang se voit.
+  *Le bracelet* : noir, au poignet droit des joueurs en noir dont le numéro donne 1 modulo 3 (`uPoignet`, `plaqueDos().n`), comme le joueur en noir de l'image. Pas un maillage de plus : 5 mm de relief
+  dans le nuanceur de la peau, entre x = 0,618 et 0,670 au repos ; plus bas, il se tord sur la base du pouce.
+  - *Essayé et perdu* (61, 0 sur 3) : la chaussure en une seule pente de la pointe à la languette (`pente.py`, mesurée sur la chaussure blanche de l'image). Troisième fois qu'un bout plus bas perd : « un coin »,
+    « la chaussure plate dont le client se plaint ». Le bout reste rond et plein.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
@@ -2013,6 +2030,26 @@ La suite de la même demande (« Que tu m'en rajoutes des différents »). 29 fi
 **Les nôtres ne se rentrent plus dedans** (`sim/ia.js`) : 9,3 chocs par match entre coéquipiers, un tiers contre leur propre gardien (3,1) ; 7,9 maintenant, dont 1,8 contre le gardien (les mêmes 36 matchs). Trois causes. `croiser` cherchait le bon côté comme si son corps changeait de course en un dixième de seconde ; depuis « la force d'un homme » il en met trois ou quatre : il compte maintenant ce que ses jambes mettent vraiment (`CROISE.pousse`), et s'écarte plus tôt. Quand aucun côté ne suffit, celui des deux qui n'a rien à faire avec la balle freine et laisse passer (`cede` ; toujours devant celui que tient une main). Et le gardien a sa place à lui (`LOGE`) : la place d'un des siens sort du rond où il bouge, et qui traverse devant le but passe au large, devant lui (`passerDevant`). Ce qui reste, ce sont surtout des ballons disputés à moins de trois mètres du but. La borne du banc, relevée à 11 avec les gestes de petit espace, est revenue à 10. Deux contrôles regardent plus de matchs, à bornes inchangées : la largeur de l'attaque (`jeu-banc-frappes.ts`, huit matchs au lieu de quatre) et la garde du gardien (`jeu-banc-corps.ts`, quatre au lieu de deux) ; sur si peu de matchs, le hasard les faisait passer d'un côté à l'autre de la borne. Un troisième compte autrement : dans l'accolade d'un but (`jeu-banc-fetes.ts`), un pied posé glisse de 10 cm au plus à chaque appui, et non plus de 20 cm tous ses appuis additionnés (6,1 cm au pire ; additionnés, 20,5, le pied d'un copain qui sautille et se repose quatre fois).
 
 **Le banc** (`tools/jeu-banc-anim.ts`) : le contrôle « son poids sur un pied » (0,27 s sans appui au plus) ne juge plus le kangourou ; il a le sien, « un vrai saut » : 0,38 s au plus, le bassin monte de 6 cm au moins et reste à moins de 1 cm de la parabole de la pesanteur. Les 28 autres fiches gardent la même borne.
+
+### Dos au but : le pivot (30/12/2026)
+
+Toujours « dans une petite surface, pour s'en tirer ». Dos au but, un adversaire collé derrière lui (0,8 à 1,3 m), un dribble demandé vers le but lui faisait mettre la balle dans les pieds de l'autre : gardée 3 fois sur 24. Tous les gestes étaient jugés contre celui qui est devant ; celui de derrière ne comptait pas.
+
+**Le pivot** (`pivot`, `sim/figures.js`) : arrêté ou presque (2,4 m/s au plus ; plus vite, une roulette), il pose un appui de côté, la semelle de l'autre pied prend le ballon et le roule autour de lui en deux fois pendant qu'il tourne de 115 à 178° sur cet appui, puis il repart de l'avant du pied. Champ nouveau dans une fiche : `trompe.dos`, la feinte se lit aussi par celui qu'il a dans le dos, à moins de tant de mètres.
+
+**Celui de derrière compte** (`sim/dribbles.js`) : `auDos`, l'adversaire le plus proche qui n'est pas devant, à 1,8 m au plus ; `risquer` rejoue aussi le geste contre lui quand la sortie va de son côté (`versLui`). Contre lui, seul compte le ballon : collé, le toucher n'est pas la perdre. `choisirDribble` prend le pivot quand il est là et que le stick va vers lui. Vers le but, la balle gardée 20 fois sur 24 et le défenseur passé 20 fois ; vers le but et d'un côté, 24 et 22 (22 et 19 avant).
+
+**La semelle qui le tient** (`viser`) : la vitesse à lui donner était approchée en trois essais ; quand le pied le tient plus longtemps qu'il ne roule ensuite, ça s'emballait (3,6 fois trop vite). La solution exacte tient en une ligne ; les autres gestes n'en bougent pas (9 % au plus, le va-et-vient).
+
+**L'ordinateur** (`sim/ia.js`, `TOURNER`) s'en sert aussi, seul contre celui qui est dans son dos, la balle calmée, et si aucune passe ne vaut mieux.
+
+**L'école** : une leçon peut commencer dos au but (`dos` dans `FACONS`, `sim/ecole.js`). **Le banc** : « Dos au but, il roule autour de lui » (`tools/jeu-banc-duels.ts`), des deux équipes.
+
+**Sans rien demander, le stick seul** (`tournerAutour`, `sim/elimine.js`, appelé par `sim/monde.js` pour le joueur tenu seulement) : la touche qui le retourne partait tout droit, dans les pieds de celui qu'il a dans le dos. Sur 240 situations au hasard (collé de 0,75 à 1,4 m, arrêté ou au pas, le stick vers lui, à 20° ou à 45°), balle gardée 72 fois sur 100 et l'autre passé 20 fois ; pile vers lui, une fois sur deux et jamais. Il part maintenant à côté de lui, à 66° (`AUTOUR.angle`), corps et balle ensemble, du côté où il y a le moins à tourner (l'autre s'il y manque de terrain ou s'il y a quelqu'un) ; l'autre passé, 0,9 s après au plus tard, ou dès que le stick change d'avis, il va où le stick le demande. 96 fois sur 100, et passé 73 fois. Lancé (au-delà de 1,8 m/s), rien ne change. Un détour recalculé à chaque pas faisait pire (61 sur 100) : la balle recevait une touche à chaque fois. Le banc : « Dos au but, au stick seul ».
+
+**Le banc de la défense** (`tools/jeu-banc-defense.ts`) juge maintenant les places à un coup franc sur trois matchs au lieu de deux, et les frappes contrées sur neuf au lieu de trois ; les limites n'ont pas bougé. Sur trois matchs, une quarantaine de frappes, la part contrée va de 3 à 20 % par hasard (14 et 13 % sur 80 matchs, avant et après ce lot).
+
+**La largeur de l'attaque en place** (`tools/jeu-banc-frappes.ts`) est jugée sur seize matchs au lieu de huit, mêmes limites : sur huit, le retournement au stick donnait 66 % pour 68 demandés, alors que sur vingt-quatre autres matchs elle ne bouge pas (70 % avant, 71 % après).
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

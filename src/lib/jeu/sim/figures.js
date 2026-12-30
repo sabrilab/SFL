@@ -29,6 +29,7 @@
 //              le long de « guide » ; puis ils s'ouvrent, et il finit seul sa descente vers « va »
 //   saut       (30/12) s : ce geste-là quitte vraiment l'herbe des deux pieds, ce temps-là au plus ; « haut » y suit la pesanteur
 //   trompe     { t, rayon, plante, des } ce que ça fait aux défenseurs qui y croient
+//              (30/12) « dos » : et à celui qu'il a dans le dos, à moins de tant de mètres (les autres gestes ne trompent que devant)
 //   elan       (22/12) m : ce que le corps rattrape au plus avant la première touche ; au-delà, il attend que le ballon soit plus près
 //              (un crochet joué tout de suite sur un ballon loin devant : il bondissait de 4 à 6 m/s avant de freiner)
 //   vmin       m/s : un geste d'élan ne se fait pas à l'arrêt
@@ -395,6 +396,29 @@ export const FIGURES = {
     roulis: [[0, 0], [0.3, 5], [0.54, 14], [0.78, 8], [1.0, 2]],
     epaules: [[0, 0], [0.27, -22], [0.48, 22], [0.78, 10], [1.0, 0]],
     bras: { S: [[0, 0, 0, 0], [0.27, 36, 18, -10], [0.48, 24, -20, 0], [0.9, 0, 0, 0]], O: [[0, 0, 0, 0], [0.27, 12, -28, 0], [0.48, 22, 18, 0], [0.9, 0, 0, 0]] },
+  },
+  // (30/12) Dos au défenseur, collé à lui : l'épaule plonge d'un côté, la semelle du pied opposé à la sortie emmène le ballon en arc
+  // autour du pied d'appui ; le corps tourne avec, toujours entre les deux, et il repart derrière lui.
+  pivot: {
+    duree: 1.12, entree: { phase: 0.5, jeu: 0.5 }, vmax: 2.4, coupe: 0.96, fin: { pied: 'S', phase: 0.12 },
+    vitesse: [[0, 1, 0], [0.16, 0.3, 0], [0.34, 0.1, 0.4], [0.56, 0.1, 1.3], [0.8, 0.3, 1.9], [1.12, 0.5, 2.3]],
+    cote: [[0, 0], [0.2, 0.872], [0.38, 0.984], [0.58, 0.001], [0.8, 0.03], [1.12, 0.012]],
+    tourne: [[0.12, 0], [0.86, 1]], sortie: [115, 178, 155],
+    touches: [
+      { t: 0.2, pied: 'O', surface: 'semelle', ici: [-0.017, 0.453], tient: 0.22, va: [0.48, -0.074, 0.358] },
+      { t: 0.48, pied: 'O', surface: 'semelle', ici: [-0.078, 0.387], tient: 0.16, va: [0.94, 0.085, 0.462] },
+      { t: 0.94, pied: 'S', surface: 'avant', ici: [0.067, 0.437], va: [1.3, 0.04, 0.72] },
+    ],
+    trompe: { t: 0.2, rayon: 1.9, plante: 0.6, des: 0.3, dos: 1.8 },
+    appuis: { S: [[-1, 0.038, 0.087, 0, -8], [0.135, 0.718, 0.286, 0.042, 40, 0], [1.02, 9, 0.12, 0.053, -10]], O: [[-1, 0.12, -0.102, 0.022, 0], [0.807, 0.94, -0.085, -0.07, -40, -10]] },
+    passages: { S: [[0.098, 0.235, 0.006, 0.08, 'corps', 25, 6]] },
+    haut: [[0, -0.03], [0.2, -0.07], [0.45, -0.1], [0.7, -0.085], [0.9, -0.05], [1.12, -0.02]],
+    ecart: [[0, 0], [0.12, -0.04], [0.32, 0.01], [0.6, 0.04], [0.9, 0], [1.12, 0]],
+    tourneB: [[0, 0], [0.12, -12], [0.32, 4], [0.56, 12], [0.8, 4], [1.12, 0]],
+    penche: [[0, 9], [0.15, 13], [0.4, 17], [0.65, 16], [0.9, 15], [1.12, 10]],
+    roulis: [[0, 0], [0.13, -9], [0.34, 6], [0.6, 11], [0.84, 7], [1.12, 1]],
+    epaules: [[0, 0], [0.14, -18], [0.36, 12], [0.62, 16], [0.86, 6], [1.12, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.22, 30, -18, -8], [0.5, 42, -12, -12], [0.8, 22, 8, -6], [1.12, 0, 0, 0]], O: [[0, 0, 0, 0], [0.16, 12, -20, -6], [0.44, 30, 14, -10], [0.78, 24, 12, -6], [1.12, 0, 0, 0]] },
   },
 
   // ── (23/12) le ballon levé ──
