@@ -1873,6 +1873,13 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   - *La chaussette* : le protège-tibia est une plaque en relief (sa forme existait dans `tubes.py`, elle ne se voyait pas) qui s'efface vers le bas, au bord plus large de loin (`lP` : à un pixel, il scintillait en pointillés) ; côtes à la cheville et au revers.
   - *Le tissu* : `specularColorBlended`, pas seulement `specularColor` : c'est lui que lit three r185.
   Ordre : `quille.py`, `blouse.py`, `aisance.py`, puis `assembler.py … maillot bras bas`.
+- **Les lacets, la semelle fine, le noir profond** (30/12, jurys 32 à 35). `crampon.py … 0.0 0.50 0.0112 1.1 0.005 1 -1 0.0024 0.0185 0.0125 0.36 0.0030 1.65`, soit, après `profil` :
+  `barres` (-1 : lacets croisés et épais ; 7 : lacets droits, perdu, « des barreaux d'échelle » pour trois juges sur six ; 0 : les anciens, fins, « qui s'emmêlent »), `col` (il ferme sur la
+  cheville), `semelle` (18,5 mm au lieu de 21), `nez` (le bout s'arrondit), `épaule` (les flancs de l'avant-pied), `cambre` (la semelle remonte sous la voûte), `pointe`. Les trois rangs de
+  piqûres en arcs (« coquille, sabot ») laissent place à une double couture le long du laçage et à deux plis de marche. Un avant-pied tout nu perd aussi (« chausson, savon ») : garder les coutures.
+  - *Le pli du maillot* part en douceur (`blouse.py`), son ombre est plus molle ; le dedans des manches est uni ; les liserés du tissu noir sont neutres et plus faibles (« détouré en bleu »).
+  - *Le noir* suit les mesures de l'image (maillot 16 à 32, short 15 à 30, chaussettes 8 à 21, sur 255).
+  - *Essayé et perdu* (jury 35, 1 sur 3) : le maillot tout droit de l'aisselle à l'ourlet, « un tube, un sac ». Le V reste, même si plusieurs juges le trouvent pincé.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
