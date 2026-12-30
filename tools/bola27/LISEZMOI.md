@@ -1925,6 +1925,9 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   dans le nuanceur de la peau, entre x = 0,618 et 0,670 au repos ; plus bas, il se tord sur la base du pouce.
   - *Essayé et perdu* (61, 0 sur 3) : la chaussure en une seule pente de la pointe à la languette (`pente.py`, mesurée sur la chaussure blanche de l'image). Troisième fois qu'un bout plus bas perd : « un coin »,
     « la chaussure plate dont le client se plaint ». Le bout reste rond et plein.
+- **Le cuir satiné** (30/12, jury 64 : 2 sur 3, le troisième à égalité). Un seul reflet large et doux sur le dessus de la chaussure, pris surtout sur la forme lisse (`vNormal`, un quart de relief), pas sur les
+  plis : « on lit un pied dedans », « plus près du cuir de l'objectif ». Le dessous des doigts est moins brun.
+  - *Essayé et perdu* (63, 1 sur 3) : le même reflet pris sur les plis du cuir (« fripé ») et une ligne de couture dessinée au-dessus de l'ourlet du maillot.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
