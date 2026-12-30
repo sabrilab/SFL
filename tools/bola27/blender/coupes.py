@@ -225,8 +225,8 @@ def virgules(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, 
     return pelote(nom, t, calotte(t, f), L, n, .0009, 1)
 def boucle(t, n=8200, graine=5):
     """Une masse sombre de boucles serrées, basse sur le crâne, qui descend et s'amincit sur les tempes (le joueur en noir de l'image de Bola)."""
-    pied = lambda x, z: np.where(z > .03, .134, .134 - .010 * lisse(.03 - z, 0, .05)); f = lambda x, y, z: (.0036 + .0032 * lisse(y, .120, .152) + .0030 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, pied(x, z) - .016, pied(x, z) + .002)
-    return virgules('boucle', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > pied(x, z)), graine, 360, .0074, (.022, .030), (.0034, .0051), lambda J: (.0064, .0054), lambda J: .64 + .36 * float(lisse(J[1], .124, .164)), lambda J: .121, n)
+    pied = lambda x, z: np.where(z > .03, .134, .134 - .016 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0026 + .0020 * lisse(y, .120, .152) + .0008 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, pied(x, z) - .016, pied(x, z) + .002)
+    return virgules('boucle', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > pied(x, z)), graine, 430, .0068, (.020, .028), (.0031, .0046), lambda J: (.0034, .0046), lambda J: .56 + .44 * float(lisse(J[1], .120, .164)), lambda J: .113, n)
 def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(z)), graine, ecart); L = [calotte(t, f)]; P = [(p, 0) for p in P] + [(p, 1) for p in P if np.hypot(repere(p)[0], repere(p)[2] + .038) < .032]   # l'épi : des mèches en plus le traversent
