@@ -1965,6 +1965,11 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   14 mm devant les juges : « une arche trop marquée », ramené à 4 mm. Le voile gris de l'entrejambe venait du liseré du tissu noir : il ne touche plus l'intérieur du short.
   *Le joueur témoin* a la caméra, la tête, la cuisse et le pied de l'image (`sources/temoin/temoin.json` du dossier du projet) : le comparer par zones, à la même échelle, dit l'écart en une image.
   *Écartés* : ombres du blanc plus chaudes (75, 1 sur 3 : « un blanc jauni »), creux du triceps rempli derrière le coude (76, 0 sur 3 : « un tube, le coude s'efface » ; ce creux et la pointe font lire l'os), protège-tibia mis dans la forme (76 : la lune se casse sur son bord).
+- **Le bout plein, la languette large, la semelle noire** (30/12, jurys 90 à 92, même zone que l'image de Bola à la même échelle). `python bout.py <pièces> 1 1.35 .95`, après `crampon.py`, sur `crampons.npz`
+  (`sortir.py`, puis `cp crampons.npz crampon.npz` avant `assembler.py`). Le creux entre le laçage et les orteils se comble (+ 2 mm), l'arête du dessus s'arrondit, le bout gagne 4 à 5 mm de large vu de dessus :
+  la place des orteils. La languette s'élargit d'un tiers et épouse la cheville, au lieu de monter en cheminée. La semelle noire passe dans l'ombre sous son filet clair. 2 juges sur 3 (6,0 → 6,6 et 6,5).
+  *Ce qui perd* : le dessus en pente droite jusqu'à la pointe (1 sur 3, « plat, un chausson pointu ») ; la même pente adoucie avec des crampons fins et une plaque mince (0 sur 3, « des griffes »).
+  Ne plus amincir le bout, ni les crampons, ni la semelle : c'est la quatrième fois que ça perd.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
