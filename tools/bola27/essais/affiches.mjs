@@ -2,14 +2,27 @@
 // <map>-p.webp tenu droit). Prises dans le jeu : on laisse jouer l'IA sans dessiner, on s'arrête quand le porteur court vers la caméra, le beau
 // côté du lieu dans son dos, et on photographie.
 //   node essais/affiches.mjs --t=plage --port=3957 [--vue=640x360] [--dpr=1] [--n=8] [--graine=7] [--pas=812,1440] [--recul=5] [--haut=1.2] [--cote=0] --out=/tmp/plage
-// Les quatre en place (29/12), --graine=11 --qualite=ultra --png : salle 14792, hippodrome 1963, futsal 3945, plage 16926 (--haut=1.42, --vise=-0.8,1.4 et -0.1,0.62 : la mer passe
-// au-dessus des ganivelles) ; en largeur --vue=1600x900 --recul=4.5 --haut=0.95 --vise=-0.8,1.25, tenu droit --vue=900x1600 --recul=3.6 --vise=-0.1,0.42.
+// Les quatre en place (30/12 : refaites pour les nouvelles têtes ; sim/ avait changé le 29/12 au soir, donc de nouveaux instants), --graine=11
+// --qualite=ultra --png, en largeur --vue=1600x900, tenu droit --vue=900x1600. Réglages de base : en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.25,
+// tenu droit --recul=4.2 --haut=0.95.
+//   salle 8423       en largeur --recul=4.8 --haut=0.7 --vise=-0.9,1.3 --cote=-1.05 ; tenu droit --recul=4.7 --haut=0.9 --vise=-0.1,0.08 --cote=-1.1
+//   hippodrome 17918 en largeur la base et --cote=-0.3 ; tenu droit --recul=4.3 --vise=-0.42,0.12 --cote=-0.15 (au-delà de --cote=0.9, la caméra passe la barrière)
+//   futsal 24223     en largeur la base ; tenu droit --vise=-0.1,0.14
+//   plage 9563       en largeur --recul=4.8 --haut=1.42 --vise=-0.85,1.25 --cote=-0.35 ; tenu droit --haut=1.42 --vise=-0.1,0.12 --cote=-0.35
+// Ce que le menu fait de l'image (menu.tsx, `Affiche`) : en largeur object-position 50% 72% puis un zoom lent jusqu'à 1,07 ; sur un téléphone couché les
+// 13 % du haut sortent donc de l'écran. Un repère haut (l'enseigne BOLA) doit commencer sous 18 % de la hauteur : baisser la caméra (--haut) le fait
+// descendre derrière le joueur sans que lui bouge ; --cote glisse le fond par rapport au porteur (une enseigne coupée par le bord revient dans le cadre).
+// L'affiche de la map choisie est aussi le fond de l'accueil, sans titre pour cacher le coin gauche : rien de coupé par le bord (un joueur à terre y
+// traînait), porteur vers 62 à 68 % de la largeur.
+// Tenu droit, le grand titre commence à 55 % de la hauteur : le ballon finit au-dessus (jamais derrière un titre). Regarder aussi qu'aucun joueur ne soit caché
+// derrière un autre (dix pas de simulation avant ou après suffisent souvent). Un porteur différent par map autant que possible (la console donne `j`).
 // Sans --pas : n moments trouvés, leur pas de simulation écrit dans la console. Avec : ces moments-là, en grand.
 // Des PNG aux fichiers (Pillow, RGB, method=6) : <map>.webp qualité 80 ; <map>-p.webp 78 ; la vignette <map>-v.webp est un recadrage de la grande,
-// (560, 100, 1520, 820) puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux d'un match rejoué : si sim/ change, en chercher d'autres (sans --pas).
+// (560, 100, 1520, 820) puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux
+// d'un match rejoué : si sim/ change, en chercher d'autres (sans --pas, --n=36 couvre le match ; au-delà du pas 26000 le match est fini).
 // deux.webp (la tuile « À deux ») ne vient pas d'ici : page ?terrain=salle&banc&equipes&qualite=plein en 900×620, Math.random semé à 11 comme ci-dessous,
 // window.__bolaJeu.vitrine({ equipe: 0, pote: true }), 2,5 s, interface cachée, capture ; puis recadrage (0, 40, 900, 600), 640×398, qualité 78.
-// À refaire toutes les treize quand les corps, la tête, les maillots ou un décor changent (29/12 : refaites pour la tête à 0,84).
+// À refaire toutes les treize quand les corps, la tête, les maillots ou un décor changent (29/12 : tête à 0,84 ; 30/12 : têtes plus étroites).
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const O = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, '').split('='); return [k, v.length ? v.join('=') : true]; }));
