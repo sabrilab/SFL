@@ -1078,7 +1078,7 @@ function mouleStudio(M) {
   };
 }
 function traitsStudio(A, globe = false) {
-  const serre = /pleine|courte|bouc/.test(A.barbe ?? '') ? 0.20 : BOUCHE_NUE, ample = !globe && /pleine/.test(A.barbe ?? '') ? 0.0016 : 0; // (30/12, les trois juges : « une bouche pincée, un pli de chaque côté ») sans barbe, la bouche se serre moins : c'est elle qui plissait les joues
+  const serre = /pleine|courte|bouc/.test(A.barbe ?? '') ? 0.27 : BOUCHE_NUE, ample = !globe && /pleine/.test(A.barbe ?? '') ? 0.0016 : 0; // (30/12, les trois juges : « une bouche pincée, un pli de chaque côté ») sans barbe, la bouche se serre moins : c'est elle qui plissait les joues
   const B = A.photo ?? null, touffe = B && !globe && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.longue ? B.volume ?? 1 : Math.min(2.4, (B.volume ?? 1) ** 1.5)) : 0;
   const mien = A.portrait && !globe ? mouleStudio(A.portrait) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = (A.photo ? 1 : V.mach) * (1 + 0.085 * A.machoire), ment = (A.photo ? 1 : V.menton) * (1 + 0.13 * A.menton), joues = (A.photo ? 0 : V.joues * 0.5) + 0.7 * A.joues;
   return (p) => {
