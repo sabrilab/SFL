@@ -25,6 +25,9 @@
 //              « vol » s (dribbles.js, lever) ; « guide » : [dt, x, hauteur, z] le pied le roule le long de l'autre jambe, plantée devant lui
 //              (x et z depuis l'endroit où il l'a pris) ; « y » : sa hauteur au contact, s'il n'est plus au sol ; « monte » : m/s vers le
 //              haut, avec « va » : une louche, il passe par-dessus une jambe et retombe là
+//              (30/12) « pince » : les deux pieds, posés de chaque côté, serrent le ballon et le gardent le temps de « tient » (le kangourou),
+//              le long de « guide » ; puis ils s'ouvrent, et il finit seul sa descente vers « va »
+//   saut       (30/12) s : ce geste-là quitte vraiment l'herbe des deux pieds, ce temps-là au plus ; « haut » y suit la pesanteur
 //   trompe     { t, rayon, plante, des } ce que ça fait aux défenseurs qui y croient
 //   elan       (22/12) m : ce que le corps rattrape au plus avant la première touche ; au-delà, il attend que le ballon soit plus près
 //              (un crochet joué tout de suite sur un ballon loin devant : il bondissait de 4 à 6 m/s avant de freiner)
@@ -646,6 +649,81 @@ export const FIGURES = {
     roulis: [[0, 0], [0.18, 8], [0.38, -4], [0.57, -14], [0.76, 9], [0.98, 3]],
     epaules: [[0, 0], [0.2, 12], [0.4, -8], [0.52, -18], [0.76, 14], [0.98, 0]],
     bras: { S: [[0, 0, 0, 0], [0.2, 22, -10, -8], [0.52, 20, 14, -8], [0.78, 14, -10, -4], [0.98, 0, 0, 0]], O: [[0, 0, 0, 0], [0.2, 26, 12, -10], [0.52, 26, -14, -10], [0.78, 14, 10, -4], [0.98, 0, 0, 0]] },
+  },
+
+  // (30/12) Le roulé-crochet : la semelle du pied S roule le ballon vers l'autre jambe, son corps suit, l'autre pied passe dehors et le
+  // coupe de l'intérieur dans l'autre sens.
+  rouleCrochet: {
+    duree: 1.0, entree: { phase: 0.53, jeu: 0.18 }, vmax: 4.2, coupe: 0.76, fin: { pied: 'S', phase: 0.12 },
+    vitesse: [[0, 1, 0], [0.2, 0.62, 0.25], [0.44, 0.34, 0.5], [0.62, 0.4, 0.9], [1.0, 0.72, 1.5]],
+    cote: [[0, 0], [0.16, -0.972], [0.34, -0.98], [0.5, -0.46], [0.72, 0.445], [1.0, 0.009]],
+    tourne: [[0.46, 0], [0.9, 1]], sortie: [30, 85, 55],
+    touches: [
+      { t: 0.13, pied: 'S', surface: 'semelle', ici: [0.017, 0.481], tient: 0.16, v: [0.45, -1.643, -0.013] },
+      { t: 0.5, pied: 'O', surface: 'interieur', ici: [-0.132, 0.429], tient: 0.04, va: [0.94, 0.058, 0.722] },
+    ],
+    trompe: { t: 0.44, rayon: 2.4, plante: 0.55, des: 0.2 },
+    appuis: {
+      O: [[-1, 0.215, -0.129, 0.2, -18], [0.631, 0.83, -0.137, 0.249, -3.762, -19.899]],
+      S: [[0.375, 0.63, 0.06, 0.09, 21, 45], [0.884, 9, 0.14, 0.051, -6.9]],
+    },
+    passages: { O: [[0.398, -0.264, -0.094, 0.09, 'balle', 25, 8]] },
+    haut: [[0, -0.03], [0.16, -0.05], [0.4, -0.085], [0.56, -0.095], [0.76, -0.055], [1.0, -0.02]],
+    ecart: [[0, 0], [0.2, -0.02], [0.46, -0.06], [0.62, 0], [0.8, 0.03], [1.0, 0]],
+    tourneB: [[0, 0], [0.22, -10], [0.46, -14], [0.62, 8], [0.8, 14], [1.0, 0]],
+    penche: [[0, 9], [0.24, 13], [0.5, 17], [0.76, 14], [1.0, 9]],
+    roulis: [[0, 0], [0.2, -6], [0.42, -13], [0.58, 2], [0.76, 13], [1.0, 3]],
+    epaules: [[0, 0], [0.22, -12], [0.44, -18], [0.62, 10], [0.8, 16], [1.0, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.3, 26, 10, -8], [0.52, 20, -12, -8], [0.78, 12, -10, -4], [1.0, 0, 0, 0]], O: [[0, 0, 0, 0], [0.3, 16, -10, -8], [0.52, 28, 10, -10], [0.78, 20, 14, -6], [1.0, 0, 0, 0]] },
+  },
+  // (30/12) Le tourniquet (Aiden McGeady) : l'intérieur du pied O passe le ballon derrière la jambe d'appui et se pose croisé ; il se décroise
+  // en tournant dans l'autre sens, de trois quarts de tour, le dos entre le ballon et le défenseur, et il sort du côté où le ballon est parti.
+  tourniquet: {
+    duree: 1.24, entree: { phase: 0.62, jeu: 0.26 }, vmax: 3.2, coupe: 1.06, fin: { pied: 'O', phase: 0.12 },
+    vitesse: [[0, 1, 0.2], [0.2, 0.6, 0.7], [0.42, 0.08, 0.5], [0.58, 0, 0.35], [0.88, 0.1, 1.3], [1.24, 0.4, 2.0]],
+    cote: [[0, 0], [0.38, 0.51], [0.56, 0.915], [0.72, 0.643], [0.92, 0.396], [1.24, 0.004]],
+    tourne: [[0.5, 0], [1.0, 1]], sortie: [68, 112, 90],
+    lacet: [[0.38, 0], [0.5, -40], [0.63, -130], [0.78, -235], [0.92, -318], [1.08, -360]],
+    touches: [
+      { t: 0.4, pied: 'O', surface: 'interieur', ici: [0.067, 0.067], tient: 0.05, va: [1.06, 0.001, 0.267] },
+      { t: 1.06, pied: 'O', surface: 'avant', ici: [-0.018, 0.243], va: [1.42, 0.003, 0.762] },
+    ],
+    trompe: { t: 0.43, rayon: 2.3, plante: 0.6, des: 0.18 },
+    appuis: {
+      S: [[0.346, 0.681, 0.08, 0.4, 27, -115], [0.839, 1.048, 0.071, 0.063, -294, -350]],
+      O: [[-1, 0.182, -0.121, 0.119, -5], [0.558, 0.819, 0.023, 0.295, -50, -211], [1.174, 9, -0.136, 0.063, -2]],
+    },
+    passages: { S: [[0.759, 0.069, 0.002, 0.14, 'corps', -225, 10]], O: [[0.937, -0.16, 0.008, 0.12, 'corps', -330, 10]] },
+    haut: [[0, -0.03], [0.32, -0.06], [0.5, -0.05], [0.68, -0.025], [0.84, -0.06], [1.06, -0.055], [1.24, -0.02]],
+    ecart: [[0, 0], [0.38, 0.03], [0.64, 0.04], [0.88, 0], [1.24, 0]],
+    tourneB: [[0, 0], [0.38, 14], [0.52, -8], [0.68, -12], [0.92, -4], [1.24, 0]],
+    penche: [[0, 9], [0.38, 17], [0.58, 14], [0.78, 11], [1.06, 13], [1.24, 9]],
+    roulis: [[0, 0], [0.38, 8], [0.58, 2], [0.78, -6], [0.98, -4], [1.24, 0]],
+    epaules: [[0, 0], [0.34, 14], [0.5, -22], [0.68, -24], [0.88, -10], [1.08, 0], [1.24, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.38, 26, -8, -6], [0.58, 30, 14, -12], [0.8, 14, 10, 6], [1.08, 8, 0, 0], [1.24, 0, 0, 0]], O: [[0, 0, 0, 0], [0.38, 24, 12, -6], [0.58, 28, -16, -10], [0.8, 14, -10, 6], [1.08, 8, 0, 0], [1.24, 0, 0, 0]] },
+    regard: 0.74,
+  },
+  // Le saut du kangourou (Cuauhtémoc Blanco) : les deux pieds se posent de chaque côté du ballon, le serrent, et il saute avec, entre deux
+  // défenseurs ou par-dessus une jambe tendue ; il le lâche avant de retomber, et le ballon roule devant lui.
+  kangourou: {
+    duree: 1.13, entree: { phase: 0.93, jeu: 0.2 }, vmin: 1, vmax: 4.2, coupe: 0.9, elan: 0.3, saut: 0.38, fin: { pied: 'S', phase: 0.3 },
+    vitesse: [[0, 1, 0], [0.18, 0.6, 0.5], [0.3, 0.32, 1.4], [0.425, 0.2, 2.2], [0.77, 0.2, 2.2], [0.89, 0.3, 1.7], [1.13, 0.6, 1.6]],
+    cote: [[0, 0], [1.13, 0]],
+    tourne: [[0.06, 0], [0.42, 1]], sortie: [6, 28, 16],
+    touches: [
+      { t: 0.43, pied: 'S', pince: true, surface: 'interieur', ici: [0, 0.02], tient: 0.26, guide: [[0, 0, 0.11, 0], [0.06, 0, 0.14, 0.15], [0.18, 0, 0.3, 0.52], [0.26, 0, 0.27, 0.81], [0.34, 0, 0.15, 1.13], [0.37, 0, 0.11, 1.25]], va: [1.03, 0.06, 0.5] },
+      { t: 1.03, pied: 'S', surface: 'avant', ici: [0.06, 0.5], va: [1.37, 0.03, 0.76] },
+    ],
+    trompe: { t: 0.43, rayon: 2.6, plante: 0.45, des: 0.35 },
+    appuis: { O: [[0.29, 0.425, -0.205, -0.04, -12, -4, 0.43, 0, 'balle'], [0.79, 1.04, -0.14, 0.1, -4, 0]], S: [[0.05, 0.16, 0.1, 0.26, 0, 0], [0.325, 0.425, 0.205, -0.04, 12, 4, 0.43, 0, 'balle'], [0.78, 0.89, 0.14, 0.1, 4, 0]] },
+    passages: { S: [], O: [] },
+    haut: [[0, -0.065], [0.16, -0.091], [0.25, -0.1], [0.3, -0.093], [0.36, -0.042], [0.42, 0.049], [0.5, 0.107], [0.58, 0.104], [0.66, 0.051], [0.73, -0.031], [0.79, -0.124], [0.85, -0.137], [0.95, -0.091], [1.13, -0.037]],
+    ecart: [[0, 0], [1.13, 0]],
+    tourneB: [[0, 0], [1.13, 0]],
+    penche: [[0, 9], [0.28, 22], [0.44, 13], [0.62, 14], [0.86, 22], [1.13, 10]],
+    roulis: [[0, 0], [1.13, 0]],
+    epaules: [[0, 0], [1.13, 0]],
+    bras: { S: [[0, 0, 0, 0], [0.28, 12, -34, -10], [0.5, 42, 22, -20], [0.64, 46, 18, -20], [0.88, 24, 8, -6], [1.13, 0, 0, 0]], O: [[0, 0, 0, 0], [0.28, 12, -34, -10], [0.5, 42, 22, -20], [0.64, 46, 18, -20], [0.88, 24, 8, -6], [1.13, 0, 0, 0]] },
   },
 };
 for (const n of Object.keys(FIGURES)) FIGURES[n].nom = n;

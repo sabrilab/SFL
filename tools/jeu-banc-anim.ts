@@ -71,6 +71,12 @@ function verifier(nom: string, ok: boolean, detail: string) {
   const l = `${ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${detail}`;
   console.log(l); resume.push(l); if (!ok) echecs++;
 }
+/** (30/12) L'écart d'une suite de hauteurs à la parabole d'un corps qui tombe (9,81 m/s²) qui passe au mieux par elles, et de combien il monte. */
+const parabole = (y: number[], dt: number) => {
+  const n = y.length, r = y.map((v, i) => v + 4.905 * (i * dt) ** 2), mt = ((n - 1) * dt) / 2, mr = r.reduce((s, v) => s + v, 0) / n;
+  let a = 0, b = 0; for (let i = 0; i < n; i++) { a += (i * dt - mt) * (r[i] - mr); b += (i * dt - mt) ** 2; }
+  return { ecart: Math.max(...r.map((v, i) => Math.abs(v - mr - (a / b) * (i * dt - mt)))), monte: Math.max(...y) - y[0] };
+};
 const quantile = (t: number[], q: number) => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0; };
 
 async function principal() {
@@ -295,7 +301,7 @@ const auSoulier = (c: Any, F: Any, i: number, A: Any, q: Any, r: number) => { vI
  */
 function mesurerFigures() {
   const RC = 0.14, R0 = 0.11, dt = 1 / 60, TIBIA = 0.05;
-  const T: Any = { glisse: [], sol: [], contact: [], dedans: [], tibia: [], saut: [], vol: [], joue: 0, essais: 0, pireSaut: 0, ouSaut: '', pireDedans: 0, ouDedans: '' };
+  const T: Any = { glisse: [], sol: [], contact: [], dedans: [], tibia: [], saut: [], vol: [], sauts: [], bonds: [], joue: 0, essais: 0, pireSaut: 0, ouSaut: '', pireDedans: 0, ouDedans: '' };
   const w = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q = new THREE.Quaternion(), g = new THREE.Vector3();
   const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const L = g.lengthSq(), k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / L)); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
   const filtre = process.env.BANC_FIGURE;
@@ -313,7 +319,7 @@ function mesurerFigures() {
       const ax = -cote * Math.sin((deg * Math.PI) / 180), az = -Math.cos((deg * Math.PI) / 180), suite = deg === 37 ? { dx: -cote * 0.5, dz: -0.86 } : { dx: ax, dz: az };
       // (au-delà de son allure maximale, le jeu joue le même geste en course : sim/dribbles.js, LANCE)
       const pousse = Math.min(Math.max(v, 3) / 7.8, vm ? (0.94 * vm) / 4.5 : 1);
-      let enLAir = 0;
+      let enLAir = 0, bond: number[] = [];
       const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0.5, 0], presents: [0, 4, 5, 6] });
       demarrer(M, { intro: false });
       const j = M.joueurs[4];
@@ -353,6 +359,11 @@ function mesurerFigures() {
         // son poids : combien de temps aucun pied n'est posé (la semelle sur le ballon ne porte pas)
         enLAir = fig && !A.diag.tenus[0] && !A.diag.tenus[1] ? enLAir + dt : 0;
         if (enLAir > N.vol) { N.vol = enLAir; N.ouVol = ici; }
+        // (30/12) un vrai saut (le kangourou) : en l'air, son bassin suit la pesanteur ; écart à la parabole qui passe au mieux
+        if (Fig.FIGURES[nom].saut) {
+          if (enLAir) bond.push(P.os.hips.getWorldPosition(w).y);
+          else { if (bond.length > 8) T.bonds.push({ nom, ici, dure: bond.length * dt, ...parabole(bond, dt) }); bond = []; }
+        }
         if (vu && k > 2) { T.saut.push(pire); if (pire > N.saut) { N.saut = pire; N.os = os; N.ouSaut = ici; } }
         c.set(bA.x, bA.y, bA.z);
         for (let f = 0; f < 2; f++) {
@@ -366,7 +377,7 @@ function mesurerFigures() {
             const d = auSoulier(c, F, f, a, q, RC);
             const D = e.fig.D, S = D.F.touches, role = (f === 0) === (D.c > 0) ? 'S' : 'O';
             // l'image du contact : la première après la touche (la semelle reste dessus : tout le temps du contact, pas l'instant où elle le lâche)
-            for (let i = 0; i < S.length; i++) if (S[i].pied === role && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max((S[i].tient ?? 0) - 0.005, 0.017) && D.perdu == null) { N.contact.push(Math.abs(d)); if (process.env.BANC_ECART && Math.abs(d) > 0.03) console.log('    écart', nom, ici, f ? 'droit' : 'gauche', `${(d * 100).toFixed(1)} cm, la touche à ${S[i].t.toFixed(3)} s`); }
+            for (let i = 0; i < S.length; i++) if ((S[i].pied === role || S[i].pince) && e.fig.t >= S[i].t - 1e-4 && e.fig.t <= S[i].t + Math.max((S[i].tient ?? 0) - 0.005, 0.017) && D.perdu == null) { N.contact.push(Math.abs(d)); if (process.env.BANC_ECART && Math.abs(d) > 0.03) console.log('    écart', nom, ici, f ? 'droit' : 'gauche', `${(d * 100).toFixed(1)} cm, la touche à ${S[i].t.toFixed(3)} s`); }
             if (-d > N.dedans) { N.dedans = -d; N.ouDedans = ici + (f ? ' droit' : ' gauche'); }
             const gen = P.os[f ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone(), dt2 = auSegment(c, a, gen) - RC - TIBIA;
             if (-dt2 > N.tibia) { N.tibia = -dt2; N.ouTibia = ici + (f ? ' droit' : ' gauche'); }
@@ -378,7 +389,8 @@ function mesurerFigures() {
       }
       void kPrec;
     }
-    T.glisse.push(...N.glisse); T.sol.push(...N.sol); T.contact.push(...N.contact); T.dedans.push(N.dedans); T.tibia.push(N.tibia); T.vol.push(N.vol);
+    T.glisse.push(...N.glisse); T.sol.push(...N.sol); T.contact.push(...N.contact); T.dedans.push(N.dedans); T.tibia.push(N.tibia);
+    if (Fig.FIGURES[nom].saut) T.sauts.push({ nom, vol: N.vol, permis: Fig.FIGURES[nom].saut }); else T.vol.push(N.vol);
     if (N.saut > T.pireSaut) { T.pireSaut = N.saut; T.ouSaut = `${nom} ${N.os} ${N.ouSaut}`; }
     if (N.dedans > T.pireDedans) { T.pireDedans = N.dedans; T.ouDedans = `${nom} ${N.ouDedans}`; }
     if (process.env.BANC_DETAIL || filtre) console.log(`  ${nom.padEnd(12)} pied posé ${(quantile(N.glisse, 0.9) * 100).toFixed(0)} cm/s (90e), ${(quantile(N.glisse, 0.99) * 100).toFixed(0)} (99e) ; semelle ${(quantile(N.sol, 0.99) * 100).toFixed(1)} cm ; contact ${(quantile(N.contact, 0.5) * 100).toFixed(1)} cm, 90e ${(quantile(N.contact, 0.9) * 100).toFixed(1)} ; dans le ballon : pied ${(N.dedans * 100).toFixed(1)} cm (${N.ouDedans}), tibia ${(N.tibia * 100).toFixed(1)} (${N.ouTibia}) ; écarté ${(N.pousse * 100).toFixed(1)} (${N.ouPousse}) ; sans appui ${N.vol.toFixed(2)} s (${N.ouVol}) ; os ${(N.saut * 180 / Math.PI).toFixed(0)}° (${N.os} ${N.ouSaut})`);
@@ -388,7 +400,11 @@ function mesurerFigures() {
   verifier('Dribbles : pieds posés et semelle', quantile(T.glisse, 0.9) < 0.06 && quantile(T.sol, 0.99) < 0.02, `${T.glisse.length} images de pied posé ; glissement 90e centile ${cm(quantile(T.glisse, 0.9))} cm/s, 99e ${cm(quantile(T.glisse, 0.99))} ; semelle à ${cm(quantile(T.sol, 0.99))} cm de l'herbe au plus (99e)`);
   verifier('Dribbles : le pied contre le ballon', quantile(T.contact, 0.5) < 0.015 && quantile(T.contact, 0.9) < 0.04, `${T.contact.length} images de contact ; écart médian ${cm(quantile(T.contact, 0.5))} cm, 90e centile ${cm(quantile(T.contact, 0.9))} cm`);
   verifier('Dribbles : rien dans le ballon', T.pireDedans < 0.045 && Math.max(...T.tibia) < 0.045, `pied ${cm(T.pireDedans)} cm au plus (${T.ouDedans}), tibia ${cm(Math.max(...T.tibia))} cm au plus`);
-  verifier('Dribbles : son poids sur un pied', Math.max(...T.vol) < 0.27 && quantile(T.vol, 0.5) < 0.2, `au plus ${Math.max(...T.vol).toFixed(2)} s sans aucun pied au sol, médiane des gestes ${quantile(T.vol, 0.5).toFixed(2)} s`);
+  if (T.vol.length) verifier('Dribbles : son poids sur un pied', Math.max(...T.vol) < 0.27 && quantile(T.vol, 0.5) < 0.2, `au plus ${Math.max(...T.vol).toFixed(2)} s sans aucun pied au sol, médiane des gestes ${quantile(T.vol, 0.5).toFixed(2)} s`);
+  // (30/12) le saut du kangourou est un vrai saut : en l'air plus longtemps que les autres (ce que dit sa fiche, `saut`), mais comme un
+  // corps qui tombe, son bassin à moins de 1 cm de la parabole de la pesanteur
+  if (T.sauts.length) verifier('Dribbles : un vrai saut', T.sauts.every((x: Any) => x.vol > 0.25 && x.vol < x.permis) && T.bonds.every((x: Any) => x.ecart < 0.01 && x.monte > 0.06),
+    `${T.sauts.map((x: Any) => `${x.nom} ${x.vol.toFixed(2)} s en l'air (${x.permis} permis)`).join(', ')} ; le bassin monte de ${cm(Math.min(...T.bonds.map((x: Any) => x.monte)))} cm au moins et s'écarte de sa parabole de ${cm(Math.max(...T.bonds.map((x: Any) => x.ecart)))} cm au plus, sur ${T.bonds.length} sauts`);
   // (30/12 : 44° au lieu de 48, le talon du talon-talon ne passe plus du mauvais côté du ballon ; 39° au plus)
   verifier('Dribbles : aucun os qui saute', T.pireSaut < 44 * Math.PI / 180, `au plus ${(T.pireSaut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ouSaut}) ; 99e centile ${(quantile(T.saut, 0.99) * 180 / Math.PI).toFixed(0)}°`);
 }

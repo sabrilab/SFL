@@ -54,7 +54,7 @@ function filDe(F, role) {
   if (c[role]) return c[role];
   const L = [];
   for (const A of F.appuis?.[role] ?? []) L.push({ sol: true, t0: A[0], t1: A[1] >= 9 ? Infinity : A[1], A, T: null, k: -1 });
-  F.touches.forEach((T, k) => { if (T.pied === role) L.push({ sol: false, t0: T.t, t1: T.t + Math.max(T.tient ?? 0, 0.022), A: null, T, k }); });
+  F.touches.forEach((T, k) => { if (T.pied === role || T.pince) L.push({ sol: false, t0: T.t, t1: T.t + Math.max(T.tient ?? 0, 0.022), A: null, T, k }); });
   L.sort((a, b) => a.t0 - b.t0);
   // le pied qui finit la fiche en l'air vise l'endroit où la course le posera ensuite
   if (!L.length || L[L.length - 1].t1 < Infinity) L.push({ sol: true, t0: F.duree + SUITE, t1: Infinity, A: [0, 9, role === 'S' ? 0.1 : -0.1, 0.22, 0], T: null, k: -1 });
@@ -132,7 +132,8 @@ export function creerPiedsFigure(versMonde3) {
         const n = T.guide[T.guide.length - 1][0], w = Math.min(u - T.t, n);
         if (t < T.t || !D.guide) { const l = capCourse(T.t), x = D.c * courbe(T.guide, w, 1), z = courbe(T.guide, w, 3); avancer(v, Math.max(0, T.t - t0), out); out.x += Math.cos(l) * x + Math.sin(l) * z; out.z += Math.cos(l) * z - Math.sin(l) * x; }
         else { guider(D, T, w, eG); versMonde3(out.set(eG.x, 0, eG.z), out); }
-        out.y = o.y0 + courbe(T.guide, w, 2) + fig.dy; v.set(0, 0, 0); t0 = T.t + w;
+        if (T.pince) { duCorps(T.va[0], T.va[1], T.va[2], v); v.sub(out).setY(0).multiplyScalar(1 / Math.max(0.05, T.va[0] - T.t - n)); } else v.set(0, 0, 0); // (lâché, il roule vers la touche d'après)
+        out.y = o.y0 + courbe(T.guide, w, 2) + fig.dy; t0 = T.t + w;
         if (w < n) return out;
         continue;
       }
@@ -172,7 +173,7 @@ export function creerPiedsFigure(versMonde3) {
     const h = o.bas(P, but.A, but.q) - o.y0; N.h = Math.max(0.008, h);
     // (23/12) glissé sous elle pour la lever, il ne passe pas sous l'herbe : il reste dessus, et il recule de ce qu'il prendrait à la balle
     // (vus du pied : le ballon, et vers où il s'en écarte)
-    if (parDessous(S.T)) {
+    if (parDessous(S.T) && !S.T.pince) {
       v3.copy(c).sub(but.A); v3.y -= N.h - h; v3.applyQuaternion(qi.copy(but.q).conjugate()); v.set(dx, 0, dz).applyQuaternion(qi);
       const rec = sortie(v3.dot(P.f), v3.y, v3.dot(P.l) * P.sg, v.dot(P.f), v.y, v.dot(P.l) * P.sg, o.rayon); N.x -= dx * rec; N.z -= dz * rec;
     }
@@ -394,6 +395,10 @@ export function creerPiedsFigure(versMonde3) {
   /** Le contact S, à l'instant u : où sera le centre du ballon (b), vers où il part (Z.dx, Z.dz) et à quelle vitesse (v2). */
   function auContact(Z, P, S, u) {
     const T = S.T; let dx, dz;
+    if (T.pince) { // (30/12) serré entre les deux pieds : chacun le pousse vers l'autre, d'un bout à l'autre du saut
+      if (D.dit === S.k && fig.ct) versMonde3(b.set(fig.ct.x, fig.ct.y + fig.dy, fig.ct.z), b); else ballonA(u, b);
+      const l = capCourse(u), s = -Z.role * D.c; Z.dx = Math.cos(l) * s; Z.dz = -Math.sin(l) * s; return;
+    }
     if (D.dit === S.k && fig.ct) {
       // annoncé (ou déjà joué : l'image affichée a un pas ou deux de retard) : la simulation suit le ballon, l'endroit est exact
       const c = fig.ct; versMonde3(b.set(c.x, c.y + fig.dy, c.z), b); versMonde3(v2.set(c.dx, 0, c.dz), v2); dx = v2.x; dz = v2.z;

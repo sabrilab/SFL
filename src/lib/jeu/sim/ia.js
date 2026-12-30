@@ -345,7 +345,7 @@ export function pasIA(m, j) {
   const prio = it.vaBalle || PRIO.has(j.intention) || COMBI.has(j.intention);
   // (23/12 : celui qui va à la balle va jusqu'à elle, où qu'elle soit ; arrêtée sur la ligne dans un coin, il l'attendait à 90 cm)
   const E = espacer(m, j, cx, cz, prio, (j._esp ??= { x: 0, z: 0 }));
-  if (!it.vaBalle) { cx = E.x; cz = E.z; }
+  if (!it.vaBalle) { cx = E.x; cz = E.z; if (!tient && j.intention !== 'marque' && j.intention !== 'presse') { laisserLoge(m, j, cx, cz, eLg); cx = eLg.x; cz = eLg.z; } }
   // (le chasseur va jusqu'au panneau : une balle collée au panneau du fond se joue aussi)
   const bord = it.vaBalle || tient ? 0.38 : 0.5;
   cx = clamp(cx, -BX + bord, BX - bord); cz = clamp(cz, -BZ + bord + 0.1 * (bord === 0.5 ? 1 : 0), BZ - bord - 0.1 * (bord === 0.5 ? 1 : 0));
@@ -358,6 +358,7 @@ export function pasIA(m, j) {
   }
   it.contenir = tientGarde(m, j, it.contenir || recule, it.vaBalle, recule) || (recule && it.vaBalle);
   const vx = it.dx, vz = it.dz;
+  if (!it.vaBalle && !tient) passerDevant(m, j, it, cx, cz);
   ecarterCoequipiers(m, j, it);
   longer(m, j, it);
   croiser(m, j, it);
@@ -1495,6 +1496,34 @@ function reprise(m, j, it, nousAvons) {
 }
 
 /**
+ * (30/12) Le gardien a besoin de bouger. Un tiers des chocs entre coéquipiers, c'était un défenseur dans ses gants, balle à cinq mètres ou
+ * à l'autre bout. de (m) : la place d'un des siens, qui ne va pas à la balle, sort de ce rond autour du gardien, par le plus court ; tot (s) :
+ * le rond est là où le gardien sera ; large (m) : pour traverser devant le but, il passe à cette distance de lui, devant plutôt que derrière (dos : rad).
+ */
+const LOGE = { de: 1.9, tot: 0.3, large: 1.35, dos: 0.5, loin: 5 }, eLg = { x: 0, z: 0 };
+const leGardien = (m, e) => m.joueurs.find((o) => o.gardien && o.e === e && !o.absent && o.mode !== 'sol');
+function laisserLoge(m, j, cx, cz, out) {
+  out.x = cx; out.z = cz; const G = leGardien(m, j.e); if (!G) return;
+  const gx = G.p.x + G.v.x * LOGE.tot, gz = G.p.z + G.v.z * LOGE.tot, dx = cx - gx, dz = cz - gz, d = hypot(dx, dz);
+  if (d >= LOGE.de) return;
+  if (d > 0.05) { out.x = gx + (dx / d) * LOGE.de; out.z = gz + (dz / d) * LOGE.de; } else out.z = gz + sens(j.e) * LOGE.de;
+}
+/** Sa course frôlerait le gardien : elle s'ouvre jusqu'à longer son rond (la tangente), devant lui. (cx, cz) : sa place. */
+function passerDevant(m, j, it, cx, cz) {
+  if (!(it.dx || it.dz) || it.allure < 0.15) return;
+  const G = leGardien(m, j.e); if (!G) return;
+  const gx = G.p.x + G.v.x * LOGE.tot - j.p.x, gz = G.p.z + G.v.z * LOGE.tot - j.p.z, d = hypot(gx, gz);
+  if (d > LOGE.loin || d < 0.05 || gx * it.dx + gz * it.dz <= 0 || hypot(cx - j.p.x, cz - j.p.z) < d - LOGE.large) return;
+  // (a : de sa course vers le gardien, > 0 vers sa gauche ; b : la demi-ouverture du rond, vu d'où il est)
+  const a = atan2(gx * it.dz - gz * it.dx, gx * it.dx + gz * it.dz), b = d > LOGE.large ? atan2(LOGE.large, Math.sqrt(d * d - LOGE.large * LOGE.large)) : Math.PI / 2;
+  if (Math.abs(a) >= b) return;
+  // les deux tangentes ; celle qui passe côté but coûte plus cher
+  const dev = (t) => { const c = cos(t), n = sin(t); return (it.dz * c - it.dx * n) * sens(j.e) < (gz / d) * sens(j.e) ? LOGE.dos : 0; };
+  const g = a + b, r = a - b, t = Math.abs(g) + dev(g) < Math.abs(r) + dev(r) ? g : r, c = cos(t), n = sin(t), ux = it.dx, uz = it.dz;
+  it.dx = ux * c + uz * n; it.dz = uz * c - ux * n;
+}
+
+/**
  * Deux coéquipiers ne se collent pas : sous 1,1 m l'un de l'autre (0,75 m au moins entre les centres), l'intention
  * s'écarte de l'autre, d'autant plus qu'ils sont près (le chasseur, qui va à la balle, s'écarte moins).
  */
@@ -1661,8 +1690,13 @@ export function eviter(m, j, it, garde = it.contenir, loin = false) {
 /**
  * Se croiser sans se heurter : jusqu'où il regarde (s), la place qu'il veut entre deux corps (m), le retard de sa course sur
  * ce qu'il veut (s), les écarts essayés (rad, vers sa droite puis vers sa gauche), combien de temps il garde son côté (s).
+ * (30/12) Le retard d'un corps à la force d'un homme (souple) : le temps que ses jambes mettent à changer sa course, la moitié de ce changement
+ * sur ce qu'elles poussent (pousse, m/s² : pressé, ni l'un ni l'autre, sans hâte), plus tau, au plus tard (s) ; compté 0,1 s, il s'écartait trop
+ * tard. cede : au-delà de quelle gêne il freine pour laisser passer un des siens, sur combien, et de combien au plus.
  */
-const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.62, 0.85], garde: 0.35 };
+const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.62, 0.85], garde: 0.35, tau: 0.05, tard: 0.5, pousse: [8, 6.4, 3.9], cede: [0.2, 0.35, 0.8] };
+/** Qui freine, de deux des nôtres qui vont se rentrer dedans : celui qui n'a rien à faire avec la balle ; sinon le plus grand numéro. Devant son gardien et devant celui que tient une main, toujours lui. */
+const cede = (m, j, o) => { const b = m.balle, a = (q) => (q.gardien || m.controle[q.e] === q.i ? 3 : b.possesseur === q.i || b.recepteur === q.i ? 2 : q._place?.prio ? 1 : 0), x = a(j), y = a(o); return x < y || (x === y && j.i > o.i); };
 /**
  * (22/12) Il regarde où il va : deux courses qui vont se rencontrer s'évitent une seconde avant, d'un petit angle. Avant,
  * 29 fois par minute, deux joueurs lancés se rentraient dedans (la moitié à plus de 2,5 m/s) et s'arrêtaient net. Neuf
@@ -1673,28 +1707,34 @@ const CROISE = { horizon: 1, marge: 1.05, retard: 0.1, ecarts: [0, 0.2, 0.4, 0.6
 export function croiser(m, j, it) {
   if (!(it.dx || it.dz) || it.allure < 0.2) return;
   const p = m.balle.possesseur, ux = it.dx, uz = it.dz, s = Math.max(1.5, hypot(j.v.x, j.v.z)), tient = m.t < (j.croiseT ?? -9);
-  let mieux = Infinity, A = 0, gene0 = 0;
+  const pousse = it.souple && !j.gardien ? CROISE.pousse[it.presse ? 0 : it.calme ? 2 : 1] : 0;
+  let mieux = Infinity, A = 0, gene0 = 0, reste = 0;
   for (let k = 0; k < 2 * CROISE.ecarts.length - 1; k++) {
     const a = k ? CROISE.ecarts[(k + 1) >> 1] * (k & 1 ? -1 : 1) : 0, c = cos(a), n = sin(a);
-    const vx = (ux * c + uz * n) * s, vz = (uz * c - ux * n) * s;
-    let gene = 0;
+    const vx = (ux * c + uz * n) * s, vz = (uz * c - ux * n) * s, tarde = pousse ? Math.min(CROISE.tard, CROISE.tau + hypot(j.v.x - vx, j.v.z - vz) / (2 * pousse)) : CROISE.retard;
+    let gene = 0, ami = 0;
     for (const o of m.joueurs) {
       if (o === j || o.absent || o.mode === 'sol') continue;
       if (j.ep?.o === o.i || (it.charge && o.i === p)) continue; // (22/12 : épaule contre épaule, sim/epaule.js)
       if ((it.vaBalle || it.contenir) && o.e !== j.e && (o.i === p || o.int?.vaBalle)) continue;
-      const rx = o.p.x - j.p.x - (j.v.x - vx) * CROISE.retard, rz = o.p.z - j.p.z - (j.v.z - vz) * CROISE.retard;
+      const rx = o.p.x - j.p.x - (j.v.x - vx) * tarde, rz = o.p.z - j.p.z - (j.v.z - vz) * tarde;
       if (rx * rx + rz * rz > 90) continue;
       const wx = o.v.x - vx, wz = o.v.z - vz, W2 = wx * wx + wz * wz;
       if (W2 < 1) continue;
       const t = -(rx * wx + rz * wz) / W2;
       if (t < 0.03 || t > CROISE.horizon) continue;
       const dm = hypot(rx + wx * t, rz + wz * t);
-      if (dm < CROISE.marge) gene = Math.max(gene, (1 - dm / CROISE.marge) * (1.15 - t / CROISE.horizon));
+      if (dm >= CROISE.marge) continue;
+      const g = (1 - dm / CROISE.marge) * (1.15 - t / CROISE.horizon);
+      if (g > gene) gene = g;
+      if (g > ami && o.e === j.e && cede(m, j, o)) ami = g;
     }
     if (!k) { gene0 = gene; if (!gene) return; }
     const cout = gene * 2.4 + Math.abs(a) * 0.45 + (tient && a * j.croiseCote < 0 ? 0.12 : 0) + (a > 0 ? 0.01 : 0);
-    if (cout < mieux) { mieux = cout; A = a; }
+    if (cout < mieux) { mieux = cout; A = a; reste = ami; }
   }
+  // (30/12) il ne peut plus passer à côté d'un des siens : il freine et le laisse passer, au lieu de lui rentrer dedans
+  if (reste > CROISE.cede[0]) { it.allure *= 1 - CROISE.cede[2] * clamp((reste - CROISE.cede[0]) / CROISE.cede[1], 0, 1); it.sprint = 0; }
   if (!A || !gene0) return;
   j.croiseCote = Math.sign(A); j.croiseT = m.t + CROISE.garde;
   // (tourner de A vers sa gauche)

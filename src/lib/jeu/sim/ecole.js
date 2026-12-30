@@ -21,7 +21,7 @@ const ESSAIS = [[2.3, 4.2], [1.9, 4], [2.7, 4.8], [2.1, 3.2], [1.6, 3.4], [3.1, 
  *  marche d'habitude (distance, allure, côté), joué en premier. */
 const DROIT = { sort: [0.12, 1] }, RETOUR = { sort: [0.8, -0.6], but: 'garde', apres: 1.9 };
 const FACONS = {
-  sombrero: { ...DROIT, apres: 2.3 }, arcEnCiel: { ...DROIT, apres: 2.4 }, louche: { ...DROIT, apres: 2.1 },
+  sombrero: { ...DROIT, apres: 2.3 }, arcEnCiel: { ...DROIT, apres: 2.4 }, louche: { ...DROIT, apres: 2.1 }, kangourou: { ...DROIT, apres: 2.1 },
   pont: { ...DROIT, apres: 2, dabord: [2.3, 4.2, -1] }, grandPont: { ...DROIT, apres: 2.3, dabord: [2.7, 4.8, -1] }, feinteFrappe: { apres: 2.1, dabord: [3.1, 5.2, 1] },
   rateau: RETOUR, cruyff: RETOUR, talonnade: { sort: [0, 1], but: 'passe', apres: 1.8 },
 };

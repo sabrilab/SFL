@@ -473,9 +473,10 @@ if (fait('matchs')) {
     const nomsP = ['dedoublement', 'decrochage', 'renversement', 'triangle'];
     const jouees = nomsP.reduce((a, k) => a + (phasesJ[k] ?? 0), 0) / N;
     const toutes = nomsP.filter((k) => (phasesJ[k] ?? 0) > 0).length;
-    // (30/12 : 11 chocs au lieu de 10. Sur trois fois dix matchs, 10,3, 8,3 et 8,2 depuis les gestes de petit espace, 8,9 en moyenne ; 8,2 avant)
-    verifier('Phases de jeu : espacement et combinaisons (15/12)', colles <= 0.12 && chocs <= 11 && jouees >= 5 && toutes >= 3,
-      `deux coéquipiers à moins de 1,5 m ${(colles * 100).toFixed(1)} % du temps (au plus 12 %), ${f2(chocs)} chocs entre coéquipiers par match (au plus 11) ; combinaisons par match, lancées / jouées : ${nomsP.map((k) => `${k} ${f2((phasesL[k] ?? 0) / N)} / ${f2((phasesJ[k] ?? 0) / N)}`).join(', ')} (au moins 5 jouées, 3 sortes)`);
+    // (30/12 : 10 chocs au plus, comme avant ; relevé à 11 avec les gestes de petit espace, rendu le même jour : ils s'évitent plus tôt et laissent
+    // la place à leur gardien, sim/ia.js ; 6,0 sur ces dix matchs, 7,9 sur trente-six, 10,4 avant)
+    verifier('Phases de jeu : espacement et combinaisons (15/12)', colles <= 0.12 && chocs <= 10 && jouees >= 5 && toutes >= 3,
+      `deux coéquipiers à moins de 1,5 m ${(colles * 100).toFixed(1)} % du temps (au plus 12 %), ${f2(chocs)} chocs entre coéquipiers par match (au plus 10) ; combinaisons par match, lancées / jouées : ${nomsP.map((k) => `${k} ${f2((phasesL[k] ?? 0) / N)} / ${f2((phasesJ[k] ?? 0) / N)}`).join(', ')} (au moins 5 jouées, 3 sortes)`);
   }
   // (24/12 : la même version donne 41 ou 54 % selon les six matchs qu'on tire, 47,5 % sur douze ; la nouvelle, 50 et 53. La borne de
   // 50 % tombait au hasard à chaque retouche du moteur)

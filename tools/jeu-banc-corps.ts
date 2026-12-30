@@ -263,7 +263,8 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 // ── la garde du gardien : debout sur ses jambes, pas assis ──
 {
   const G: number[] = [], D: number[] = [], S: number[] = [];
-  for (const graine of [5, 6]) {
+  // (30/12 : quatre matchs au lieu de deux ; sur deux, « une fois sur dix » changeait de 2,4 à 0,9 cm d'une version à l'autre, sur huit de 2,9 à 2,4)
+  for (const graine of [5, 6, 7, 8]) {
     const m = creerMonde({ graine, humains: [false, false], duree: 120 }); demarrer(m, { intro: false });
     filmer(m, 24, [0, 5], ({ m: M, persos }) => {
       if (M.phase !== 'jeu' || M.arret || M.hors) return;
