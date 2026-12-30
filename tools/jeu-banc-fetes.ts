@@ -169,7 +169,10 @@ async function corps() {
   // ── l'accolade à quatre ──
   const N = { images: 0, tronc: 0, jambe: 0, pireT: 0, pireJ: 0, glisse: 0, fetes: 0, la: 0, visage: 0, soi: 0, poing: 0, serre: 0 }, cas: string[] = [], voile: string[] = [], soi: string[] = [];
   const articulations = creerArticulations(), T = { n: 0, poignet: 0, bras: 0, pireP: 0, pireB: 0 }, tordus: { e: number; ou: string }[] = []; // (26/12) les bras, dans la mêlée
-  for (const [nom, graine] of [['volte', 4], ['ciel', 1], ['rage', 4], ['volte', 9], ['ciel', 4], ['rage', 9], ['ciel', 9], ['volte', 1], ['rage', 1], ['volte', 12], ['ciel', 12], ['rage', 12]] as const) { // (des buts où trois copains arrivent ; 26/12 : douze, pas quatre, une seule fête faisait pencher le compte)
+  // (26/12 : douze fêtes, pas quatre, une seule faisait pencher le compte ; 30/12 : douze buts différents, et non plus quatre joués trois fois : quand
+  // l'un des quatre tombait loin des copains, un quart des images manquait)
+  for (let graine = 1; graine <= 12; graine++) {
+    const nom = (['volte', 'ciel', 'rage'] as const)[graine % 3];
     const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
     let vu = false;
     filmer(m, 8.4, eux, ({ m: M, persos, anims }) => {

@@ -28,6 +28,8 @@
 //   · (29/12) un geste qui commence ou finit rend les jambes à la pose pendant 0,16 s (ctx.libre, animateur.js) : le pied que la foulée vient de
 //     poser, ou qui porte encore le corps, reste dans l'herbe (P.garde, PAS.porte), et celui dont c'est l'heure descend quand même (PAS.tombe,
 //     P.finDans, P.tard) ; après un contrôle en pleine course, le joueur ne flotte plus avant sa passe ;
+//   · (30/12) le genou d'une jambe presque tendue ne tremble plus : en l'air, ce qui repart en sens inverse à chaque image s'en va (sansTrembler),
+//     et en marchant le talon se rabat plus doucement à la pose (PAS.talonCalme) ;
 //   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
 //     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //
@@ -81,7 +83,9 @@ export const PAS = {
   elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
   talonElan: 32000 * DEG,           // rad/s² : (26/12) le talon d'un pied posé ne change pas de sens d'une image à l'autre (deux fois plus vif à 5,5 m/s : un sprinteur pousse)
+  talonCalme: [0.25, 1, 2.5],       // … et (30/12) quatre fois moins vif en marchant (part, m/s, sur combien) : à la pose, il se levait et se rabattait de 9° en une image
   genouRend: 0.16, passe: 0.035,    // s : … et rend ce qu'il a retenu dans ce temps-là, au plus tard quand le pied se repose ; m : sans que la semelle passe plus bas que ça, si le pas la voulait plus haut
+  net: { image: 0.018, fin: 0.25 }, // (30/12) ce qui repart en sens inverse à chaque image s'en va (sansTrembler) : tout à cette durée d'image au plus, de moins en moins au-delà ; plus rien dans la fin du pas
 };
 
 /**
@@ -322,6 +326,18 @@ export function creerJambes(perso) {
   function utile(P, H, y0) {
     const a = P.lacet + P.eps, d = (H.x - P.x) * Math.sin(a) + (H.z - P.z) * Math.cos(a) - P.avant, u = Math.atan2(H.y - y0, -d) - Math.atan2(P.h, P.avant);
     return clamp(u, 0, PAS.talonMax) * lisse((u - PAS.utile[0]) / (PAS.utile[1] - PAS.utile[0]));
+  }
+  /**
+   * De combien lever le talon (rad, de lo à hi) pour que la cheville soit à `but` de la hanche H. Quatre moitiés, puis la corde (30/12) :
+   * arrêtée à un ou deux degrés près, la recherche rendait des marches de quelques millimètres à la cheville, et le genou d'une jambe
+   * presque tendue en montre le triple.
+   */
+  function talonA(P, H, but, lo, hi, y0) {
+    const ecart = (a) => H.distanceTo(chevillePosee(P, P.x, P.z, P.lacet, a, y0, v3)) - but;
+    let a = ecart(lo), b = ecart(hi);
+    if (a <= 0) return lo; if (b >= 0) return hi;
+    for (let i = 0; i < 4; i++) { const m = (lo + hi) / 2, c = ecart(m); if (c > 0) { lo = m; a = c; } else { hi = m; b = c; } }
+    return lo + ((hi - lo) * a) / Math.max(1e-9, a - b);
   }
   /** L'endroit du pied qui porte, le long de son axe : le talon à la pose, l'avant dès qu'il est à plat. */
   const porteur = (P, tangage) => P.talon + (P.avant - P.talon) * clamp(1 + tangage / (5 * DEG), 0, 1);
@@ -838,10 +854,9 @@ export function creerJambes(perso) {
           const k = kM + kR;
           if (k > 0.01) {
             const pli = (kM * (M.derriere + (M.pousse - M.derriere) * (O.sol ? lisse(O.tPose / M.lache) : 0)) + kR * (R.flechi + (R.tendu - R.flechi) * lisse((derriere - R.roule[0]) / (R.roule[1] - R.roule[0])))) / k;
-            const but = pliee(P, pli), leve = (kM * M.leve + kR * R.leve) / k, H = v4.copy(P.H).addScaledVector(ctx.dir, (s * R.avance * kR) / k); let lo = 0, hi = leve;
-            for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; chevillePosee(P, P.x, P.z, P.lacet, m, yS, v3); if (H.distanceTo(v3) > but) lo = m; else hi = m; }
-            al += (hi - al) * Math.min(1, k);
-            P.part = k > 0.5 && lo > leve - 2 * DEG && (kM > kR ? (O.sol ? O.tPose > 0.02 : s > 1.85) && P.alpha > leve - 6 * DEG : P.alpha > leve - (14 + 8 * clamp(s - 3, 0, 2) + 10 * clamp(s - 5.5, 0, 2)) * DEG);
+            const but = pliee(P, pli), leve = (kM * M.leve + kR * R.leve) / k, H = v4.copy(P.H).addScaledVector(ctx.dir, (s * R.avance * kR) / k), haut = talonA(P, H, but, 0, leve, yS);
+            al += (haut - al) * Math.min(1, k);
+            P.part = k > 0.5 && haut > leve - 2 * DEG && (kM > kR ? (O.sol ? O.tPose > 0.02 : s > 1.85) && P.alpha > leve - 6 * DEG : P.alpha > leve - (14 + 8 * clamp(s - 3, 0, 2) + 10 * clamp(s - 5.5, 0, 2)) * DEG);
           }
         }
         if (P.tourne > 0) al = Math.max(al, 8 * DEG); // (il pivote sur l'avant du pied, le talon décolle)
@@ -866,7 +881,7 @@ export function creerJambes(perso) {
         const lim = 14 + (e.bouge && !G && !FG ? 1.7 * s : At ? -9 * At.k : 0);
         if (P.tPose <= dt) { P.alphaB = al = P.a0; P.alphaV = 0; } else {
           const monte = dt > 0 ? clamp((al - P.alphaB) / dt, 0, lim) : 0; P.alphaB = al; // (il pousse : le talon suit la hanche qui s'en va)
-          P.alphaV = vers(P.alpha, P.alphaV, al, monte, FG ? 1e9 : PAS.talonElan * (1 + 0.4 * Math.max(0, s - 3)), lim, lim, dt); al = P.alpha + P.alphaV * dt;
+          P.alphaV = vers(P.alpha, P.alphaV, al, monte, FG ? 1e9 : PAS.talonElan * (1 + 0.4 * Math.max(0, s - 3)) * (PAS.talonCalme[0] + (1 - PAS.talonCalme[0]) * lisse((s - PAS.talonCalme[1]) / PAS.talonCalme[2])), lim, lim, dt); al = P.alpha + P.alphaV * dt;
         }
         P.alpha = al; chevillePosee(P, P.x, P.z, P.lacet, al, yS, P.out);
         orienter(P, P.lacet, al, P.qOut); verser(P, al, Math.exp(-P.tPose / 0.05), P.qOut, P.out);
@@ -1063,6 +1078,34 @@ export function creerJambes(perso) {
     diag.bassin = e.bassin;
   }
 
+  const brut = { nv: V(), p2: V(), v: V() };
+  /**
+   * (30/12) Rien ne va et vient d'une image à l'autre. Presque tendue, la jambe montre au genou trois ou quatre fois ce qui bouge à la cheville :
+   * un millimètre d'hésitation y devenait un tremblement, quatre fois par minute et par joueur. En l'air, la part du mouvement qui repart en sens
+   * inverse de l'image d'avant s'en va : un quart de ce dont l'angle du genou et la direction de la jambe ont changé de vitesse. Ce qui file droit
+   * n'a aucun retard, ce qui accélère s'écarte de quelques millimètres. Le côté où regarde le genou, au sol aussi. Le pas, lui, continue de lire
+   * sa propre cheville (P.out), pas celle-là : rien ne s'ajoute d'une image à l'autre. nv, p2 : corrigés sur place ; rend la longueur de la jambe.
+   */
+  function sansTrembler(P, nv, p2, D, suite, dt) {
+    const T = PAS.net, lc = P.lc, lt = P.lt, h = P.hier ??= { n: 0, g1: 0, g2: 0, n1: V(), n2: V(), p1: V(), p2: V() };
+    if (!suite || P.poleOk) h.n = 0; // (la jambe qui frappe est écrite, rendu/frappes.js)
+    const g = Math.acos(clamp((lc * lc + lt * lt - D * D) / (2 * lc * lt), -1, 1)), part = 0.25 * Math.min(1, (T.image / Math.max(dt, 1e-3)) ** 2);
+    const k = P.sol || e.figure || P.wC > 0 || P.enTouche || e.libre < 1 ? 0 : part * lisse((1 - P.u) / T.fin);
+    brut.nv.copy(nv); brut.p2.copy(p2); let D2 = D;
+    if (h.n >= 2) {
+      if (k > 0) {
+        const g2 = clamp(g - k * (g - 2 * h.g1 + h.g2), 0.5, Math.PI - 0.05); D2 = Math.sqrt(lc * lc + lt * lt - 2 * lc * lt * Math.cos(g2));
+        nv.multiplyScalar(1 - k).addScaledVector(h.n1, 2 * k).addScaledVector(h.n2, -k).normalize();
+        // (jamais plus bas que son pas quand il rase l'herbe)
+        const sous = D * brut.nv.y - D2 * nv.y; if (sous > 0 && P.u < 0.3) { const v = brut.v.copy(nv).multiplyScalar(D2); v.y += sous; D2 = Math.min(v.length(), (lc + lt) * 0.9992); nv.copy(v).normalize(); }
+      }
+      p2.multiplyScalar(1 - part).addScaledVector(h.p1, 2 * part).addScaledVector(h.p2, -part);
+      p2.addScaledVector(nv, -p2.dot(nv)).normalize();
+    }
+    h.g2 = h.g1; h.g1 = g; h.n2.copy(h.n1); h.n1.copy(brut.nv); h.p2.copy(h.p1); h.p1.copy(brut.p2); h.n = Math.min(2, h.n + 1);
+    return D2;
+  }
+
   /** La cinématique inverse d'une jambe : la cheville en P.out, le pied orienté en P.qOut ; le genou garde son plan. */
   function jambe(P, qH, dt) {
     const H = P.H, K = P.K, A = P.A0, lc = P.lc, lt = P.lt;
@@ -1117,12 +1160,13 @@ export function creerJambes(perso) {
       }
     }
     if (suite && !P.sol && !P.poleOk && P.wC <= 0 && e.libre >= 1 && P.cuisseD) D = retenirCuisse(P, H, nv, p2, D, dt);
+    const D0 = D; D = sansTrembler(P, nv, p2, D, suite, dt);
     const cA = clamp((lc * lc + D * D - lt * lt) / (2 * lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
     const K2 = vP.copy(H).addScaledVector(nv, lc * cA).addScaledVector(p2, lc * sA);
     const A2 = vC.copy(H).addScaledVector(nv, D);
     // (la cuisse affichée et sa vitesse : un coup de pied part d'elles, rendu/frappes.js)
     { const d = b3.copy(K2).sub(H).multiplyScalar(1 / lc); if (suite && P.cuisseD) (P.cuisseV ??= V()).copy(d).sub(P.cuisseD).multiplyScalar(1 / dt); else if (P.cuisseV) P.cuisseV.set(0, 0, 0); (P.cuisseD ??= V()).copy(d); P.poleOk = false; }
-    P.out.copy(A2); // (22/12) hors de portée, la cheville s'arrête où la jambe finit : le pied se plantera là, pas plus loin
+    P.out.copy(H).addScaledVector(brut.nv, D0); // (22/12) hors de portée, la cheville s'arrête où la jambe finit : le pied se plantera là, pas plus loin
     // les deux repères (os, normale du plan du genou), avant et après
     const n1 = vN.crossVectors(a, p).normalize(), n2 = b3.crossVectors(nv, p2).normalize();
     const u1 = P.t1 ??= V(), u2 = P.t2 ??= V();
