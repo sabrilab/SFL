@@ -6,19 +6,19 @@ import * as THREE from 'three';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
-  hips: [.0342, -.0856, -.0401, .9949], spine: [-.0616, -.125, .002, .9902], spine1: [.0091, .0043, .0285, .9995], spine2: [.0062, .0398, -.0006, .9992],
-  neck: [-.0591, -.0097, -.0006, .9982], head: [.1324, .1807, -.0015, .9746], leftshoulder: [.654, .3486, -.552, .3821], leftarm: [-.3789, -.0435, -.166, -.9094],
-  leftforearm: [.1413, .0715, .1483, .9762], lefthand: [.0481, -.4806, -.2509, -.8389], lefthandthumb1: [.1845, .0914, .008, .9785], lefthandthumb2: [.2214, .0317, -.3441, .9119],
+  hips: [.0342, -.0856, -.0401, .9949], spine: [-.0566, -.124, .0104, .9906], spine1: [.0091, .0043, .0285, .9995], spine2: [.0062, .0398, -.0006, .9992],
+  neck: [-.0591, -.0097, -.0006, .9982], head: [.1324, .1807, -.0015, .9746], leftshoulder: [.654, .3486, -.552, .3821], leftarm: [-.365, -.0523, -.1475, -.9178],
+  leftforearm: [.1538, .0795, .224, .9591], lefthand: [.0598, -.492, -.1734, -.8511], lefthandthumb1: [.1845, .0914, .008, .9785], lefthandthumb2: [.2214, .0317, -.3441, .9119],
   lefthandthumb3: [.0945, -.0501, -.4454, .8889], lefthandindex1: [.6073, -.0051, .0583, .7923], lefthandindex2: [.769, -.0037, .0733, .635], lefthandindex3: [.3675, .0007, .0329, .9294],
   lefthandmiddle1: [.6303, -.0188, .0498, .7745], lefthandmiddle2: [.774, -.0047, .0796, .6281], lefthandmiddle3: [.2474, .0009, .0286, .9685], lefthandring1: [.6953, -.0268, .0537, .7162],
   lefthandring2: [.7154, -.0001, .0811, .694], lefthandring3: [.1851, .0009, .0273, .9823], lefthandpinky1: [.6933, -.0304, .0537, .718], lefthandpinky2: [.761, -.0043, .0847, .6432],
-  lefthandpinky3: [.316, .0006, .0366, .948], rightshoulder: [.6775, -.331, .5359, .3796], rightarm: [-.4691, .0177, -.0326, -.8824], rightforearm: [-.0244, .0443, -.3132, .9483],
-  righthand: [.0804, -.2032, .1838, .9584], righthandthumb1: [.1729, .0271, .1451, .9738], righthandthumb2: [.117, -.006, .1129, .9867], righthandthumb3: [.036, .0051, .1219, .9919],
-  righthandindex1: [.0055, -.0014, -.0016, 1], righthandindex2: [.1737, .0003, -.0098, .9848], righthandindex3: [.0559, -.0002, -.006, .9984],
-  righthandmiddle1: [.0494, -.0001, -.0087, .9987], righthandmiddle2: [.2396, .0005, -.0142, .9708], righthandmiddle3: [-.0037, -.0004, -.007, 1],
-  righthandring1: [.1453, .0054, -.0246, .9891], righthandring2: [.2223, .0003, -.0188, .9748], righthandring3: [.0366, -.0003, -.0084, .9993], righthandpinky1: [.1498, .0089, -.0289, .9883],
-  righthandpinky2: [.2762, .0013, -.0201, .9609], righthandpinky3: [.1432, 0, -.0099, .9896], leftupleg: [.2355, .541, .7964, -.1329], leftleg: [-.2529, -.0638, .0101, .9653],
-  leftfoot: [.2275, -.1422, .1543, .9509], lefttoebase: [.2826, -.0253, .0056, .9589], rightupleg: [.1076, -.0616, -.9909, .0528], rightleg: [-.1074, -.1418, -.0325, .9835],
+  lefthandpinky3: [.316, .0006, .0366, .948], rightshoulder: [.6775, -.331, .5359, .3796], rightarm: [-.4719, .0313, -.0593, -.8791], rightforearm: [-.0257, .0443, -.3237, .9448],
+  righthand: [.0836, -.2053, .2085, .9526], righthandthumb1: [.1772, .0013, .0845, .9805], righthandthumb2: [.1311, -.008, .149, .9801], righthandthumb3: [.0549, .0071, .1714, .9836],
+  righthandindex1: [.0965, -.0013, -.0124, .9953], righthandindex2: [.2563, .0005, -.017, .9665], righthandindex3: [.085, -.0002, -.0085, .9963],
+  righthandmiddle1: [.1453, -.0003, -.0172, .9892], righthandmiddle2: [.3319, .0008, -.0228, .943], righthandmiddle3: [.0237, -.0005, -.0095, .9997],
+  righthandring1: [.2366, .0048, -.028, .9712], righthandring2: [.3076, .0004, -.0273, .9511], righthandring3: [.06, -.0004, -.0107, .9981], righthandpinky1: [.2386, .0078, -.0311, .9706],
+  righthandpinky2: [.3613, .0018, -.029, .932], righthandpinky3: [.1753, 0, -.0133, .9844], leftupleg: [.2241, .5917, .7615, -.1405], leftleg: [-.4219, -.079, .0305, .9027],
+  leftfoot: [.3357, -.1207, .1303, .9251], lefttoebase: [.2826, -.0253, .0056, .9589], rightupleg: [.1076, -.0616, -.9909, .0528], rightleg: [-.1074, -.1418, -.0325, .9835],
   rightfoot: [.548, .0699, -.0266, .8331], righttoebase: [.2801, .0291, -.0083, .9595],
 };
 const HANCHES = [-.0016, .9164, .0262];
@@ -60,6 +60,6 @@ export function creerPoseAccueil() {
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
-    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.035, rayon, sortie.z - 0.05 - roule); return roule / rayon; },
+    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.045, rayon, sortie.z - 0.055 - roule); return roule / rayon; },
   };
 }

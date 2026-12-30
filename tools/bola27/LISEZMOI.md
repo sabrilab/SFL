@@ -2004,6 +2004,7 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Une peau brune, pas saumon** (30/12, jury 109, 3 sur 3 ; à l'accueil seulement, `uSalon`). Avant-bras 169-122-94 chez Bola, 187-131-104 chez nous : la lumière rendue par la peau est ramenée vers le brun, ses clairs et ses ombres
   rapprochés. En match, la même idée avait perdu (jury 101).
   Le tout contre la version en ligne de 23 h 59 (jury 110, 3 sur 3) : pose 2,5 → 7,3, corps 4,2 → 6,2, tenue 5 → 6,5, chaussures 5 → 6,5. Reste, disent les juges : le poing qui ne pèse pas sur la cuisse, le genou levé trop bas, les plis du maillot dans le noir.
+  Puis le genou monte, le tibia tombe droit sur le ballon, le ballon passe au milieu du pied et la main libre frôle le short (jurys 111 et 113, 3 sur 3 à chaque fois : pose 5,5 à 6,8 → 6,3 à 7). *Perdu* (jury 112, 1 sur 3) : le buste qui se penche pour que le poing s'appuie, « un cow-boy affaissé » : les deux écussons doivent rester à niveau.
   *Perdue* : une chaussure au col plus bas, décollé et bordé de blanc (`colchauss.py`, jurys 105 et 106, 3 voix sur 6, « une coque posée sur la chaussette »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
