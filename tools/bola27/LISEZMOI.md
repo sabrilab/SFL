@@ -1861,6 +1861,19 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   14 mm de plus et 5 mm plus bas, la pointe devenait « une lame, trop plate » : la bonne forme est entre les deux. Les deux barrettes du talon sont à - 66 mm (à - 72, une pointe noire
   dépassait derrière). `quille.py <pièces>` : la chaussette perd 10 % au mollet, en prend 15 à la cheville et 3 mm au revers (sur l'image, le mollet n'est pas plus large que le revers).
   Le liseré « en pointillés » de la semelle : `vOmbre` porte le numéro du morceau, lu hors du triangle par l'anticrénelage ; il est en `centroid` pour les crampons.
+- **Le tissu mat, le maillot qui blouse, la peau à la teinte de l'image, le protège-tibia** (30/12, jurys 30 et 31). Tout se mesure sur l'image de Bola, rien à l'œil :
+  - *La peau du corps* : sur l'image, une seule teinte de l'ombre à la lumière (21°, saturation 0,43 à 0,51) et rien de plus clair que 184 ; la nôtre montait à 215, délavée, et son
+    ombre virait au rouge (15°). Dernier bloc de `matiere()` pour la peau hors visage : la lumière plafonne au-dessus de 0,88 fois la couleur de la peau, et la couleur y revient. Les
+    liserés du corps sont trois fois moins forts. Le visage a ses propres réglages : s'il change, comparer le cou et les bras.
+  - *Le maillot* : `blouse.py <pièces> 0.011` (un bourrelet de 11 mm au-dessus de l'ourlet, dans la forme ; `ligne` et `ampleur` sont recopiées dans `MAILLOT`, changer les deux) ; un pli
+    égal tout autour se lisait « ceinture élastique » (jurys 30 et 31) : il part en biais, franc devant à gauche, perdu à droite et dans le dos ; sur le blanc, son ombre peinte
+    est huit fois plus légère que sur le noir, sinon elle fait sale. Les plis peints et le modelé sont deux à trois fois plus légers
+    (« des taches grises, de la saleté », neuf juges). `endroit()` accepte le tissu vu par la tranche : le bord du maillot n'a plus de points noirs.
+  - *La manche et le coude* : `aisance.py <pièces> 0.016 0.085` : 16 mm d'aisance sous la manche seulement (évasée de partout, elle faisait une cloche) ; dedans, le passage du bras à
+    l'avant-bras s'étale sur 17 cm au lieu de 10 : le pli du coude s'arrondit au lieu de se casser.
+  - *La chaussette* : le protège-tibia est une plaque en relief (sa forme existait dans `tubes.py`, elle ne se voyait pas) qui s'efface vers le bas, au bord plus large de loin (`lP` : à un pixel, il scintillait en pointillés) ; côtes à la cheville et au revers.
+  - *Le tissu* : `specularColorBlended`, pas seulement `specularColor` : c'est lui que lit three r185.
+  Ordre : `quille.py`, `blouse.py`, `aisance.py`, puis `assembler.py … maillot bras bas`.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
