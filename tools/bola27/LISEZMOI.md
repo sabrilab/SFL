@@ -1840,6 +1840,21 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   larges et plus sombres) ont été essayés avant : invisibles en match, retirés. Cités par les trois juges dans les deux versions, donc à faire : semelle « en planche, sans cambrure »,
   col de la chaussure trop large pour la cheville, chaussure blanche « en bloc » en match, genou sans rotule, ourlet du short à l'entrejambe, manche « en anneau » ; et, pour le fil
   animations : l'avant du pied ne plie pas sur la pointe (la chaussure est pourtant liée à l'os des orteils dès z = 0,074), mains « en griffe », coude et poignet en pleine action.
+- **Le noir, le cuir, l'ourlet** (30/12, jurys 24 à 26, face au joueur en noir de l'image de Bola : `temoin.mjs`, même pose, même cadrage, planche « 5-temoin »). Deux lots
+  ont perdu et ne sont pas partis : maillot « boîte » plus long de 7 cm avec short évasé et jambes épaissies (0 sur 2) ; noir mat partout, maillot plus long de 4 cm, manches
+  jusqu'à 0,390 (1 sur 3 : « aplat sans relief », « chaussure en caoutchouc, volume illisible », « tunique », « manches en tube jusqu'au coude » ; `evase.py` n'a rien donné, le short
+  en ligne plisse mieux). Le troisième est en ligne (2 sur 3 dès les deux premiers avis) : rayures ton sur ton plus sourdes (`maillot.js`, noirs : rayure 23 contre fond 16), cuir
+  noir satiné (`CRAMPONS` : `brillant` 0,92, liserés de contre-jour baissés pour le crampon, `NOIR.crampons` 0,64 : en ligne il virait au « gris métal chromé » sous la lumière du
+  témoin), lacets, trépointe et semelle sombres, ourlet du maillot à 0,930 (`long.py <pièces> 0.02 0.003` : 2 cm de plus, serré sur le short, pas de cloche ; `M.ourlet` porte toutes
+  les cotes de l'ourlet dans `MAILLOT`). Leçon du témoin : le pied d'appui tourné vers la caméra faisait lire la chaussure « courte et grise » ; il est tourné comme sur l'image.
+  Cités par tous dans les deux versions, donc à faire : chaussure « en bottine haute, bout en coque, talon en boîte, grosse trépointe », chaussure blanche « en masse », torse
+  « en V de culturiste », poignets fins, mains en griffe, peau « à reflets durs », maillot « moulant, sans un pli », short « en cloche raide », chaussettes « latex, sans revers ».
+- **Le col en volume** (30/12, jury 27 : 3 sur 3, « un vrai col rapporté, très proche de l'objectif » ; tenue 5 → 6) : `bordcote.py <pièces> cou.npz`. Le bord du maillot vient au pied du
+  cou et disparaît dans une bande de côte fermée (416 points, 832 triangles), drapée à 4 mm de la peau : col rond, encoche devant, comme sur l'image de Bola. `cou.npz` est la peau du cou
+  et du haut du torse (`Bola_tete` au repos, carrure 0) : si le cou ou le sternum bouge, la refaire et relancer. Les points de la bande portent une ombre de 1 à 9 sur 255, le maillot
+  jamais moins de 52 : `cote` dans `MAILLOT` la reconnaît à cela (ne pas mettre d'ombre sous 10 sur le maillot). `BORD_COL` (`personnage-bola.js`) est le bord du maillot, pas celui de la
+  bande : le script l'affiche et l'écrit dans `col.json`, avec la ligne intérieure sous laquelle se pose le cou. Le dehors de la bande est dessiné devant (`DEHORS`) : décalé de la ligne
+  intérieure, il se croisait au coin de l'encoche et faisait « un cran de chaque côté ». `coupes.py` dessine les tranches (peau, maillot, bande) pour contrôler. Ordre : après `long.py`.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.

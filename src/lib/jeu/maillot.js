@@ -26,7 +26,7 @@ const T = 1024; // côté de la texture du maillot
 
 // Les couleurs (sRGB) de chaque tenue. fond / rayure : les deux tons du torse ; lisere : col et bandes ; num : le numéro.
 export const KITS = {
-  noirs: { fond: [16, 16, 18], rayure: [27, 27, 30], lisere: [238, 238, 236], num: '#d6d6d4', bola: '#f2f2f0' },
+  noirs: { fond: [16, 16, 18], rayure: [23, 23, 25], lisere: [238, 238, 236], num: '#d6d6d4', bola: '#f2f2f0' },
   // (29/12, l'image de Bola, « rappel de l'objectif visuel ») les blancs jouent en chaussures blanches : `semelle` la tige, `crampon` les lacets et le bord
   blancs: { fond: [242, 242, 240], rayure: [228, 228, 226], lisere: [18, 18, 20], num: '#141416', bola: '#111113', semelle: [226, 226, 222], crampon: [244, 244, 241] },
 };
@@ -43,6 +43,7 @@ export const M = {
   vPointe: 1.418, vBord: [0.076, 1.53], vLisere: 0.017, // le col en V : pointe, haut du V, largeur du liseré
   colDos: 0.02, // le liseré du col rond, au dos
   poitrine: 1.372, // hauteur des logos
+  ourlet: 0.930, // la couture de l'ourlet du bas (30/12 : le maillot descend de 2 cm, il retombe sur le haut du short ; 4 cm faisaient « tunique » au jury ; tools/bola27/modele/reel/long.py)
   sfl: { x: -0.09, l: 0.08 }, bola: { x: 0.09, l: 0.095 }, // côté droit du joueur (−x) : SFL ; gauche (+x) : BOLA
   numero: { y: 1.23, h: 0.2 }, // le numéro au dos, seul (centre, hauteur)
   plaque: { y: 1.272, l: 0.29, h: 0.348, nom: 1.408, hNom: 0.062, num: 1.215, hNum: 0.225 }, // le nom et le numéro : la plaque (centre, largeur, hauteur), puis le centre et la hauteur des lettres

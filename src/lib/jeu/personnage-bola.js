@@ -941,7 +941,7 @@ function gabarit(c, brut = true) {
  * (aOmbre.y, en décimètres) : la bande du col suit la couture à largeur égale, de la gorge à la nuque (joueur-sculpte.js, MAILLOT).
  */
 /** (26/12, le jury : « un col aux bords irréguliers ») Le bord du col, de la pointe du V à la nuque, d'un seul côté : relevé sur le maillage, puis lissé. */
-export const BORD_COL = [[0.0000, 1.4454, 0.0790], [0.0114, 1.4528, 0.0700], [0.0221, 1.4618, 0.0603], [0.0319, 1.4722, 0.0510], [0.0408, 1.4829, 0.0422], [0.0492, 1.4936, 0.0331], [0.0567, 1.5036, 0.0218], [0.0615, 1.5110, 0.0078], [0.0635, 1.5140, -0.0078], [0.0620, 1.5138, -0.0238], [0.0555, 1.5112, -0.0388], [0.0447, 1.5066, -0.0506], [0.0315, 1.5017, -0.0587], [0.0167, 1.4981, -0.0640], [0.0000, 1.4962, -0.0668]];
+export const BORD_COL = [[0.0000, 1.4364, 0.0636], [0.0070, 1.4477, 0.0599], [0.0139, 1.4589, 0.0538], [0.0204, 1.4684, 0.0460], [0.0267, 1.4763, 0.0382], [0.0371, 1.4883, 0.0243], [0.0495, 1.4984, 0.0144], [0.0595, 1.5065, 0.0022], [0.0651, 1.5110, -0.0129], [0.0640, 1.5117, -0.0307], [0.0551, 1.5099, -0.0480], [0.0414, 1.5071, -0.0635], [0.0217, 1.5046, -0.0732], [0.0000, 1.5027, -0.0757]];
 const trace = (X, y, z) => { // la distance à cette courbe, la même que dans le nuanceur (bordCol) : le point garde son écart, et la bande reste lisse entre deux points du maillage
   const x = Math.abs(X); let m = 1; for (let k = 1; k < BORD_COL.length; k++) { const a = BORD_COL[k - 1], b = BORD_COL[k], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], t = Math.min(1, Math.max(0, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2))); m = Math.min(m, Math.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1], z - a[2] - t * d[2])); } return m;
 };
