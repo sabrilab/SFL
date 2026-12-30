@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { conceptsDemo, ecrireDemo, FAUX_JOUEUR } from "@/lib/sfl/concepts-demo";
 import { isHidden } from "@/lib/sfl/hidden";
 import { heureLisible } from "@/lib/sfl/moment-du-match";
-import { lirePlaces, type Places } from "@/lib/sfl/onze";
+import { lirePlaces, retirer, type Places } from "@/lib/sfl/onze";
 
 /** Les dessins de carte. */
 export const FACES = { "1c1": "1 contre 1", "11c11": "11 contre 11", mots: "Le nom en lettres" } as const;
@@ -206,16 +206,30 @@ export const supprimerConcept = (id: number) =>
     () => supabase().from("concepts").delete().eq("id", id).select("id"),
   );
 
-/** Efface la réponse d'un joueur : il peut répondre de nouveau. */
-export const retirerJoueur = (id: number, joueur: { id: string; name: string }) =>
-  ecrire(
+/** Efface la réponse d'un joueur : il peut répondre de nouveau. Il quitte aussi la feuille du 11 contre 11. */
+export async function retirerJoueur({ id, feuille }: ConceptLu, joueur: { id: string; name: string }): Promise<string | null> {
+  const refus = await ecrire(
     (l) => l.map((c) => (c.id === id ? { ...c, joueurs: c.joueurs.filter((j) => j.name !== joueur.name) } : c)),
     () => supabase().from("concept_joueurs").delete().eq("concept_id", id).eq("player_id", joueur.id).select("player_id"),
   );
+  return refus ?? (feuille ? changerFeuille(id, (places) => retirer(places, joueur.name)) : null);
+}
 
-/** La feuille du 11 contre 11 : ses places, ou sa publication. Ce qu'on ne donne pas ne bouge pas. */
-export const ecrireFeuille = (id: number, champs: { places?: Places; publiee?: boolean }) =>
+/** Change les places du 11 contre 11 à partir de la feuille de la base, relue à l'instant : jamais d'une copie d'avant. */
+export const changerFeuille = (id: number, changer: (places: Places) => Places) =>
   ecrire(
-    (l) => l.map((c) => (c.id === id ? { ...c, feuille: { places: {}, publiee: false, ...c.feuille, ...champs } } : c)),
-    () => supabase().from("concept_feuilles").upsert({ concept_id: id, ...champs }).select("concept_id"),
+    (l) => l.map((c) => (c.id === id ? { ...c, feuille: { publiee: !!c.feuille?.publiee, places: changer(c.feuille?.places ?? {}) } } : c)),
+    async () => {
+      const feuilles = () => supabase().from("concept_feuilles");
+      const lue = await feuilles().select("places").eq("concept_id", id);
+      if (lue.error) return lue;
+      return feuilles().upsert({ concept_id: id, places: changer(lirePlaces(lue.data[0]?.places)) }).select("concept_id");
+    },
+  );
+
+/** Montre les équipes à la ligue, ou les remet en brouillon. */
+export const publierFeuille = (id: number, publiee: boolean) =>
+  ecrire(
+    (l) => l.map((c) => (c.id === id ? { ...c, feuille: { places: {}, ...c.feuille, publiee } } : c)),
+    () => supabase().from("concept_feuilles").upsert({ concept_id: id, publiee }).select("concept_id"),
   );

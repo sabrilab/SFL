@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { aVenir, dimancheSuivant, equipesDe, estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "../src/lib/sfl/concepts";
-import { completer, direPlace, lirePlaces, photoDuOnze, placeDe, poser, retirer, tailleDuBanc, type Places } from "../src/lib/sfl/onze";
+import { completer, direPlace, lirePlaces, photoDuOnze, placeDe, poser, rejouer, retirer, tailleDuBanc, type Places } from "../src/lib/sfl/onze";
 import type { Camp } from "../src/lib/sfl/maillots";
 
 const base: ConceptLu = {
@@ -82,6 +82,28 @@ assert.deepEqual(lirePlaces({ N9: "a", Z1: "b", B0: "c", NC: 3, A: "", BC: "d", 
 assert.deepEqual(lirePlaces(null), {});
 assert.deepEqual(["N9", "B1", "NC", "B13", "A"].map(direPlace), ["Noirs · 9", "Blancs · Gardien", "Noirs · Coach", "Blancs · Remplaçant", "Arbitre"]);
 assert.deepEqual(photoDuOnze({ N9: "Souley", N10: "Kamil", N1: "Yassir", NC: "Joad" }, "Noirs", "Kamil", tous), ["Kamil", "Souley", "Yassir"], "4 · moi devant, le gardien derrière, le coach n'y est pas");
+
+// Un geste refait sur une feuille qui a bougé : le mien, et rien de celui d'un autre admin.
+const refait = (places: Places, avant: Places, apres: Places) => rejouer(places, { avant, apres });
+let sort = 7;
+const hasard = (n: number) => (sort = (sort * 48271) % 2147483647) % n;
+const cles = ["A", ...["N", "B"].flatMap((c) => ["C", ...Array.from({ length: 14 }, (_, i) => i + 1)].map((n) => `${c}${n}`))];
+for (let tour = 0; tour < 4000; tour++) {
+  let avant: Places = {};
+  for (let i = hasard(20); i > 0; i--) avant = poser(avant, `j${hasard(26)}`, cles[hasard(cles.length)]);
+  const nom = `j${hasard(26)}`;
+  const apres = [() => poser(avant, nom, cles[hasard(cles.length)]), () => retirer(avant, nom), () => completer(avant, venus(26))][hasard(3)]();
+  assert.deepEqual(refait(avant, avant, apres), apres, "4 · refait sur la même feuille, le même geste");
+  assert.deepEqual(refait(apres, avant, apres), apres, "4 · refait deux fois, rien de plus");
+  assert.deepEqual(refait(apres, apres, avant), avant, "4 · annulé, la feuille d'avant");
+  let autre = avant;
+  for (let i = hasard(6); i > 0; i--) autre = poser(autre, `k${hasard(9)}`, cles[hasard(cles.length)]);
+  const l2 = Object.values(refait(autre, avant, apres));
+  assert.equal(new Set(l2).size, l2.length, "4 · personne deux fois, même à deux admins");
+  assert.ok(Object.values(autre).filter((n) => n[0] === "k").every((n) => l2.includes(n)), "4 · ceux qu'un autre vient de poser restent");
+}
+assert.deepEqual(refait({ N9: "Kamil", B9: "Souley", A: "Joad" }, { N9: "Kamil" }, {}), { B9: "Souley", A: "Joad" }, "4 · annuler ne rend pas la feuille d'avant l'autre admin");
+
 assert.deepEqual([equipesDe(base), equipesDe({ ...base, feuille: { places: { N9: "a" }, publiee: false } }), equipesDe({ ...base, feuille: { places: { N9: "a" }, publiee: true } })], [null, null, { N9: "a" }], "4 · un brouillon ne se montre pas");
 
 // 5 · Jamais une journée.

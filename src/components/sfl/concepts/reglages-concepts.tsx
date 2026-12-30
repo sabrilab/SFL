@@ -206,7 +206,7 @@ function Reglage({ c, aujourdhui, terrains, chercher }: { c: ConceptLu; aujourdh
               key={j.name}
               type="button"
               aria-label={`Effacer la réponse de ${j.name}`}
-              onClick={() => void dire(retirerJoueur(c.id, j), "Réponse effacée, il peut répondre de nouveau.")}
+              onClick={() => void dire(retirerJoueur(c, j), "Réponse effacée, il peut répondre de nouveau.")}
               className={`flex h-7 items-center gap-1 rounded-full border border-border px-2.5 text-[12.5px] font-semibold ${j.reponse === "absent" ? "text-muted-foreground line-through" : ""}`}
             >
               <Nom n={j.name} /> <X className="size-3" strokeWidth={3} />

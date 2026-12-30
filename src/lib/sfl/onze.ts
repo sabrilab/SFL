@@ -61,6 +61,27 @@ export function poser(places: Places, nom: string, cle: string): Places {
   return suite;
 }
 
+/** Un geste de l'admin : la feuille qu'il avait sous les yeux, et celle qu'il a voulue. */
+export interface Geste {
+  avant: Places;
+  apres: Places;
+}
+
+/**
+ * Le même geste, sur une feuille qui a pu bouger entre-temps (un autre admin,
+ * une relecture en retard) : seules ses places changent, et personne n'est
+ * délogé sans avoir été vu. Refait deux fois, il ne change rien de plus.
+ */
+export function rejouer(places: Places, { avant, apres }: Geste): Places {
+  const restent = new Set(Object.values(apres));
+  let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
+  for (const [cle, nom] of Object.entries(apres)) {
+    const la = suite[cle];
+    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = poser(suite, nom, cle);
+  }
+  return suite;
+}
+
 const numeros = (places: Places, camp: Camp) =>
   Object.keys(places).filter((cle) => cle[0] === LETTRE[camp] && cle[1] !== "C").map((cle) => Number(cle.slice(1)));
 

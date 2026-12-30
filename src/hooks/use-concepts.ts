@@ -18,12 +18,21 @@ export function useConcepts(): ConceptLu[] {
   useEffect(() => {
     if (!actif) return;
     let fini = false;
-    const charger = () =>
-      void listerConcepts()
-        .then((l) => !fini && setConcepts(l))
+    // Deux lectures peuvent se croiser : la plus récente gagne.
+    let demandee = 0;
+    let montree = 0;
+    const charger = () => {
+      const n = ++demandee;
+      listerConcepts()
+        .then((l) => {
+          if (fini || n < montree) return;
+          montree = n;
+          setConcepts(l);
+        })
         .catch(() => {
           /* base injoignable : la Map garde ce qu'elle a */
         });
+    };
     // L'app rouverte : le temps réel ne rejoue pas ce qu'il a manqué.
     const auRetour = () => document.visibilityState === "visible" && charger();
     charger();

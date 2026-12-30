@@ -46,13 +46,15 @@
 // Un 11 contre 11 à venir (Bola, 30/12/2026, un concept de la Map) a sa case
 // jaune et noire au bout de la frise : la choisir met son grand terrain à la
 // place de la journée (composer-onze.tsx). Il n'est pas une journée : rien
-// d'ici ne le range dans la saison. Sans journée à venir, la page s'ouvre sur lui.
+// d'ici ne le range dans la saison. La page s'ouvre sur lui s'il vient avant la
+// journée, sauf si elle est bloquée ; et sur celui de ?onze=, depuis la Map.
 //
 // Aucune phrase d'aide : la pastille, le pointillé et le libellé de chaque
 // bouton (qui dit son résultat) suffisent. Noir et blanc ; la braise ne sert
 // qu'à « Il manque N ».
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Ellipsis, Lock, Redo2, Undo2 } from "lucide-react";
@@ -273,10 +275,11 @@ export function PageJournee() {
 
   // Le 11 contre 11 choisi dans la frise ; undefined : celui qui vient, si aucune journée ne le précède.
   const onzes = aVenir(useConcepts(), cleDimanche(maintenant), true).filter((c) => c.face === "11c11");
-  const [onzeChoisi, setOnzeChoisi] = useState<number | null | undefined>(undefined);
+  const demande = Number(useSearchParams().get("onze")) || undefined;
+  const [onzeChoisi, setOnzeChoisi] = useState<number | null | undefined>(demande);
   const joursAvantOnze = onzes[0] ? (Date.parse(onzes[0].jour) - Date.parse(cleDimanche(maintenant))) / 86_400_000 : 0;
   const joursAvantJournee = (meta && joursAvantDimanche(meta.date, maintenant)) ?? -1;
-  const journeeDAbord = joursAvantJournee >= 0 && joursAvantJournee <= joursAvantOnze;
+  const journeeDAbord = etatSaisi === "bloquee" || (joursAvantJournee >= 0 && joursAvantJournee <= joursAvantOnze);
   const onze = onzeChoisi === undefined ? (choix === undefined && !journeeDAbord ? onzes[0] : undefined) : onzes.find((c) => c.id === onzeChoisi);
 
   // La frise : la journée ouverte reste en vue.
@@ -560,6 +563,7 @@ export function PageJournee() {
               <span>11</span>
               <span>11</span>
             </span>
+            {onzes.length > 1 && <span className="mt-1 rounded-full bg-background px-1.5 text-micro leading-tight font-semibold text-foreground">{quandDuConcept({ jour: c.jour, heure: null }, true)}</span>}
           </button>
         ))}
         <button

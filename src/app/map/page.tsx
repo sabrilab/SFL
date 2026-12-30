@@ -2420,7 +2420,7 @@ export default function MapPage() {
                   </div>
                 )}
                 {admin && conceptIci?.face === "11c11" && (
-                  <Link href="/admin" className="bouton-principal flex h-11 items-center justify-center text-[14px] font-semibold">
+                  <Link href={`/admin?onze=${conceptIci.id}`} className="bouton-principal flex h-11 items-center justify-center text-[14px] font-semibold">
                     Composer les équipes
                   </Link>
                 )}

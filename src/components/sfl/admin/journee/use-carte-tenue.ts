@@ -7,12 +7,12 @@
 //
 // Un appui long décroche la carte ; à la souris, tirer suffit. Dans `racine`,
 // tout ce qui porte data-nom se prend, tout ce qui porte data-place reçoit.
-// Entre deux places, la carte revient d'où elle vient ; hors du terrain
-// (data-terrain), elle le quitte.
+// Entre deux places, ou sur les barres du bas, la carte revient d'où elle
+// vient ; hors du terrain (data-terrain), elle le quitte.
 //
 // iOS : le touchmove est refusé tant qu'une carte est tenue (écouteur non
 // passif, posé d'avance), le menu de l'image aussi. Près des bords, la page
-// défile sous la carte.
+// défile sous la carte, sauf au-dessus d'une place : elle ne se dérobe pas.
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { haptique } from "@/lib/sfl/haptique";
@@ -32,6 +32,9 @@ export interface CarteTenue {
 }
 
 function placeSous(x: number, y: number): string | null {
+  // Le geste du moment et la barre admin flottent au-dessus du terrain.
+  const barres = document.querySelector(".publier-admin")?.getBoundingClientRect();
+  if (barres?.height && y > barres.top) return null;
   const dessous = document.elementFromPoint(x, y);
   return dessous?.closest<HTMLElement>("[data-place]")?.dataset.place ?? (dessous?.closest("[data-terrain]") ? null : "");
 }
@@ -66,9 +69,10 @@ export function useCarteTenue(racine: RefObject<HTMLElement | null>, onLacher: (
       suivre(x, y);
       const pas = () => {
         if (!carte) return;
-        const sens = carte.y < BORD_HAUT_PX ? -1 : carte.y > window.innerHeight - BORD_BAS_PX ? 1 : 0;
-        if (sens) {
-          document.getElementById("app-scroll")?.scrollBy(0, sens * 10);
+        const bas = window.innerHeight - BORD_BAS_PX;
+        const trop = carte.place ? 0 : carte.y < BORD_HAUT_PX ? carte.y - BORD_HAUT_PX : Math.max(0, carte.y - bas);
+        if (trop) {
+          document.getElementById("app-scroll")?.scrollBy(0, Math.sign(trop) * Math.min(10, 2 + Math.abs(trop) / 8));
           suivre(carte.x, carte.y);
         }
         defile = requestAnimationFrame(pas);
