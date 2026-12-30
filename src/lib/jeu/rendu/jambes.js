@@ -60,6 +60,7 @@ export const PAS = {
   bascule: 50 * DEG,                // … sur l'avant du pied d'abord ; au-delà, il finit de pousser sur la pointe (22/12)
   avance: 0.02,                     // s : le talon se lève pour la hanche telle qu'elle sera dans ce temps-là
   appuiMin: 0.085,                  // s : un pied qui vient de se poser porte au moins ce temps-là
+  ecarte: 2,                        // (30/12) m/s : un pied planté s'écarte du ballon qui passe à cette vitesse au plus
   bassin: 0.085,                    // la descente du bassin au plus
   // (25/12) demi-tour, arrêt : un pied posé plus loin que libre (m, à plat) attire le bassin vers lui (part, m au plus)
   loin: { libre: 0.36, part: 0.7, max: 0.22, talon: 42 * DEG, tolere: 0.03, va: 4.5, pas: [0.4, 0.02], elan: 40 },
@@ -1001,6 +1002,11 @@ export function creerJambes(perso) {
       v4.copy(P.out);
       if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx, dt); degager(P, ctx, C, y0, 0, true); }
       else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); }
+      // (30/12) planté dans l'herbe, il ne s'écarte pas plus vite que PAS.ecarte : une passe à 11 m/s qui lui filait entre les jambes le faisait sauter
+      // de 18 cm pour une seule image, et revenir ; le genou claquait. Si vite passée, elle ne se voit pas dans la chaussure
+      v2.copy(P.out).sub(v4); P.ecarte ??= V();
+      if (P.sol && !FG && !ctx.saut) { v1.copy(v2).sub(P.ecarte); const l = v1.length(), m = PAS.ecarte * dt; if (l > m) { v2.copy(P.ecarte).addScaledVector(v1, m / l); P.out.copy(v4).add(v2); } }
+      P.ecarte.copy(v2);
       P.pousse = v4.distanceTo(P.out); // (ce qu'il a fallu l'écarter du ballon : le banc le lit)
     }
 

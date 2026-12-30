@@ -967,6 +967,19 @@ function espaceDevant(m, j, ux, uz) {
 
 /** (23/12) Ce que vaut un dribble face au reste, pour l'ordinateur : quatre à cinq par match, hors du coup d'envoi (où il n'en fait plus). */
 const DRIBBLE = 0.74;
+/** (29/12) Ce que vaut, pour un porteur serré par un adversaire qui n'est pas en face, de s'en sortir par un geste. */
+const SORTIR = 0.66;
+/** (30/12) Le monde qu'il y a là où il sortirait, de ce côté (c : +1, sa gauche), « sauf » celui qu'il laisse derrière lui : 0, personne ; 1, quelqu'un y est. */
+function encombre(m, j, c, sn, cs, sauf) {
+  const x = j.p.x + 2.1 * c * cs + sn, z = j.p.z - 2.1 * c * sn + cs;
+  let q = 0;
+  for (const o of m.joueurs) {
+    if (o === j || o === sauf || o.absent || o.mode === 'sol') continue;
+    const d = hypot(o.p.x + 0.4 * o.v.x - x, o.p.z + 0.4 * o.v.z - z);
+    if (d < 2.6) q += 1 - d / 2.6;
+  }
+  return q;
+}
 /**
  * (bola-app#32, lot B) Le choix du porteur de l'IA, sur des critères :
  *   · frappe : la chance de but (sim/tactique.js chanceBut : angle, distance, corps sur la ligne), moins sous pression ;
@@ -1059,15 +1072,37 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
     for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z - proche.p.z) < 2.4) seul = false;
     if (deFace && seul && (dp < 2 || (tc > 0.25 && tc < 1))) { const vD = DRIBBLE + 0.12 * Math.min(esp, 3) / 3 + PRESSE.passer * (presse - colle) + bruit() + A.dribbler; if (vD > best.v) best = { k: 'dribble', v: vD, o: proche }; }
   }
+  // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré de près par
+  // un adversaire qui n'est pas en face (à ses trousses ou sur son côté) et pas de passe qui vaille mieux : il s'en sort par un geste,
+  // en coupant du côté où l'autre n'est pas (sim/dribbles.js : le poursuivant lancé passe tout droit)
+  if (proche && !une && !coupFranc && !proche.gardien && dp < 2.2 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) > 1 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre && aJ > -9) {
+    const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z, sn = sin(j.cap), cs = cos(j.cap);
+    if ((rx * sn + rz * cs) / dp <= 0.34 && proche.v.x * sn + proche.v.z * cs > 2) {
+      // (30/12 : droit dans son dos, il sort du côté où il y a le moins de monde, des siens comme des autres ; à égalité, vers l'intérieur)
+      const lat = rx * cs - rz * sn, g = encombre(m, j, 1, sn, cs, proche), d = encombre(m, j, -1, sn, cs, proche); // (lat > 0 : l'autre est à sa gauche)
+      const c = Math.abs(lat) > 0.3 ? (lat > 0 ? -1 : 1) : Math.abs(g - d) > 0.15 ? (g < d ? 1 : -1) : cs * j.p.x < 0 ? 1 : -1;
+      const vS = SORTIR + PRESSE.passer * (presse - colle) + bruit() + A.dribbler - 0.25 * (c > 0 ? g : d);
+      if (vS > best.v) best = { k: 'dribble', v: vS, o: proche, sortir: true, c };
+    }
+  }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }
   if (best.k === 'dribble') {
     // (un des dribbles dessinés, tiré comme pour le bouton : sim/dribbles.js ; il sort de l'autre côté du défenseur, vers le but)
     const o = best.o, rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, L = hypot(rx, rz) || 1;
     let dx = -rz / L, dz = rx / L;
-    if (Math.abs(j.p.x) > 1 ? dx * -j.p.x < 0 : col.u() < 0.5) { dx = -dx; dz = -dz; }
     j.dribbleT = m.t;
-    it.action = { type: 'dribble', dx: dx + (0.9 * rx) / L, dz: dz + (0.9 * rz) / L };
+    if (best.sortir) {
+      // (le côté où le poursuivant n'est pas, un peu vers l'avant : un crochet, un arrêt, une semelle)
+      const sn = sin(j.cap), cs = cos(j.cap), c = best.c;
+      // (ce côté le sortirait du terrain : sans direction, le geste choisit lui-même, loin de la ligne et du poursuivant)
+      const dehors = Math.abs(j.p.x + 1.8 * c * cs) > BX - 1.6 || Math.abs(j.p.z - 1.8 * c * sn) > LB - 0.8;
+      it.action = dehors ? { type: 'dribble', dx: 0, dz: 0 } : { type: 'dribble', dx: 0.9 * c * cs + 0.45 * sn, dz: -0.9 * c * sn + 0.45 * cs };
+      m.stats.sortiesIA = (m.stats.sortiesIA ?? 0) + 1;
+    } else {
+      if (Math.abs(j.p.x) > 1 ? dx * -j.p.x < 0 : col.u() < 0.5) { dx = -dx; dz = -dz; }
+      it.action = { type: 'dribble', dx: dx + (0.9 * rx) / L, dz: dz + (0.9 * rz) / L };
+    }
     m.stats.dribblesIA = (m.stats.dribblesIA ?? 0) + 1; compter(m, it.action.type);
     return;
   }

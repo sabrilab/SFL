@@ -1,5 +1,6 @@
 // Les doigts d'un joueur (23/12) : personnage.js leur donne une fois pour toutes la main détendue de celui qui court ; aucun clip ne les
-// anime. Ici, une main se ferme en poing, s'ouvre, pointe l'index, ou pince du bout du pouce et de l'index, en un dixième de seconde.
+// anime. Ici, une main se ferme en poing, s'ouvre, pointe l'index, ou pince du bout du pouce et de l'index, en un dixième de seconde. (30/12) En
+// match, la main au repos est CALME, plus ronde et plus jointe.
 //
 // Chaque phalange tourne autour de son axe de flexion, celui que personnage.js a pris à la pose de liaison (les doigts vers la paume, le
 // pouce en travers) ; ce qu'elle est déjà pliée au repos se mesure dessus : le poing et la main ouverte valent pour tous les corps.
@@ -30,7 +31,16 @@ const FORMES = {
   plate: { index: [2, 4, 3], middle: [1, 4, 3], ring: [2, 4, 3], pinky: [3, 5, 4], thumb: [4, 5, 4], oppose: 0, ecarte: -14, serre: 1 },
 };
 
-export function creerDoigts(perso) {
+/**
+ * (30/12, Bola : « beaucoup plus humaines, beaucoup plus naturelles ») La main de celui qui ne pense pas à sa main, en match. Celle de personnage.js
+ * partait trop droite des jointures, pliait au milieu et gardait ses doigts et son pouce écartés : de près, une griffe. Ici les jointures plient les
+ * premières, chaque doigt un peu plus que son voisin en allant vers l'auriculaire, les doigts se touchent presque, le pouce vient le long de l'index
+ * (degrés). serre : la part de l'écart entre les doigts qui se referme encore ; pouce : de combien le pouce se rapproche de l'index.
+ */
+export const CALME = { index: [22, 24, 12], middle: [28, 30, 14], ring: [32, 34, 15], pinky: [35, 34, 16], thumb: [8, 12, 14], serre: 0.55, pouce: 14 };
+
+/** calme : la main détendue du match (CALME) au lieu de celle de personnage.js (l'éditeur d'avatar et le gardien gardent la leur). */
+export function creerDoigts(perso, { calme = null } = {}) {
   const B = perso.rig?.bones; if (!B) return null;
   const d = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), paume = new THREE.Vector3(0, -1, 0), travers = new THREE.Vector3(0, 0, -1);
   const mains = ['left', 'right'].map((cote, i) => {
@@ -48,11 +58,13 @@ export function creerDoigts(perso) {
       // (25/12) une rotation et son opposée disent la même pose : sans ce signe, 22° se lisait -338°, et une main à moitié fermée passait ses
       // doigts par le dos de la main (jusqu'à 6 cm du mauvais côté)
       const w = r.w < 0 ? -1 : 1, plie = pere ? 2 * Math.atan2(w * (r.x * axe.x + r.y * axe.y + r.z * axe.z), w * r.w) : 0;
-      os.push({ o: b.obj, repos, axe, plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null, pince: PINCE[doigt][k - 1] * DEG, formes: Object.fromEntries(Object.entries(FORMES).map(([n, f]) => [n, f[doigt][k - 1] * DEG])),
+      os.push({ doigt, o: b.obj, repos, axe, plie, calme: calme ? calme[doigt][k - 1] * DEG : plie, poing: POING[doigt][k - 1] * DEG, ouverte: OUVERTE[doigt][k - 1] * DEG, pointe: doigt === 'index' ? POINTE[k - 1] * DEG : null, pince: PINCE[doigt][k - 1] * DEG, formes: Object.fromEntries(Object.entries(FORMES).map(([n, f]) => [n, f[doigt][k - 1] * DEG])),
         // (de combien ce doigt s'écarte de l'axe de la main, autour de la paume)
         ecart: k === 1 ? Math.atan2(d.z * bras.x - d.x * bras.z, d.x * bras.x + d.z * bras.z) : 0, paume: k === 1 ? paume.clone().applyQuaternion(q.copy(b.wq).invert()) : null,
-        oppose: doigt === 'thumb' && k === 1 ? bras.clone().applyQuaternion(q.copy(b.wq).invert()) : null, sens: i ? -1 : 1 });
+        joint: 0, oppose: doigt === 'thumb' && k === 1 ? bras.clone().applyQuaternion(q.copy(b.wq).invert()) : null, sens: i ? -1 : 1 });
     }
+    // (ce qui reste d'écart entre un doigt et le majeur se referme ; le pouce, vers les doigts)
+    if (calme) for (const b of os) if (b.paume) b.joint = b.oppose ? -Math.sign(b.ecart) * calme.pouce * DEG : (os.find((x) => x.doigt === 'middle' && x.paume).ecart - b.ecart) * calme.serre * (1 - 0.62);
     return { os, ferme: 0, index: 0, forme: null, fk: 0 };
   });
   /** La main i va vers ferme (1 : le poing ; 0 : détendue ; -1 : ouverte) et index (1 : tendu quand le reste se ferme ; -1 : il pince avec le pouce) ; forme : une de FORMES, de combien (fk) ; dt : 0, tout de suite. */
@@ -61,16 +73,19 @@ export function creerDoigts(perso) {
     M.ferme += (ferme - M.ferme) * k; M.index += (index - M.index) * k;
     if (forme) M.forme = forme;
     M.fk += ((forme ? fk : 0) - M.fk) * k; if (M.fk < 0.004) M.fk = 0;
-    if (Math.abs(M.ferme) < 0.004 && Math.abs(M.index) < 0.004 && !M.fk) return;
-    const pince = Math.max(0, -M.index);
+    if (Math.abs(M.ferme) < 0.004 && Math.abs(M.index) < 0.004 && !M.fk && dt > 0 && M.pose) return;
+    M.pose = true;
+    const pince = Math.max(0, -M.index), rien = calme ? Math.max(0, M.ferme > 0 ? 1 - M.ferme : 1 + 0.5 * M.ferme) * Math.max(0, 1 - Math.abs(M.index)) * (1 - M.fk) : 0;
     for (const b of M.os) {
-      let a = M.ferme >= 0 ? b.plie + (b.poing - b.plie) * M.ferme : b.plie + (b.ouverte - b.plie) * -M.ferme;
+      let a = M.ferme >= 0 ? b.calme + (b.poing - b.calme) * M.ferme : b.calme + (b.ouverte - b.calme) * -M.ferme;
       if (pince > 0) a += (b.pince - a) * pince; else if (b.pointe != null) a += (b.pointe - a) * M.index;
       let o = b.oppose ? OPPOSE * pince : 0; if (M.fk) { a += (b.formes[M.forme] - a) * M.fk; o += (FORMES[M.forme].oppose - o) * M.fk; }
       b.o.quaternion.copy(b.repos); if (b.oppose && o) b.o.quaternion.multiply(q.setFromAxisAngle(b.oppose, b.sens * o * DEG));
+      if (rien && b.joint) b.o.quaternion.multiply(q.setFromAxisAngle(b.paume, b.joint * rien));
       if (M.fk && b.paume) { const f = FORMES[M.forme]; b.o.quaternion.multiply(q.setFromAxisAngle(b.paume, (b.oppose ? Math.sign(b.ecart) * f.ecarte * DEG : -b.ecart * f.serre) * M.fk)); }
       b.o.quaternion.multiply(q.setFromAxisAngle(b.axe, a - b.plie));
     }
   }
+  if (calme) for (let i = 0; i < 2; i++) vers(i, 0, 0, 0);
   return { vers, etat: mains };
 }

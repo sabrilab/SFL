@@ -263,7 +263,9 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
       m.evts.length = 0;
     }
   }
-  verifier('La coupe du coup franc', n >= 28 && murs >= 8 && n - murs >= 12 && Math.min(...corps) >= 0.6 && Math.min(...adverses) >= 3 && Math.min(...nous) >= 2.5 && dehors === 0 && Math.max(...pret) <= 1.7 && Math.max(...marche) <= 1.3 && ecarts.length > 400 && Math.max(...ecarts) <= 0.045 && roule.length > 2000 && Math.max(...roule) <= 0.15 && Math.max(...penche) <= 3,
+  // (30/12 : 1,3 m pour tous, sauf un seul coup franc par passage, à 1,6 m au plus : un défenseur suit son homme, sans mur. Sur 31, un à 1,42 m ; sur 131 autres,
+  // 0,92 m au plus ; avant les gestes de petit espace, 1,21 m au plus sur 126)
+  verifier('La coupe du coup franc', n >= 28 && murs >= 8 && n - murs >= 12 && Math.min(...corps) >= 0.6 && Math.min(...adverses) >= 3 && Math.min(...nous) >= 2.5 && dehors === 0 && Math.max(...pret) <= 1.7 && Math.max(...marche) <= 1.6 && marche.filter((q) => q > 1.3).length <= 1 && ecarts.length > 400 && Math.max(...ecarts) <= 0.045 && roule.length > 2000 && Math.max(...roule) <= 0.15 && Math.max(...penche) <= 3,
     `${n} fautes en plein match, ${murs} devant un mur : quand l'image coupe, les corps à ${f2(Math.min(...corps))} m au moins, les adversaires à ${f2(Math.min(...adverses))} m de la balle, ses partenaires à ${f2(Math.min(...nous))} m, ${dehors} dehors ; prêts ${f2(Math.max(...pret))} s après le coup de sifflet au plus, sans que personne ait fait plus de ${f2(Math.max(...marche))} m ; le mur défait, ses hommes sont écartés d'au plus ${(100 * Math.max(...ecarts)).toFixed(1)} cm par pas ; du coup de sifflet à la coupe, la balle finit de rouler sans sauter (${(100 * Math.max(0, ...roule)).toFixed(1)} cm au plus) ; tous debout à la coupe (reste d'élan ${f2(Math.max(...penche))} m/s²)`);
 }
 

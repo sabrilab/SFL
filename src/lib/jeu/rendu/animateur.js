@@ -54,7 +54,7 @@ import { creerCorpsGardien } from './gardien-corps.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { creerCorpsReflexe } from './reflexes.js';
 import { creerCorpsReprise } from './reprises.js';
-import { creerDoigts } from './doigts.js';
+import { CALME, creerDoigts } from './doigts.js';
 import { creerGestuelle } from './gestuelle.js';
 import { creerYeux, baisser } from './yeux.js';
 import { creerExpression } from './visage.js';
@@ -221,7 +221,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
   if (dessin?.glisse) dessin.fete = creerCorpsFete(dessin.corps.pose); // les fins de course d'un buteur : sur les genoux, le saut retourné, le poing au ciel
-  const doigts = versMonde3 && !gardien ? creerDoigts(perso) : null;
+  const doigts = versMonde3 && !gardien ? creerDoigts(perso, { calme: CALME }) : null;
   const gestuelle = doigts ? creerGestuelle(perso, { fiches }) : null, montreG = new THREE.Vector3(); // (23/12) la joie, le dépit : ce que disent ses bras et sa tête
   // (23/12) le gardien : sa garde et ses parades sont dessinées aussi ; ses relevés et ses relances sont des captures
   if (gardien && dessin?.corps) dessin.gardien = creerCorpsGardien(perso, dessin.corps.pose);

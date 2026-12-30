@@ -398,6 +398,8 @@ const DEVANT = {
   roulette: ['croise', 'contrepied'], pianote: ['contrepied', 'talons'], retrait: ['talons', 'contrepied'], derriere: ['talons', 'croise'], virgule: ['talons', 'glisse'],
   crochet: COUPE, crochetExt: COUPE, crochetTalon: ['talons', 'croise'], rateau: ['talons'], cruyff: ['talons', 'glisse'], sombrero: ['lobe'], arcEnCiel: ['lobe'], feinteFrappe: ['bloque'], petitPont: ['ferme'],
   arretDepart: ['talons'], talonTalon: ['talons', 'croise'], louche: ['tend'], grandPont: ['tend'],
+  elasticoInv: ['glisse', 'contrepied', 'croise'], hocus: ['talons', 'contrepied'], vaEtVient: DE_COTE,
+  passementInv: ['contrepied', 'glisse', 'croise'], roulePassement: ['croise', 'contrepied', 'glisse'],
 };
 /** Vers où il se retournera : celui qui l'a passé, là où il sera ; ou la balle en l'air ; ou, s'il est tenu par un joueur, son stick. */
 function vers(m, o, D) {
@@ -515,6 +517,34 @@ export function leurrer(m, j, vus, nom, force, c, h, plus = 0, kv = 1) {
     if (reagir(m, j, o, nom, c, h, q, k === 0)) qui = o;
   });
   if (qui) { j.elance = ELANCE.duree; m.ev('trompe', { j: j.i, n: 1, nom, o: qui.i }); }
+  return qui;
+}
+
+/** Le poursuivant : la vitesse qu'il lui faut le long de la course du porteur (m/s) ; pris à coup sûr en deçà de « pres » (m), jamais au-delà de « loin ». */
+export const POURSUITE = { lance: 2.4, pres: 1.4, loin: 3.2 };
+/**
+ * (29/12, Bola : « Qu'ils agissent mieux avec le ballon. Avec le joueur. ») Ceux qui courent à ses trousses, sur le côté ou dans son dos
+ * (vus) : le porteur s'arrête net ou coupe sa course, et le poursuivant lancé passe tout droit avant de pouvoir freiner (la fiche
+ * « depasse »). Avant, un geste ne trompait que le défenseur d'en face ; celui qui le serrait à la course tournait avec lui comme sur un
+ * rail. h : la course du porteur quand le geste est parti ; c : le côté où il sort. Plus le poursuivant va vite et plus il est près,
+ * moins il peut freiner ; sa lecture et la ruse du porteur comptent comme pour une feinte, il se méfie s'il vient d'être pris, et le même
+ * geste ne le prend pas deux fois de suite. Le
+ * joueur tenu à la manette freine quand il veut : rien pour lui. Renvoie le premier qui est semé.
+ */
+export function semer(m, j, vus, nom, c, h) {
+  const K = POURSUITE, L = LECTURE, sn = sin(h), cs = cos(h);
+  let qui = null;
+  for (const o of vus) {
+    if (battu(o) || (m.humains[o.e] && m.controle[o.e] === o.i)) continue;
+    const d = hypot(o.p.x - j.p.x, o.p.z - j.p.z), va = o.v.x * sn + o.v.z * cs;
+    if (!(d < K.loin && va >= K.lance)) continue;
+    const q = clamp(0.45 + (va - K.lance) / 2.2, 0, 1) * clamp((K.loin - d) / (K.loin - K.pres), 0, 1) * credule(m, j, o) * (o.trompeNom === nom && m.t - o.trompeT < L.deja[0] ? L.deja[1] : m.t - o.prisT < L.mefiant[0] ? L.mefiant[1] : 1);
+    if (!(q >= L.hesite)) continue;
+    o.trompeNom = nom; o.trompeT = m.t; o.prisT = m.t;
+    eliminer(m, j, o, nom, -c * cs, c * sn, 'depasse');
+    qui ??= o;
+  }
+  if (qui) { j.elance = ELANCE.duree; m.ev('trompe', { j: j.i, n: 1, nom, o: qui.i, seme: true }); }
   return qui;
 }
 
