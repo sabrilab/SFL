@@ -2014,6 +2014,20 @@ La suite de la même demande (« Que tu m'en rajoutes des différents »). 29 fi
 
 **Le banc** (`tools/jeu-banc-anim.ts`) : le contrôle « son poids sur un pied » (0,27 s sans appui au plus) ne juge plus le kangourou ; il a le sien, « un vrai saut » : 0,38 s au plus, le bassin monte de 6 cm au moins et reste à moins de 1 cm de la parabole de la pesanteur. Les 28 autres fiches gardent la même borne.
 
+### Dos au but : le pivot (30/12/2026)
+
+Toujours « dans une petite surface, pour s'en tirer ». Dos au but, un adversaire collé derrière lui (0,8 à 1,3 m), un dribble demandé vers le but lui faisait mettre la balle dans les pieds de l'autre : gardée 3 fois sur 24. Tous les gestes étaient jugés contre celui qui est devant ; celui de derrière ne comptait pas.
+
+**Le pivot** (`pivot`, `sim/figures.js`) : arrêté ou presque (2,4 m/s au plus ; plus vite, une roulette), il pose un appui de côté, la semelle de l'autre pied prend le ballon et le roule autour de lui en deux fois pendant qu'il tourne de 115 à 178° sur cet appui, puis il repart de l'avant du pied. Champ nouveau dans une fiche : `trompe.dos`, la feinte se lit aussi par celui qu'il a dans le dos, à moins de tant de mètres.
+
+**Celui de derrière compte** (`sim/dribbles.js`) : `auDos`, l'adversaire le plus proche qui n'est pas devant, à 1,8 m au plus ; `risquer` rejoue aussi le geste contre lui quand la sortie va de son côté (`versLui`). Contre lui, seul compte le ballon : collé, le toucher n'est pas la perdre. `choisirDribble` prend le pivot quand il est là et que le stick va vers lui. Vers le but, la balle gardée 20 fois sur 24 et le défenseur passé 20 fois ; vers le but et d'un côté, 24 et 22 (22 et 19 avant).
+
+**La semelle qui le tient** (`viser`) : la vitesse à lui donner était approchée en trois essais ; quand le pied le tient plus longtemps qu'il ne roule ensuite, ça s'emballait (3,6 fois trop vite). La solution exacte tient en une ligne ; les autres gestes n'en bougent pas (9 % au plus, le va-et-vient).
+
+**L'ordinateur** (`sim/ia.js`, `TOURNER`) s'en sert aussi, seul contre celui qui est dans son dos, la balle calmée, et si aucune passe ne vaut mieux.
+
+**L'école** : une leçon peut commencer dos au but (`dos` dans `FACONS`, `sim/ecole.js`). **Le banc** : « Dos au but, il roule autour de lui » (`tools/jeu-banc-duels.ts`), des deux équipes.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

@@ -970,6 +970,8 @@ function espaceDevant(m, j, ux, uz) {
 const DRIBBLE = 0.74;
 /** (29/12) Ce que vaut, pour un porteur serré par un adversaire qui n'est pas en face, de s'en sortir par un geste. */
 const SORTIR = 0.66;
+/** (30/12) Ce que vaut de se retourner autour de celui qui est collé dans son dos (même échelle). */
+const TOURNER = 0.7;
 /** (30/12) Le monde qu'il y a là où il sortirait, de ce côté (c : +1, sa gauche), « sauf » celui qu'il laisse derrière lui : 0, personne ; 1, quelqu'un y est. */
 function encombre(m, j, c, sn, cs, sauf) {
   const x = j.p.x + 2.1 * c * cs + sn, z = j.p.z - 2.1 * c * sn + cs;
@@ -1086,6 +1088,14 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
       if (vS > best.v) best = { k: 'dribble', v: vS, o: proche, sortir: true, c };
     }
   }
+  // (30/12) dos au but, un adversaire collé derrière lui, seul, et pas de passe qui vaille mieux : il roule autour de lui
+  if (proche && !une && !coupFranc && !proche.gardien && dp < 1.7 && best.k !== 'dribble' && hypot(j.v.x, j.v.z) < 2.4 && s * cos(j.cap) < -0.3 && m.t - (j.dribbleT ?? -9) > 2.2 * A.attendre) {
+    // (la balle calmée devant lui : pendant qu'il la contrôle, la semelle ne la trouverait pas)
+    const rx = proche.p.x - j.p.x, rz = proche.p.z - j.p.z, B = m.balle, sn = sin(j.cap), cs = cos(j.cap), devant = (B.p.x - j.p.x) * sn + (B.p.z - j.p.z) * cs;
+    let seul = (rx * sn + rz * cs) / dp < -0.5 && s * rz > 0.5 * dp && devant > 0.12 && devant < 0.65 && hypot(B.v.x - j.v.x, B.v.z - j.v.z) < 1.8;
+    for (const o of m.joueurs) if (o !== proche && !o.absent && o.e !== e && !o.gardien && hypot(o.p.x - proche.p.x, o.p.z + 0.6 * s - proche.p.z) < 2.2) seul = false;
+    if (seul) { const vT = TOURNER + PRESSE.passer * (presse - colle) + bruit() + A.dribbler; if (vT > best.v) best = { k: 'dribble', v: vT, o: proche, tourner: true }; }
+  }
   if (best.k === 'conduite') return;
   if (best.k === 'frappe') { frapperIA(m, j, it, xg); return; }
   if (best.k === 'dribble') {
@@ -1100,6 +1110,8 @@ function decider(m, j, it, proche, dp, coin, vient = 9, une = null) {
       const dehors = Math.abs(j.p.x + 1.8 * c * cs) > BX - 1.6 || Math.abs(j.p.z - 1.8 * c * sn) > LB - 0.8;
       it.action = dehors ? { type: 'dribble', dx: 0, dz: 0 } : { type: 'dribble', dx: 0.9 * c * cs + 0.45 * sn, dz: -0.9 * c * sn + 0.45 * cs };
       m.stats.sortiesIA = (m.stats.sortiesIA ?? 0) + 1;
+    } else if (best.tourner) {
+      it.action = { type: 'dribble', dx: 0, dz: s }; m.stats.retournesIA = (m.stats.retournesIA ?? 0) + 1;
     } else {
       if (Math.abs(j.p.x) > 1 ? dx * -j.p.x < 0 : col.u() < 0.5) { dx = -dx; dz = -dz; }
       it.action = { type: 'dribble', dx: dx + (0.9 * rx) / L, dz: dz + (0.9 * rz) / L };

@@ -398,7 +398,7 @@ const DEVANT = {
   roulette: ['croise', 'contrepied'], pianote: ['contrepied', 'talons'], retrait: ['talons', 'contrepied'], derriere: ['talons', 'croise'], virgule: ['talons', 'glisse'],
   crochet: COUPE, crochetExt: COUPE, crochetTalon: ['talons', 'croise'], rateau: ['talons'], cruyff: ['talons', 'glisse'], sombrero: ['lobe'], arcEnCiel: ['lobe'], feinteFrappe: ['bloque'], petitPont: ['ferme'],
   arretDepart: ['talons'], talonTalon: ['talons', 'croise'], louche: ['tend'], grandPont: ['tend'],
-  elasticoInv: ['glisse', 'contrepied', 'croise'], hocus: ['talons', 'contrepied'], vaEtVient: DE_COTE, rouleCrochet: ['contrepied', 'croise', 'glisse'], tourniquet: ['croise', 'talons'],
+  elasticoInv: ['glisse', 'contrepied', 'croise'], hocus: ['talons', 'contrepied'], vaEtVient: DE_COTE, pivot: ['croise', 'contrepied', 'talons'], rouleCrochet: ['contrepied', 'croise', 'glisse'], tourniquet: ['croise', 'talons'],
   passementInv: ['contrepied', 'glisse', 'croise'], roulePassement: ['croise', 'contrepied', 'glisse'], kangourou: ['tend', 'talons'],
 };
 /** Vers où il se retournera : celui qui l'a passé, là où il sera ; ou la balle en l'air ; ou, s'il est tenu par un joueur, son stick. */

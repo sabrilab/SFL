@@ -98,7 +98,7 @@ function grille(F) {
 const VIRE = 7, FREINE = 13;
 /** Ce que vaut la feinte d'un geste (1 : un passement) : un double passement ou une roulette en valent un peu plus. */
 const forceDe = (F) => (F.trompe ? 1 + 0.35 * (F.trompe.plante - 0.45) : 1);
-function place(m, R, o) {
+function place(m, R, o, dos = false) {
   const F = R.F, G = grille(F), b = m.balle, s = allureFigure(R.s0), sn = sin(R.h0), cs = cos(R.h0), T = F.touches, Tr = F.trompe;
   let x = 0, z = 0; const ex = R.ex, ez = R.ez, t0 = T[0].t, so = sin(R.out), co = cos(R.out);
   for (let i = 0; i < G.n; i++) {
@@ -130,8 +130,9 @@ function place(m, R, o) {
     // (le corps entre eux deux : il ne voit plus le ballon)
     const cx = G.x[i] - ox, cz = G.z[i] - oz, dc = hypot(cx, cz), cache = d > dc && dx * cx + dz * cz > 0.85 * d * dc ? 0.35 : 0;
     const Tk = k ? T[Math.min(k, T.length) - 1] : null;
-    pire = Tk?.leve ? Math.min(pire, dc + 0.15) : Math.min(pire, d + cache + (Tk?.monte ? 0.25 : 0), dc + 0.15); // (levé, il lui passe au-dessus ; ou au-dessus du pied)
-    if (Tr && Math.abs(t - Tr.t) < H / 2 && -cz > 0.2 * dc - (F.nom === 'roulette' ? 9 : 0)) {
+    const corps = dos ? 9 : dc + 0.15; // (30/12 : collé dans son dos, le toucher n'est pas la perdre ; seul compte le ballon)
+    pire = Tk?.leve ? Math.min(pire, corps) : Math.min(pire, d + cache + (Tk?.monte ? 0.25 : 0), corps); // (levé, il lui passe au-dessus ; ou au-dessus du pied)
+    if (Tr && Math.abs(t - Tr.t) < H / 2 && (-cz > 0.2 * dc - (F.nom === 'roulette' ? 9 : 0) || dc < (Tr.dos ?? 0))) {
       // (23/12 : la feinte, telle qu'il la lira à cet endroit et à cette allure ; éliminé, il part de l'autre côté et ne revient qu'ensuite)
       const bx1 = i ? (G.x[i + 1] - G.x[i]) / H : 0, bz1 = i ? (G.z[i + 1] - G.z[i]) / H : s, va = (vx * cx + vz * cz) / (dc || 1), w = juger(lire(m, m.joueurs[R.j], o, F.nom, forceDe(F), d, va - (bx1 * cx + bz1 * cz) / (dc || 1), va, -vx));
       if (w === 'elimine') pris = t; else if (w) plante = Math.max(plante, 0.3);
@@ -146,13 +147,17 @@ function place(m, R, o) {
 }
 /** Ce que ça risque : rien si le ballon passe à LARGE m du défenseur ou plus. */
 const LARGE = 0.85, ALLURES = [1, 0.75, 0.5], OUVRE = [0, 0.3, 0.6, 0.9], RX = {};
-const risquer = (m, R, o) => (o ? 2.4 * Math.max(0, LARGE - place(m, R, o)) / 0.4 : 0);
+const risque1 = (m, R, o, dos) => (o ? 2.4 * Math.max(0, LARGE - place(m, R, o, dos)) / 0.4 : 0);
+/** (30/12) Ce geste sort-il du côté de celui-là ? */
+const versLui = (R, o) => { const h = R.h0 + R.c * R.out, x = o.p.x - R.x0, z = o.p.z - R.z0; return x * sin(h) + z * cos(h) > 0.2 * hypot(x, z); };
+/** Ce que risque un geste contre celui qu'il a devant lui, et (30/12) contre celui qu'il a dans le dos ou à côté si ça sort de son côté : le demi-tour lui mettait la balle dans les pieds. */
+const risquer = (m, R, o, q) => Math.max(risque1(m, R, o), q && versLui(R, q) ? risque1(m, R, q, true) : 0);
 /** Un côté : la fiche telle quelle si elle passe ; sinon la sortie un peu plus ouverte et l'allure un peu plus basse qui passent le mieux. */
-function unCote(m, j, F, c, vers, o, R) {
-  let prix = essayer(m, j, F, c, vers, R), risque = risquer(m, R, o);
+function unCote(m, j, F, c, vers, o, R, q = null) {
+  let prix = essayer(m, j, F, c, vers, R), risque = risquer(m, R, o, q);
   if (risque > 0.1) for (const k of ALLURES) for (const a of OUVRE) {
     if ((k === 1 && !a) || (k < 1 && R.vz < 1.5)) continue;
-    const p = essayer(m, j, F, c, vers, RX, k, a), r = risquer(m, RX, o) + 0.5 * (1 - k) + 0.3 * a;
+    const p = essayer(m, j, F, c, vers, RX, k, a), r = risquer(m, RX, o, q) + 0.5 * (1 - k) + 0.3 * a;
     if (p + r < prix + risque - 0.05) { prix = p; risque = r; Object.assign(R, RX); }
   }
   R.prix = prix; R.risque = risque;
@@ -190,10 +195,20 @@ function serre(m, j, D) {
   return { n, q, lq, vq, ligne };
 }
 /** Les deux côtés d'une fiche quand le stick n'en demande aucun : loin du défenseur, loin de la ligne, loin de celui qui le poursuit (29/12), et du bon pied. */
+/** (30/12) L'adversaire le plus près qu'il n'a pas devant lui (dans son dos, à côté), à moins de « loin » m, ou null. */
+function auDos(m, j, D, loin = FIGURES.pivot.trompe.dos) {
+  let o = null; const sn = sin(D.h);
+  for (const q of m.joueurs) {
+    if (q === D.o || q.e === j.e || q.gardien || q.absent || q.mode === 'sol') continue;
+    const rx = q.p.x - j.p.x, rz = q.p.z - j.p.z, d = hypot(rx, rz);
+    if (d < loin && rx * sn + rz * D.cs <= 0.34 * d) { loin = d; o = q; }
+  }
+  return o;
+}
 function deuxCotes(m, j, F, R) {
   const D = devant(m, j), Z = serre(m, j, D), bord = (c) => { const x = j.p.x + c * D.cs * 1.6; return Math.max(0, Math.abs(x) - DEDANS + 0.1) * 1.5; };
   const biais = (c) => bord(c) + (D.d < 5 ? 0.7 * clamp((c * D.lat) / 0.8, -1, 1) : 0) + (Z.q ? 0.6 * clamp((c * Z.lq) / 0.8, -1, 1) : 0);
-  const a = unCote(m, j, F, 1, null, D.o, R1) + biais(1), z = unCote(m, j, F, -1, null, D.o, R2) + biais(-1);
+  const q = auDos(m, j, D), a = unCote(m, j, F, 1, null, D.o, R1, q) + biais(1), z = unCote(m, j, F, -1, null, D.o, R2, q) + biais(-1);
   Object.assign(R, a <= z ? R1 : R2);
   return Math.min(a, z);
 }
@@ -203,9 +218,9 @@ const cote = (j, vers) => {
   return Math.abs(a) < 0.2 || Math.abs(a) > Math.PI - 0.15 ? 0 : a > 0 ? 1 : -1; // (droit devant, droit derrière : ni l'un ni l'autre)
 };
 const R0 = {};
-const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule', rouleCrochet: 'crochet', tourniquet: 'roulette' };
+const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule', pivot: 'roulette', rouleCrochet: 'crochet', tourniquet: 'roulette' };
 // (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
-const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff'], sombrero: ['sombrero', 'arcEnCiel'] };
+const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff', 'pivot'], sombrero: ['sombrero', 'arcEnCiel'] };
 /**
  * L'arc-en-ciel : il ne court pas, et quand le ballon quitte son talon, 0,66 s plus tard et un bon mètre plus loin, il reste de la place
  * jusqu'à celui qu'il lobe (23/12 : parti trop près, ils finissaient poitrine contre poitrine ; de près, c'est le sombrero).
@@ -242,7 +257,7 @@ export function demanderGeste(m, j, genre, dx = 0, dz = 0) {
   for (const n of noms) {
     const F = FIGURES[n], deja = j.derniers?.indexOf(n) ?? -1;
     if (s < (F.vmin ?? 0) || (n === 'arcEnCiel' && !arcPossible(j, s, D))) continue;
-    const p = (c ? unCote(m, j, F, c, vers, D.o, R0) : deuxCotes(m, j, F, R0)) + Math.max(0, s - (F.vmax ?? 99)) + (deja < 0 ? 0 : deja === 0 ? 1.2 : 0.4);
+    const p = (c ? unCote(m, j, F, c, vers, D.o, R0, auDos(m, j, D)) : deuxCotes(m, j, F, R0)) + Math.max(0, s - (F.vmax ?? 99)) + (deja < 0 ? 0 : deja === 0 ? 1.2 : 0.4);
     if (p < prix) { prix = p; nom = n; }
   }
   return demanderFigure(m, j, nom, dx, dz);
@@ -268,7 +283,7 @@ export function pasDribble(m, j) {
   Q.freine = hypot(j.v.x, j.v.z) > (F.vmax ?? 99) && m.t - (Q.t ??= Q.t0) < 0.5;
   if (Q.freine) { j.int.dx = j.int.dz = 0; j.int.allure = j.int.sprint = 0; Q.t0 = m.t; return; }
   const u = (m.t - Q.t0) / ATTENTE;
-  if (Q.c) unCote(m, j, F, Q.c, Q.vers, devant(m, j).o, R0); else deuxCotes(m, j, F, R0);
+  if (Q.c) { const D = devant(m, j); unCote(m, j, F, Q.c, Q.vers, D.o, R0, auDos(m, j, D)); } else deuxCotes(m, j, F, R0);
   const prix = R0.prix;
   // (on est exigeant au début, de moins en moins ensuite ; le ballon arrive déjà sous lui : attendre serait pire ; à la fin, il part
   // si le pied peut atteindre le ballon)
@@ -387,10 +402,10 @@ function viser(m, j, D, t, T, x, z, vx, vz, out) {
   vuDuCorps(D.plan, T.va[0], T.va[1], T.va[2], eB); duDepart(D, eB.x, eB.z, eB);
   const px = eB.x + ax - x, pz = eB.z + az - z, h = Math.max(0.08, T.va[0] - te);
   out.x = vx; out.z = vz;
-  for (let i = 0; i < (tient ? 3 : 1); i++) {
-    const rx = px - (tient * (vx + out.x)) / 2, rz = pz - (tient * (vz + out.z)) / 2, L = hypot(rx, rz), v = Math.min(VMAX, vitesseTouche(L, h, 1));
-    if (L > 0.02) { out.x = (rx / L) * v; out.z = (rz / L) * v; } else { out.x = 0; out.z = 0; }
-  }
+  // (30/12 : tant que le pied le tient, il passe de sa vitesse à celle-là, tient / 2 de chemin pour chacune. L'approcher par essais
+  // successifs s'emballait quand la semelle le tient plus longtemps qu'il ne roule ensuite : il partait à 5 m/s au lieu de 3)
+  const rx = px - (tient * vx) / 2, rz = pz - (tient * vz) / 2, L = hypot(rx, rz), v = Math.min(VMAX, (vitesseTouche(L, h, 1) * h) / (h + tient / 2));
+  if (L > 0.02) { out.x = (rx / L) * v; out.z = (rz / L) * v; } else { out.x = 0; out.z = 0; }
   return out;
 }
 
@@ -408,7 +423,7 @@ function tromper(m, j, D) {
   leurrer(m, j, m.joueurs.filter((o) => {
     if (o.e === j.e || o.gardien || o.absent || (o.mode !== 'loco' && o.mode !== 'frein')) return false;
     const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, d = hypot(rx, rz), av = rx * sn + rz * cs;
-    if (d < 4.6 && (av > 0.2 * d || (D.nom === 'roulette' && d < 1.6))) return true;
+    if (d < 4.6 && (av > 0.2 * d || (D.nom === 'roulette' && d < 1.6) || d < (D.F.trompe.dos ?? 0))) return true;
     if ((arret || coupe) && !(coupe && D.c * (rx * cs - rz * sn) > 0.25)) suit.push(o);
     return false;
   }), D.nom, forceDe(D.F), D.c, D.h0);
@@ -552,13 +567,20 @@ export function choisirDribble(m, j, vers = null) {
     }
     P.kangourou = (mur > 1 ? 2.2 : louche >= 2 ? 1.8 : 0.5) * j.k.ruse;
   }
+  // (30/12) un adversaire collé dans son dos, et c'est de ce côté qu'il veut aller : la semelle en arrière et le demi-tour lui mettaient la
+  // balle dans les pieds (3 gardées sur 24) ; il roule autour de lui
+  const colle = auDos(m, j, D);
+  if (colle) {
+    const e = vers == null ? 9 : Math.abs(enrouler(vers - atan2(colle.p.x - j.p.x, colle.p.z - j.p.z)));
+    P.pivot = vers == null ? 0.9 : e < 0.9 ? 6 : a > 100 ? 2 : 0;
+  }
   let total = 0;
   const noms = Object.keys(P);
   for (const n of noms) {
     const F = FIGURES[n]; if (s > (F.vmax ?? 99) || s < (F.vmin ?? 0) || !P[n]) { P[n] = 0; continue; }
-    if (c) unCote(m, j, F, c, vers, D.o, R0); else deuxCotes(m, j, F, R0);
+    if (c) unCote(m, j, F, c, vers, D.o, R0, colle); else deuxCotes(m, j, F, R0);
     const hors = vers == null || a < 12 ? 0 : Math.max(0, a - F.sortie[1], F.sortie[0] - a);
-    P[n] *= exp(-0.55 * Math.min(6, R0.prix) - 1.6 * Math.min(5, R0.risque)) * (hors > 25 ? 0.25 : 1);
+    P[n] *= exp(-0.55 * Math.min(6, R0.prix) - 1.6 * Math.min(5, R0.risque)) * (hors > 60 && P.pivot > 5 ? 0.06 : hors > 25 ? 0.25 : 1);
     // (29/12, Bola le 15/12 : « trop de sorties de terrain ») là où ce geste emmène le ballon, par le côté où il sort : pas dehors
     const hs = R0.h0 + R0.c * R0.out, ls = 1.6 + 0.45 * s;
     if (Math.abs(j.p.x + ls * sin(hs)) > LX - 0.2 || Math.abs(j.p.z + ls * cos(hs)) > LB - 0.2) P[n] *= 0.08;
