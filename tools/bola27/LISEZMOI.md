@@ -2168,6 +2168,20 @@ Mesuré le même soir, et laissé tel quel :
 - les coudes en courant sont pliés de 78 à 100° au petit trot, de 84 à 103° au sprint, comme chez un coureur ;
 - un pied encore dans la balle : 22 fois sur six matchs d'une minute, chacune avec sa cause (la passe du pied gauche quand elle est contre la jambe droite posée, `controlerDedans` qui raccourcit la sortie d'un contrôle en l'air au bord de la ligne pendant que le corps continue, un tacle glissé, le clip `stall`).
 
+### Tirer dans un petit espace, et deux jambes côte à côte (30/12/2026, autour de minuit)
+
+**Le pointu** (Bola, le 29/12 : « dans une petite surface, pour s'en tirer »). Le but à moins de 8,5 m, un adversaire à moins de 1,4 m : le jeu essaie aussi la frappe du bout du pied (`sim/tir-choix.js`, `POINTU`, `serre`), et la choisit quand elle a au moins autant de chances que les autres ; l'ordinateur s'en sert une fois sur deux dans ce cas (`sim/ia.js`, `frapperIA`). Le pied recule à peine et pique droit devant (`sim/frappes.js`, `TIRS.pointu` ; `arme` : ce que ce geste met à s'armer, 0,06 s au lieu de 0,12 ; `rendu/frappes.js`, `STYLES.pointu`). Si la balle n'est pas encore à portée et que la frappe à ras de terre part plus tôt, c'est elle qui part (`sim/gestes.js`, `frapperAuSol`).
+
+Mesuré, un appui bref sur Tir dans 320 situations tirées au hasard, un adversaire à portée de jambe : 102 buts, 82 sans ce geste ; la balle part 0,25 s après, 0,28 s sans lui ; il est choisi 176 fois. Sur 34 situations prises dans de vrais matchs, rejouées 8 fois chacune : 36 buts pour cent tirs, 32 sans lui, un écart que le hasard explique. Le nombre de buts d'un match entier n'a pas été comparé. Premier réglage, moins fort et moins précis que les autres frappes : il marquait moins que la frappe à ras de terre, 5 gagnés pour 19 perdus. Neuf situations choisies à la main disaient l'inverse.
+
+Essayée et laissée de côté : la frappe du talon, dos au but. Sur 40 situations, 2 buts et 15 balles perdues ; se retourner, ce que le jeu fait déjà, en met 8 et n'en perd aucune.
+
+**Deux jambes ne se rentrent plus dedans** (`rendu/jambes.js`, `ecarterJambes`, `COTE`). Un pied en l'air passait bien à côté de l'autre, pas son mollet ni son genou : en marchant, en trottinant, en tournant, les axes des deux tibias passaient à moins de 8,5 cm l'un de l'autre 14 à 19 fois par minute et par joueur ; 7 à 9 maintenant (trois matchs de 30 s, graines 1, 4 et 7). Le pied en l'air s'écarte ; ce qu'il ne peut pas donner, les genoux le donnent en s'ouvrant autour de la jambe. Un dribble, une passe et une frappe dessinés gardent leur chemin, écrit autour de la balle : l'écart y poussait le pied dedans (`jeu-banc-anim.ts --figures`, 9,7 cm). Restent les deux pieds posés croisés d'un pas de côté : un homme le fait.
+
+Le piège : cet écart n'entre pas dans l'élan du pied (`hx`, `hz`, retirés de `prec` et de `vA`). Compté dedans, il s'ajoutait à chaque image, et le pied partait loin de sa place : de 26 cm une fois sur cent au lieu de 14, et jusqu'à la poitrine quand le jeu ralentit après un but, parce que les images y sont plus rapprochées. Aucun banc ne l'a vu, le film oui. Pour le mesurer : jouer un match à 166 images par seconde de jeu et lire l'écart entre le pied et sa visée (`vise`) ; 24 cm une fois sur cent, comme avant.
+
+**Le contrôle des fêtes** (`jeu-banc-fetes.ts --partie=corps`) juge trente-six buts au lieu de douze, mêmes limites : un seul saut, où la cuisse de celui qui serre et celle du buteur se touchent, donnait 42 des 59 images fautives et le faisait échouer.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

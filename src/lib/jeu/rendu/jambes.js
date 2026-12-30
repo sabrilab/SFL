@@ -182,7 +182,7 @@ export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 
  * au plus, et revient à rend ; tourne (rad/s) : le côté où passe chacune ; les genoux s'ouvrent de genou (rad)
  * au plus, à ouvre (rad/s), peu quand tourner autour de la jambe ne les écarte pas (mou, m²).
  */
-export const COTE = { libre: 0.115, vite: 5, rend: 1, max: 0.14, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
+export const COTE = { libre: 0.13, vite: 6, rend: 1, max: 0.16, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
