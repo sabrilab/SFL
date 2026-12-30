@@ -21,7 +21,9 @@ const POSE = {
   leftfoot: [.3357, -.1207, .1303, .9251], lefttoebase: [.2826, -.0253, .0056, .9589], rightupleg: [.1076, -.0616, -.9909, .0528], rightleg: [-.1074, -.1418, -.0325, .9835],
   rightfoot: [.548, .0699, -.0266, .8331], righttoebase: [.2801, .0291, -.0083, .9595],
 };
-const HANCHES = [-.0016, .9164, .0262];
+const HANCHES = [-.0016, .9244, .0262];
+// (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
+const TAILLES = { rightfoot: 1.10, leftfoot: 0.97, lefthand: 1.13, righthand: 1.06 };
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
@@ -32,18 +34,18 @@ function viser(A, B, cible) {
 }
 
 export function creerPoseAccueil() {
-  const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3();
+  const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
   let qui = null, t = 0, roule = 0;
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
-    retirer(perso = qui) { if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); qui = null; },
+    retirer(perso = qui) { if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); qui = null; },
     /** Après l'animateur, avant le tissu. rayon : celui du ballon affiché (m). */
     poser(perso, dt, rayon) {
       this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
       hanches.copy(O.hips.position); NOMS.forEach((n, i) => { const o = O[n]; if (!o) return; avant[i].copy(o.quaternion); o.quaternion.fromArray(POSE[n]).normalize(); });
-      O.hips.position.fromArray(HANCHES);
+      O.hips.position.fromArray(HANCHES); for (const n in TAILLES) if (O[n]) { tailles[n] = O[n].scale.x; O[n].scale.setScalar(tailles[n] * TAILLES[n]); }
       perso.racine.updateMatrixWorld(true); perso.racine.getWorldQuaternion(qr);
       const s = Math.sin((2 * Math.PI * t) / 4.3), l = Math.sin((2 * Math.PI * t) / 9.1), d = Math.sin((2 * Math.PI * t) / 6.7 + 1);
       // il respire : le buste s'ouvre, les épaules montent, la nuque compense ; le poids va et vient
