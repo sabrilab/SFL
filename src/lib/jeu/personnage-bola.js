@@ -1052,7 +1052,7 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
-const POMMETTE = 0.0012, NEZ_FIN = 0.16, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020;
+const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
@@ -1078,7 +1078,7 @@ function mouleStudio(M) {
   };
 }
 function traitsStudio(A, globe = false) {
-  const serre = /pleine|courte|bouc/.test(A.barbe ?? '') ? 0.27 : BOUCHE_NUE, ample = !globe && /pleine/.test(A.barbe ?? '') ? 0.0016 : 0; // (30/12, les trois juges : « une bouche pincée, un pli de chaque côté ») sans barbe, la bouche se serre moins : c'est elle qui plissait les joues
+  const serre = /pleine|courte|bouc/.test(A.barbe ?? '') ? 0.31 : BOUCHE_NUE; // (30/12, les trois juges : « une bouche pincée, un pli de chaque côté ») sans barbe, la bouche se serre moins : c'est elle qui plissait les joues
   const B = A.photo ?? null, touffe = B && !globe && !B.autreBarbe ? (EPAIS[A.barbe] ?? 0) * (B.longue ? 1.9 : 1) * (B.longue ? B.volume ?? 1 : Math.min(2.4, (B.volume ?? 1) ** 1.5)) : 0;
   const mien = A.portrait && !globe ? mouleStudio(A.portrait) : null, V = VISAGES[A.forme] ?? VISAGES.ovale, mach = (A.photo ? 1 : V.mach) * (1 + 0.085 * A.machoire), ment = (A.photo ? 1 : V.menton) * (1 + 0.13 * A.menton), joues = (A.photo ? 0 : V.joues * 0.5) + 0.7 * A.joues;
   return (p) => {
@@ -1087,7 +1087,6 @@ function traitsStudio(A, globe = false) {
     if (touffe) { const X = Math.abs(p[0]), k = lisse(0.006 - p[1], 0, 0.040) * lisse(p[1], -0.060, -0.036) * lisse(p[2], 0.010, 0.050) * lisse(X, 0.004, 0.024); if (k) { p[0] *= 1 - 0.09 * k; p[1] += 0.0018 * k * lisse(X, 0.010, 0.032); } } // (30/12, les juges : « un menton de barbe carré ») le bas de la barbe s'arrondit
     if (!globe) { const X = Math.abs(p[0]), k = lisse(0.012 - p[1], 0, 0.040) * lisse(p[1], -0.100, -0.045) * lisse(p[2], -0.010, 0.050) * lisse(X, 0.004, 0.026); if (k) { const r = touffe ? 0.5 : 1; p[0] *= 1 - MENTON_ROND[0] * r * k; p[1] += MENTON_ROND[1] * r * k * lisse(X, 0.012, 0.034); } } // (30/12, les trois juges : « un menton trop large, plat et carré ») les coins du menton remontent et rentrent : il finit en arrondi
     mien?.(p);
-    if (ample) { const k = lisse(0.052 - p[1], 0, 0.034) * lisse(p[1], -0.044, -0.008) * lisse(p[2], -0.006, 0.026) * lisse(Math.abs(p[0]), 0.030, 0.050); p[0] += Math.sign(p[0]) * ample * k; } // (30/12, mesuré sur son image) la barbe pleine élargit la mâchoire : à la bouche, le visage y garde 0,97 de sa largeur aux yeux
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = serre * k * X; p[2] += SUIVRE * d * lisse(X, 0.012, 0.058); } p[0] *= 1 - serre * k; p[1] += k * (COIN_BOUCHE * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
     { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
