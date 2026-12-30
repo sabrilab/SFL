@@ -166,6 +166,11 @@ function galber(p) {
 }
 /** Les traits : la même déformation pour la peau, les cheveux, la barbe, les sourcils et les lunettes. p : un point du repère de la tête. */
 /** (24/12) L'air de chacun au repos, tiré de son visage et toujours le même : sourire, côté du sourire, sourcils, yeux. De −1 à 1. */
+/** (30/12, tous les juges, à chaque passe : « des sourcils collés ») Le sourcil n'est plus une pièce : des poils peints sur la peau (joueur-sculpte.js). Celui de chacun : épaisseur, arc, tête plus ou moins basse, densité. */
+export function sourcilDe(A) {
+  const lu = A.photo?.sourcils, m = A.photo ? humeur(A.photo.forme) : { arc: 0, front: 0 }, large = lu ? lu.slice(0, 4).reduce((s, v) => s + v / 400, 0) : 1;
+  return [Math.max(0.98, Math.min(1.20, (0.93 + 0.4 * (A.sourcils - 0.2)) * Math.max(0.90, Math.min(1.14, large ** 0.35)))), m.arc, m.front, Math.max(0.86, Math.min(1, 0.95 + 0.12 * (A.sourcils - 0.1)))];
+}
 function humeur(forme) {
   let h = 2166136261; for (const c of JSON.stringify(forme ?? '')) h = Math.imul(h ^ c.charCodeAt(0), 16777619); const n = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) ^ (h >>> 13); h = Math.imul(h, 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
   return { sourire: n(), biais: n(), front: n(), arc: n(), oeil: n() };
@@ -1056,7 +1061,7 @@ const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
-const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0034, SOURCIL_NEZ = 0.0012, SOURCIL_ARC = [0.0004, 0.0028], SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
+const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const CRANE_DES = 0.138, CRANE_BAS = 0.24; // (30/12, mesuré sur son image) du front au sommet, le crâne était presque deux fois trop haut : il s'abaisse, cheveux compris
 const QUEUE = 0.0022, VISAGE_COURT = 0.0060, YEUX_SERRES = 0.0024; // (30/12, mesuré sur son image) du regard à la bouche, 9 % plus court ; les yeux un peu plus proches
 const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
@@ -1156,29 +1161,19 @@ export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); if (p[1] > CRANE_DES) { const d = p[1] - CRANE_DES; p[0] *= 1 - 0.09 * lisse(d, 0.004, 0.050); p[1] -= CRANE_BAS * d * d / (d + 0.012); } { const X = Math.abs(p[0]); p[1] += QUEUE * lisse(X, 0.036, 0.054) * (1 - lisse(X, 0.064, 0.074)) * lisse(p[1], 0.106, 0.114) * (1 - lisse(p[1], 0.126, 0.144)) * lisse(p[2], 0.020, 0.040); } // (30/12, les trois juges : « un regard triste ») la queue du sourcil remonte avec la peau qui la porte
     { const X = Math.abs(p[0]); p[0] -= Math.sign(p[0]) * YEUX_SERRES * lisse(X, 0.010, 0.022) * (1 - lisse(X, 0.050, 0.068)) * lisse(p[1], 0.066, 0.086) * (1 - lisse(p[1], 0.124, 0.142)) * lisse(p[2], 0.030, 0.050); p[1] -= VISAGE_COURT * Math.max(0, Math.min(1, (p[1] - 0.032) / 0.0665)); } { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
-    const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]), gros = 1.04 * (0.93 + 0.4 * (A.sourcils - 0.2)) /* (29/12, le jury : « des boudins » puis « fins et très arqués ») entre les deux, l'arc aplani */, arcS = A.photo ? humeur(A.photo.forme) : { arc: 0, front: 0 };
+    const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // les dents et la langue sont dans la pièce des yeux : elles suivent la bouche, pas l'œil
     const dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, m = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = m; t(m); p[0] += m[0] - x; p[1] += m[1] - y; p[2] += m[2] - z; p[0] *= 1 - 2.2 * MACHOIRE_FINE * lisse(Math.abs(p[0]), 0.014, 0.030); { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(Math.abs(p[0]), 0.004, 0.020); p[0] *= 1 - 1.8 * MENTON_ROND[0] * b; if (p[1] < 0.012) p[1] += 0.40 * (0.012 - p[1]) * b; } /* (30/12) et sous le menton arrondi : il perçait la mâchoire */ /* (29/12) le fond de la bouche se resserre avec la mâchoire : il perçait la joue, un point noir au bord du bouc */ };
     const yeux = poser(base.yeux, (p) => (p[1] < 0.060 ? dent : globe)(p)), oeil = [OEIL[0] * ECHELLE, OEIL[1] * ECHELLE + HAUT, OEIL[2] * ECHELLE + AVANT]; dans(globe)(oeil); yeux.userData = { oeil };
-    const S = [[0.0125, 0.1148], [0.0150, 0.1153], [0.0200, 0.1165], [0.0270, 0.1180], [0.0350, 0.1192], [0.0430, 0.1193], [0.0510, 0.1174], [0.0580, 0.1134]], axe = (X) => { for (let i = 1; i < S.length; i++) if (X <= S[i][0] || i === S.length - 1) { const [a, b] = [S[i - 1], S[i]]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (X - a[0]) / (b[0] - a[0]))); } };
-    // (30/12, le jury, trois fois : « un boudin en relief ») le sourcil s'aplatit : sa hauteur au-dessus de la peau est réduite, son contour (là où il sort de la peau) ne bouge pas
-    const front = []; deformer(base.tete, dans((p) => { if (p[2] > 0.045 && p[1] > 0.096 && p[1] < 0.136 && Math.abs(p[0]) < 0.072) front.push([Math.abs(p[0]), p[1], p[2]]); }));
-    const peauZ = (X, y) => { let m = -9; for (const q of front) if ((q[0] - X) ** 2 + (q[1] - y) ** 2 < 2.5e-5) m = Math.max(m, q[2]); let a = 0, b = 0; for (const q of front) { const d = (q[0] - X) ** 2 + (q[1] - y) ** 2; if (d < 2.5e-5 && q[2] > m - 0.004) { const w = 1 / (d + 2e-7) ** 2; a += w * q[2]; b += w; } } return b ? a / b : null; };
     const effiler = (() => { // (30/12, le jury : « un trait de cils coupé en carré ») les cils finissent en pointe aux deux coins
       const n = 24, S = new Float64Array(n).fill(-9); let a = 1, b = 0; deformer(base.cils, dans((p) => { const X = Math.abs(p[0]); a = Math.min(a, X); b = Math.max(b, X); })); const i = (X) => Math.min(n - 1, Math.floor(((X - a) / (b - a || 1)) * n));
       deformer(base.cils, dans((p) => { const k = i(Math.abs(p[0])); S[k] = Math.max(S[k], p[1]); })); return (p) => { const X = Math.abs(p[0]), k = i(X); if (S[k] > -9) { const y = S[k] - 0.0002; /* vers le bord de la paupière : vers le milieu, un éclat de blanc passait au-dessus */ p[1] = y + (p[1] - y) * (0.12 + 0.88 * lisse(X - a, 0, 0.0080) * (0.25 + 0.75 * lisse(b - X, 0, 0.0050))); } };
     })();
-    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.22 + 0.64 * lisse(X, 0.0118, 0.0340)) /* (30/12) plus fin, la tête effilée vers le nez */ + 0.0009 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0005 * arcS.front * (1 - n);
-      { // (30/12, les trois juges : « un air fâché, une pointe trop longue ») la tête remonte et le milieu s'arque ; la pointe ne bouge pas : descendue ou raccourcie, la peau la perce
-        const z0 = peauZ(X, p[1]), k = 1 - lisse(X, 0.040, 0.050); p[1] += SOURCIL_ARC[0] * (1 - lisse(X, 0.012, 0.030)) + SOURCIL_ARC[1] * lisse(X, 0.014, 0.038) * (1 - lisse(X, 0.036, 0.060)) * (1 - 0.7 * Math.max(0, Math.min(1, arcS.arc)));
-        const z1 = peauZ(X, p[1]); if (z0 !== null && z1 !== null) p[2] += k * (z1 - z0);
-      }
-      { const z = peauZ(X, p[1]); if (z !== null && p[2] > z) { const d = p[2] - z; p[2] = z + (d < 0.0012 ? d : 0.0012 + SOURCIL_PLAT * (d - 0.0012)); } } /* le bord garde son relief : aplati lui aussi, il se découpait en dents dans la peau */ p[0] -= Math.sign(p[0]) * SOURCIL_NEZ * (1 - lisse(X, 0.016, 0.046)); /* (30/12, le jury : « trop écartés ») la tête du sourcil se rapproche du nez */ t(p); });
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0, A.cheveux === 'boucle' ? 0 : 0.62 /* (30/12, le jury) ses boucles descendent jusqu'à l'oreille */)); };
     return {
       tete: tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); })), yeux, // (29/12) des oreilles plus petites, plus près du crâne
-      poils: souder([sourcils, poser(base.cils, (p) => { effiler(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
+      poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes], monture(t)), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
   });
