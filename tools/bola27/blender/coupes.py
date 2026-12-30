@@ -215,18 +215,15 @@ def meche(t, n=4600, graine=4):
 def epais(r, fin, gros):
     """Une boucle sur trois est grosse, les autres sont moyennes ou fines : jamais une rangée de boudins pareils."""
     return r.uniform(fin + .72 * (gros - fin), gros) if r.random() < .34 else r.uniform(fin, fin + .46 * (gros - fin))
-def boucle(t, n=5000, graine=5):
-    """De grosses mèches souples et ondulées, rangées depuis l'épi, qui avancent et retombent au bord du front ; dégradées sur les côtés (l'image de Bola)."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0072 + .0036 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
-    P, _ = semer(t, 105, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0128); L = [calotte(t, f)]
+def boucle(t, n=7800, graine=5):
+    """Des boucles courtes et serrées, en virgules qui s'emboîtent : une seule masse sombre, bosselée, basse sur le crâne, qui descend et s'amincit sur les tempes (le joueur en noir de l'image de Bola)."""
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0068 + .0030 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .110, .146)
+    P, _ = semer(t, 330, lambda x, y, z: dessus(x, y, z) * (y > .121 - .004 * lisse(-z, 0, .05)), graine, .0073); L = [calotte(t, f)]
     for p in P:
-        J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.42, .66)
-        def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 10. * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(.036, .048) * e * (1 - .30 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0074 + .0058 * k * (1 + .10 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=epais(r, .0054, .0098) * e, bout=.22, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
-    for p in [q for q in P if np.hypot(repere(q)[0], repere(q)[2] + .036) < .026 and repere(q)[1] > .15]:                                # l'épi : quelques mèches le traversent, plus de crâne lisse
-        o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0112 + .0040 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=epais(r, .0062, .0104), bout=.20, bas=.126))
-    return lames('boucle', t, L[0], L[1:], .74)
+        J = repere(p); e = .50 + .50 * float(lisse(J[1], .120, .168)); o = r.uniform(0, 6.28); c = 1. if r.random() < .5 else -1.; tour = r.uniform(3.6, 5.4)
+        def sens(K, u, o=o, c=c, tour=tour): a = o + c * tour * u; return (math.cos(a), -.18, math.sin(a))
+        L.append(coiffer(T, p, sens, r.uniform(.021, .028) * e, lambda u, e=e, k=r.uniform(.6, 1.4): e * (.0064 + .0056 * k * math.sin(math.pi * min(1, .14 + .80 * u))), 11, rayon=r.uniform(.0031, .0046) * e, bout=.42, bas=.106))
+    return pelote('boucle', t, L[0], L[1:], n, .0009, 0)
 def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(z)), graine, ecart); L = [calotte(t, f)]; P = [(p, 0) for p in P] + [(p, 1) for p in P if np.hypot(repere(p)[0], repere(p)[2] + .038) < .032]   # l'épi : des mèches en plus le traversent
