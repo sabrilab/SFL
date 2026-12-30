@@ -42,7 +42,7 @@ export const DRIBBLES = [
   { nom: 'retrait', titre: 'Le V', famille: 'semelle' },
   { nom: 'derriere', titre: 'Derrière la jambe', court: 'Derrière', famille: 'semelle' },
   { nom: 'hocus', titre: 'Hocus pocus', court: 'Hocus pocus', famille: 'semelle' },
-  { nom: 'vaEtVient', titre: 'Va-et-vient de semelle', court: 'Va-et-vient', famille: 'semelle' },
+  { nom: 'vaEtVient', titre: 'Va-et-vient', famille: 'semelle' },
   { nom: 'rateau', titre: 'Râteau', famille: 'semelle' },
   { nom: 'cruyff', titre: 'Cruyff', famille: 'semelle' },
   { nom: 'talonnade', titre: 'Talonnade', famille: 'semelle' },
