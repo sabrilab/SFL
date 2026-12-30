@@ -1881,6 +1881,28 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   - *Le pli du maillot* part en douceur (`blouse.py`), son ombre est plus molle ; le dedans des manches est uni ; les liserés du tissu noir sont neutres et plus faibles (« détouré en bleu »).
   - *Le noir* suit les mesures de l'image (maillot 16 à 32, short 15 à 30, chaussettes 8 à 21, sur 255).
   - *Essayé et perdu* (jury 35, 1 sur 3) : le maillot tout droit de l'aisselle à l'ourlet, « un tube, un sac ». Le V reste, même si plusieurs juges le trouvent pincé.
+- **Les os sous la peau, le maillot qui pend et qui plie** (30/12, jurys 36 à 42, face au joueur en noir de l'image de Bola). L'ordre, à partir des pièces de 1ae181de :
+  `epaule.py <pièces> -.009 0 0 0`, `drape.py <pièces> .75 0`, `pli.py <pièces> .0095 .0035`, `aisance.py <pièces> .016 .085`, `saillie.py <pièces> 1.1 1.3`, puis `assembler.py … maillot bras jambe crampons`.
+  - *Les os* (`saillie.py`) : la pointe du coude, l'arête du cubitus, le poignet, la rotule et son tendon, en relief de 5 mm au plus, sans grossir le membre. Trop fine, la pointe du coude « casse » ;
+    trop large, il redevient « mou » (jury 38).
+  - *Le tombé* (`drape.py`) : devant, le tissu est tendu de la poitrine au ventre au lieu de rentrer dans le creux.
+  - *Le pli de la taille* (`pli.py` ; la même ligne et la même ampleur dans MAILLOT) : quand l'un change, changer l'autre.
+  - *Le cuir* : le noir est compressé (mat, plus d'argenté), le blanc garde son modelé en plein soleil, par une lampe attachée à la vue (juste avant la peau, dans `matiere`).
+  - *Essayés et perdus* : la peau plus sombre (36, « terne »), le bout de chaussure plus bas et les blancs assombris (38, « gris-beige, sale »), le pli net tout autour (39, « deux maillots superposés »),
+    le pli aux normales de facettes, le coude à 1,35 et le cuir trop mat (41, « sec et froissé »). La version livrée a gagné 3 sur 3 contre celle en ligne (42).
+- **Le short à deux jambes, la chaussure cousue** (30/12, jurys 43 à 48 ; 3 sur 3 contre la version précédente). Le short avait un ourlet dentelé et une toile noire entre les cuisses.
+  `sortir.py` (le short de `joueur.bin`), `lisser.py <pièces> 14 10 short` (la forme et les poids des os, la ceinture ne bouge pas), `bourdon.py <pièces> .0026 .0070 short` (un ourlet roulé, épais),
+  puis `assembler.py … short`. Pas de bourdon sur le maillot : son bord est la fin d'une lèvre intérieure, la pousser fait des tirets noirs dans l'ourlet blanc.
+  - *Le noir du short* est celui du maillot (×1,3 dans SHORT, mesuré sur l'image : 20 sur 255, le nôtre était à 11). Des reflets de pli plus forts font « satin » (46).
+  - *La chaussure noire* : une ganse grise au col et au contrefort, des plis de marche, des lacets sans liseré. *La blanche* : un ton sous la chaussette (0,86), le contrefort plus gris, les coutures lisibles en match.
+  - *La chaussette* : le protège-tibia et les côtes se lisent de plus loin.
+  - *La manche vue de profil* : la bande s'éteint au ras de l'œil (`face`), elle faisait un pointillé blanc.
+  - *Essayés et perdus* : des petits plis partant des flancs (45, « des bourrelets », « des taches »), le bras lissé (44 et 45, « un tube »), l'avant-bras affiné et le poignet élargi (48, 0 sur 3 : garder le galbe).
+- **Des muscles plus dessinés, la languette large, le short mat** (30/12, jurys 49 à 52 ; 2 sur 3 contre le lot précédent). Adoucir la lumière des bras perd à chaque fois (« des tubes lisses », « plastique ») :
+  c'est l'inverse qui gagne. `sortir.py` (bras, jambe), `normales.py <pièces> -0.28 12 0 -0.20 8` (les normales seules, la forme intacte ; à -0.45 on lit « écorché »), `assembler.py … bras jambe`.
+  - *La languette* : `OUV=1.05 LANG=1.4 HL=.003 DEC=.45 LAC=1.0 LAH=1.15 PYTHONPATH=. python crampon.py <forme> <sortie> 0.0 0.50 0.0112 1.1 0.005 1 -1 0.0024 0.0185 0.0125 0.36 0.0030 1.65`. Au-delà de `OUV` 1,07, le dedans de la chaussure se troue.
+  - *Les lacets noirs* : mats (`brillant` 1,0) ; à 0,35 ils se piquaient de points blancs. *Le short* : plis moins éclairés (0,90 et 0,023), « cuir », « latex » avant.
+  - *Le noir* : ses liserés sont gris neutre, plus bleutés. *La manche blanche* : `enversD()` passe de l'endroit à l'envers peu à peu, plus de points sombres sur la silhouette ; ses bandes noires restent pleines jusqu'au bord.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
