@@ -60,6 +60,14 @@ const NOMS = Object.keys(PRISES);
 /** La fiche d'une prise, au sol ou en l'air (aeriens.js y ajoute les siennes). */
 export const FICHES = { ...PRISES };
 
+/** Le pied cède à l'impact : la part de la vitesse d'arrivée que la balle garde contre lui, avant de s'amortir (sauf si sa fiche en dit une autre). */
+export const MOU = 0.45;
+/**
+ * (30/12) De combien une balle amortie s'enfonce avec le pied : la part de sa durée de tenue déjà parcourue, à s (0 à 1) de l'amorti, de ce
+ * qu'elle garde de sa vitesse d'arrivée (l'intégrale de 1 - k, k = s²(3 - 2s) : gestes.js, pasPrise). À la fin : la moitié.
+ */
+export const enfonce = (s) => s - s * s * s + 0.5 * s * s * s * s;
+
 /** La place qu'il faut entre la jambe d'appui et la balle qui passe (m, d'un centre à l'autre). */
 const LARGE = 0.235;
 /** Autour de sa place sous le corps, où il peut poser l'appui : là, en retrait, plus écarté, les deux. */
@@ -69,13 +77,14 @@ const J0 = { x: 0, z: 0, cout: 0 };
 function ecartDe(x, z, qx, qz, dx, dz, l) { const a = x - qx, b = z - qz, t = clamp(a * dx + b * dz, 0, l), u = a - dx * t, v = b - dz * t; return Math.sqrt(u * u + v * v); }
 /**
  * Où poser la jambe d'appui pour que la balle passe, en arrivant comme en repartant (repère du geste) : autour de (ox, oz), le plus près.
- * i, li : d'où elle vient (vers l'arrière de son trajet), sur quelle longueur ; d, lo : où elle part. fixe : ce pied est déjà posé.
+ * i, li : d'où elle vient (vers l'arrière de son trajet), sur quelle longueur ; e, le : de combien elle s'enfonce avec le pied qui cède
+ * (30/12 : jusqu'à 17 cm vers lui sur une passe tendue, droit dans la jambe d'appui) ; d, lo : où elle part, de là. fixe : ce pied est déjà posé.
  */
-function placeAppui(ox, oz, qx, qz, ix, iz, li, dx, dz, lo, fixe) {
-  J0.cout = Infinity;
+function placeAppui(ox, oz, qx, qz, ix, iz, li, ex, ez, le, dx, dz, lo, fixe) {
+  J0.cout = Infinity; const qx2 = qx + ex * le, qz2 = qz + ez * le;
   for (let k = 0; k < AUTOUR.length; k++) {
     const a = AUTOUR[k], x = ox + a[0], z = oz + a[1];
-    const p = Math.max(0, LARGE - Math.min(ecartDe(x, z, qx, qz, ix, iz, li), ecartDe(x, z, qx, qz, dx, dz, lo)));
+    const p = Math.max(0, LARGE - Math.min(ecartDe(x, z, qx, qz, ix, iz, li), ecartDe(x, z, qx, qz, ex, ez, le), ecartDe(x, z, qx2, qz2, dx, dz, lo)));
     const cout = (p * p) / 0.0049 + (k ? 12 * (a[0] * a[0] + a[1] * a[1]) + (fixe ? 0.35 : 0) : 0);
     if (cout < J0.cout) { J0.cout = cout; J0.x = x; J0.z = z; }
   }
@@ -161,9 +170,13 @@ export function choisirPrise(j, b, V, gene = null, gout = 0) {
           // la jambe d'appui, hors du chemin de la balle (celui par où elle arrive, celui par où elle repart) ; et la balle ne lui repasse
           // pas à travers le corps
           const v1c = c * (v1x * ch - v1z * sh), vb = hypot(ix, iz) || 1e-6, dcx = V.stop ? 0 : c * (sx * ch - sz * sh), dcz = V.stop ? 0 : sx * sh + sz * ch;
-          const O = placeAppui(-0.1 - v1c * 0.04, clamp(0.1 + 0.05 * hypot(v1x, v1z) - av * (garde ? T : T - tp) * 0.85, -0.24, 0.12), qx, qz, (-c * (ix * ch - iz * sh)) / vb, -(ix * sh + iz * ch) / vb, Math.min(1.2, vb * (garde ? T : T - tp)), dcx, dcz, vs * 0.24, garde && T < 0.27);
+          const en = 0.5 * MOU * F.tient, ecx = -en * c * (Jx * ch - Jz * sh), ecz = -en * (Jx * sh + Jz * ch), el = hypot(ecx, ecz), px = qx + ecx, pz = qz + ecz; // (le pied cède : enfonce)
+          const O = placeAppui(-0.1 - v1c * 0.04, clamp(0.1 + 0.05 * hypot(v1x, v1z) - av * (garde ? T : T - tp) * 0.85, -0.24, 0.12), qx, qz, (-c * (ix * ch - iz * sh)) / vb, -(ix * sh + iz * ch) / vb, Math.min(1.2, vb * (garde ? T : T - tp)), el > 1e-6 ? ecx / el : 0, el > 1e-6 ? ecz / el : 0, el, dcx, dcz, vs * 0.24, garde && T < 0.27);
           k += Math.min(4, O.cout);
-          if (!V.stop) { const aw = -(qx * dcx + qz * dcz); if (aw > 0) { const dd = Math.sqrt(Math.max(0, qx * qx + qz * qz - aw * aw)), tr = Math.max(0, 0.27 - dd) / 0.27; k += 2.2 * tr * tr; } }
+          if (!V.stop) { const aw = -(px * dcx + pz * dcz); if (aw > 0) { const dd = Math.sqrt(Math.max(0, px * px + pz * pz - aw * aw)), tr = Math.max(0, 0.27 - dd) / 0.27; k += 2.2 * tr * tr; } }
+          // (30/12) … ni avant qu'il la touche : elle arrivait dans son dos, lui passait sous le corps, à travers le pied qui devait la prendre
+          const wrx = c * ((ix - v1x) * ch - (iz - v1z) * sh), wrz = (ix - v1x) * sh + (iz - v1z) * ch, us = clamp((qx * wrx + qz * wrz) / (wrx * wrx + wrz * wrz + 1e-6), 0, Math.min(T, 0.28)), da = Math.max(0, 0.27 - hypot(qx - wrx * us, qz - wrz * us)) / 0.27;
+          if (us > 0) k += 2.2 * da * da;
           if (k >= mieux.cout) continue;
           mieux.ox = O.x; mieux.oz = O.z;
           mieux.cout = k; mieux.type = NOMS[n]; mieux.pied = p; mieux.c = c; mieux.T = T; mieux.hc = hc; mieux.qx = qx; mieux.qz = qz; mieux.bx = B.x; mieux.bz = B.z;

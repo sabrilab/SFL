@@ -315,7 +315,7 @@ function lancer(m, j, R) {
   tracer(D);
   annulerTouche(m, j); j.tp = null; j.chasse = 0;
   j.conduit = 0;
-  lancerGeste(j, 'figure', { type: 'figure', fin: F.duree, donnees: D });
+  lancerGeste(j, 'figure', { type: 'figure', fin: F.duree, donnees: D }); j.partiT = m.t;
   if (F.intouchable) j.intouchable = Math.max(j.intouchable, F.intouchable);
   (j.derniers ??= []).unshift(F.nom); j.derniers.length = Math.min(3, j.derniers.length);
   const ancien = ANCIENS[F.nom];

@@ -1056,7 +1056,8 @@ export function creerJambes(perso) {
       if (tombe || P.tard > 0) {
         const marge = bas(P, P.out, P.qOut) - y0 - 0.02 - P.dessus, trop = marge - PAS.tombe * (P.finDans ?? 0);
         P.tard = tombe && trop > P.tard ? Math.min(trop, P.tard + PAS.tombe * dt) : Math.max(0, Math.min(tombe ? trop : P.tard - PAS.tombe * dt, marge));
-        if (!P.sol) P.out.y -= P.tard;
+        // (30/12) … mais pas à travers la balle : il s'arrête dessus. Une semelle qui se pose sur elle à la fin de son pas y descendait de 10 cm
+        if (!P.sol) { P.out.y -= P.tard; if (P.tard > 0.002 && ctx.balle && ctx.rayon > 0 && ctx.balle.y < 1.2) { const m = Math.min(P.tard, dessusDe(P, ctx.balle, ctx.rayon - 0.006, ctx.rayon - 0.006)); P.out.y += m; P.tard -= m; } }
       }
       // (23/12 : une surface peut ouvrir le genou du côté où regarde le pied : la jambe qui roule la balle d'un arc-en-ciel)
       const ouvre = FG && FG.contact(P.i) ? SURFACES_PIED[FG.contact(P.i).surface]?.genou : null;
@@ -1303,8 +1304,7 @@ export function creerJambes(perso) {
     const dx0 = P.out.x - c.x, dz0 = P.out.z - c.z; if (dx0 * dx0 + dz0 * dz0 > 0.5) return;
     if (P.veutTouche && C.surface === 'semelle') {
       // (22/12) elle monte avant d'arriver au-dessus : une cloche plus large que la balle, qui se resserre sur elle au contact
-      const L1 = L0 + 0.1 * clamp(C.tau / 0.06, 0, 1); let monte = 0;
-      peau((x, y, z) => { chaussure(P, v1.set(x, y, z), v3).sub(c); monte = Math.max(monte, L0 * Math.sqrt(Math.max(0, 1 - (v3.x * v3.x + v3.z * v3.z) / (L1 * L1))) - v3.y); });
+      const monte = dessusDe(P, c, L0, L0 + 0.1 * clamp(C.tau / 0.06, 0, 1));
       if (monte > 0) P.out.y += Math.min(9 * dt, monte);
       return;
     }
@@ -1329,6 +1329,12 @@ export function creerJambes(perso) {
       P.out.x += sx * k; P.out.z += sz * k;
     }
     const b = bas(P, P.out, P.qOut) - y0; if (b < 0) P.out.y -= b;
+  }
+  /** De combien monter ce pied (P.out, P.qOut) pour qu'il soit au-dessus de la balle c (m ; 0 : il y est) : une cloche haute de L0, large de L1. */
+  function dessusDe(P, c, L0, L1) {
+    let monte = 0;
+    peau((x, y, z) => { chaussure(P, v1.set(x, y, z), v3).sub(c); const h2 = v3.x * v3.x + v3.z * v3.z; if (h2 < L1 * L1) monte = Math.max(monte, L0 * Math.sqrt(1 - h2 / (L1 * L1)) - v3.y); });
+    return monte;
   }
   /** (22/12) De combien ce pied (P.out, P.qOut) doit reculer sur le chemin (dx, dz) de la balle c pour ne plus être dedans (m ; 0 : il n'y est pas). */
   function recul(P, c, rayon, dx, dz) {

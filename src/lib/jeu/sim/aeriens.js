@@ -22,7 +22,7 @@ import { cadence, clamp, enrouler } from './corps.js';
 import { auPlan } from './figures.js';
 import { appuiFoulee, phasePied } from './foulee.js';
 import { appuiPour } from './frappes.js';
-import { ecrirePas, FICHES, POUSSEE, TOURNE, trajetPrise } from './controles.js';
+import { ecrirePas, FICHES, MOU, POUSSEE, TOURNE, trajetPrise } from './controles.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 
 const DEG = Math.PI / 180;
@@ -87,6 +87,8 @@ export function choisirAir(j, b, V, gout = 0) {
           if (!V.stop) { const reste = enrouler(V.h - hc); k += 0.12 * reste * reste + (c * reste < 0 ? 0.06 : 0); } // (le pied du côté où il part fait le premier pas)
           const ux = (qx - F.ici[0]) / F.jeu[0], uz = (qz - F.ici[1]) / (qz > F.ici[1] ? F.jeu[2] : F.jeu[1]);
           k += 0.16 * ux * ux + 0.16 * uz * uz;
+          // (30/12) le pied cède avec elle : prise trop près de lui, elle finissait dans ses jambes
+          if (F.jambe) { const en = 0.5 * (F.mou ?? MOU) * F.tient, xs = qx + en * c * (irx * ch - irz * sh), zs = qz + en * (irx * sh + irz * ch), g = Math.max(0, 0.32 - hypot(xs, zs)); k += (g * g) / 0.004; }
           let tp = T - 0.12, garde = true;
           if (marche) {
             const xO = phasePied(j.phase, 1 - p), v2 = 0.5 * (s0 + hypot(v1x, v1z)), av0 = Math.min(0.15, 0.1 * s0) - (s0 * xO) / cad;

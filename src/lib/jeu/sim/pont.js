@@ -193,7 +193,7 @@ export function jouerPont(m, j, a, croit) {
     o.ponte = { t: m.t, passe: m.t + A.t, ux, uz, c, de: j.i, ferme: false };
     j.pont = { o: o.i, c, ux, uz, t: m.t, non: 0 };
   }
-  (j.derniers ??= []).unshift('pont'); j.derniers.length = Math.min(3, j.derniers.length);
+  j.partiT = m.t; (j.derniers ??= []).unshift('pont'); j.derniers.length = Math.min(3, j.derniers.length);
   m.ev('petitPont', { j: j.i, o: o.i, passe });
 }
 
@@ -252,7 +252,7 @@ export function jouerGrandPont(m, j, a) {
   b.possesseur = null; b.recepteur = j.i; j.horsAimant = m.t + 0.25;
   j.recup = Math.max(j.recup, Math.min(0.75 * A.t, L / v + 0.2));
   j.pont = { o: o.i, c: A.c, ux: (o.p.x - b.p.x) / L, uz: (o.p.z - b.p.z) / L, t: m.t, non: 0, temps: A.t + 0.6, large: GRAND.large };
-  (j.derniers ??= []).unshift('grandPont'); j.derniers.length = Math.min(3, j.derniers.length);
+  j.partiT = m.t; (j.derniers ??= []).unshift('grandPont'); j.derniers.length = Math.min(3, j.derniers.length);
   m.ev('dribble', { j: j.i, nom: 'grandPont', cote: A.c });
   // (pris, il tend la jambe vers elle ; pas dupe, il se retourne et va la chercher : elimine.js)
   if (!o.gardien && (o.mode === 'loco' || o.mode === 'frein')) leurrer(m, j, [o], 'grandPont', GRAND.force, A.c, h, GRAND.plus, GRAND.kv);

@@ -148,7 +148,7 @@ async function principal() {
     return;
   }
   const ecarts: Record<string, number[]> = {}, seuls: Any[] = [];
-  let vSeul = 0, vTotal = 0, dedans = 0, dedansMax = 0, images = 0, secondes = 0, glisse = 0, couru = 0, sousSol = 0, sauts = 0, sautMax = 0, sautOu = '';
+  let vSeul = 0, vTotal = 0, dedans = 0, dedansMax = 0, traverse = 0, images = 0, secondes = 0, glisse = 0, couru = 0, sousSol = 0, sauts = 0, sautMax = 0, sautOu = '';
   const dedansEtat: Record<string, number> = {}, glisseEtat: Record<string, number> = {}, sautsOs: Record<string, number> = {};
   for (const graine of graines) {
     const M: Any = creerMonde({ graine, duree, humains: [false, false], aides: [0, 0] });
@@ -161,6 +161,7 @@ async function principal() {
     const bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 }, choc: Any = creerChoc(), sauts0: boolean[] = [], pas0: number[] = [];
     // les impulsions en attente de leur image suivante : { x, y, z (la balle au contact), dv, type, n, ecart }
     let attente: Any[] = [];
+    const dansT: Record<string, number> = {}; // (la dernière image où ce pied-là était à plus de 6 cm dans la balle)
     let evt = '';
     for (let k = 0; k < (duree + 12) * 60 && M.phase !== 'fin'; k++) {
       const nouvelles: Any[] = [];
@@ -209,6 +210,7 @@ async function principal() {
         // le pied et le tibia dans la balle
         if (!ecrase && Math.hypot(I.x - bA.x, I.z - bA.z) < 1.6 && M.balle.garde == null) for (const F of P.pieds) {
           const e = Math.max(-soulier(bA, F), RA + 0.05 - distSeg(bA, F.G, F.A));
+          if (e > 0.06) { const c = i + '/' + P.pieds.indexOf(F); if (!(M.t - (dansT[c] ?? -9) < 0.06)) traverse++; dansT[c] = M.t; }
           if (e > 0.03) { dedans++; dedansMax = Math.max(dedansMax, e); const n = anims[i].diag.etat + ':' + (anims[i].geste ?? ''); dedansEtat[n] = (dedansEtat[n] ?? 0) + 1; if (detail && e > 0.06) console.log(`  dedans ${(e * 100).toFixed(0)}cm ${P.pieds.indexOf(F) ? 'd' : 'g'} ${-soulier(bA, F) > RA + 0.05 - distSeg(bA, F.G, F.A) ? 'pied' : 'tibia'} g${graine} j${i} ${n}${j.g?.donnees?.nom ? `${j.g.donnees.type ?? ''} ${j.g.donnees.nom} à ${j.g.t.toFixed(2)}` : ''} ${M.t.toFixed(2)} y=${bA.y.toFixed(2)} v=${Math.hypot(M.balle.v.x, M.balle.v.z).toFixed(1)}/${Math.hypot(j.v.x, j.v.z).toFixed(1)}${j.ct && Math.abs(j.ct.t - M.t) < 0.2 ? ` ct${(j.ct.t - M.t).toFixed(2)}${'gd'[j.ct.pied]} ${j.ct.surface}` : ''}`); }
         }
         for (const F of P.pieds) for (let n = 0; n < 2; n++) F.prec[n].copy(F.pts[n]);
@@ -254,7 +256,10 @@ async function principal() {
   const part = tous.filter((x) => x < 0.05).length / Math.max(1, tous.length), loin = tous.filter((x) => x > 0.25).length / Math.max(1, tous.length);
   verifier('Le pied à la balle', part > 0.85 && loin < 0.04, `${tous.length} contacts, médiane ${cm(quantile(tous, 0.5))}, ${(part * 100).toFixed(0)} % à moins de 5 cm, ${(loin * 100).toFixed(1)} % à plus de 25 cm`);
   verifier('La balle ne bouge pas toute seule', vSeul / vTotal < 0.06, `${((100 * vSeul) / vTotal).toFixed(1)} % de ses changements de vitesse sans pied à moins de 10 cm (${(vSeul / (secondes / 60)).toFixed(0)} m/s par minute de jeu)`);
-  verifier('Aucun pied dans la balle', dedans / images < 0.02, `${((100 * dedans) / images).toFixed(1)} % des images avec un pied ou un tibia à plus de 3 cm dans la balle, au pire ${cm(dedansMax)}`);
+  // (30/12) 1 % au lieu de 2, et les moments où un pied la traverse vraiment (plus de 6 cm) : 8 par match avant, 3 ou 4 maintenant ; à juger sur trois
+  // matchs au moins (d'une paire à l'autre, de 4 à 7)
+  verifier('Aucun pied dans la balle', dedans / images < 0.01, `${((100 * dedans) / images).toFixed(1)} % des images avec un pied ou un tibia à plus de 3 cm dans la balle, au pire ${cm(dedansMax)}`);
+  verifier('Rien ne la traverse', traverse / (secondes / 60) < 7, `${(traverse / (secondes / 60)).toFixed(1)} fois par minute de jeu, un pied ou un tibia à plus de 6 cm dans la balle`);
   verifier('Les appuis ne glissent pas', glisse / couru < 0.03, `${((100 * glisse) / couru).toFixed(1)} cm de glisse par mètre couru ; ${sousSol} semelles à plus de 3 cm sous l'herbe`);
   verifier('Aucune pose ne saute', sauts / (secondes / 60) < 60, `${(sauts / (secondes / 60)).toFixed(0)} par minute de jeu (huit joueurs), au pire ${(sautMax * 180 / Math.PI).toFixed(0)}° (${sautOu})`);
   if (detail) {

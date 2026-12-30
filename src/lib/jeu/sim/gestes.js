@@ -38,7 +38,7 @@ import { CLIPS } from './clips.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { commandeDe, gesteDe } from './gestes-commandes.js';
 import { capFrappe, choisirTir, PORTEE_JAMBE, recalerTir, rejoindreTir, TIRS, tracerTir } from './frappes.js';
-import { FICHES, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePrise, TEMPS_PRISE, tracerPrise } from './controles.js';
+import { enfonce, FICHES, MOU, choisirPrise, corpsPrise, PORTEE_PRISE, recalerPrise, suitePrise, TEMPS_PRISE, tracerPrise } from './controles.js';
 import { choisirAir, TEMPS_AIR, tracerAir } from './aeriens.js';
 import { parDessus, quiVise, servicePasse } from './vision.js';
 import { couloirLibre } from './ia.js';
@@ -1221,6 +1221,7 @@ function lancerPrise(m, j) {
   // (un adversaire sur lui, vu de lui : le bras de ce côté-là le tient, rendu/controles.js)
   if (GP.p > 0.05) D.gene = { p: GP.p, lat: GP.x * cos(D.h0) - GP.z * sin(D.h0), av: GP.x * sin(D.h0) + GP.z * cos(D.h0) };
   lancerGeste(j, 'prise_' + C.type, { type: 'controle', fin: D.F.duree, impact: D.F.T, donnees: D });
+  balleApres(b, D.F.T, pB0); balleApres(b, D.F.T + 0.02, pC0); D.ix = (pC0.x - pB0.x) / 0.02; D.iz = (pC0.z - pB0.z) / 0.02;
   sortiePrise(j, D, D.F.T, 0, VP, oP); D.vs = hypot(oP.x, oP.z); D.biais = VP.stop || D.vs < 0.3 ? 0 : enrouler(atan2(oP.x, oP.z) - VP.h);
   annoncerPrise(m, j, true);
   return true;
@@ -1254,7 +1255,8 @@ function sortieAir(j, D, t, retard, V, out) {
   const S = FICHES[D.type], c = D.c, ici = D.F.touches[0].ici, y1 = Math.max(POSE, D.y - (D.jambe ? 0.16 : 0.03)), tc = S.tient + (S.vy + Math.sqrt(S.vy * S.vy + 2 * G * (y1 - POSE))) / G;
   corpsPrise(j, D, t - retard, retard, qB); const s0 = sin(qB.cap), k0 = cos(qB.cap), rx = c * ici[0] * k0 + ici[1] * s0, rz = -c * ici[0] * s0 + ici[1] * k0, x0 = qB.x + rx, z0 = qB.z + rz, h0 = qB.cap;
   corpsPrise(j, D, t - retard, retard + tc, qB);
-  const d1 = V.stop ? 0.54 : 0.56, fx = qB.x, fz = qB.z, h = aCoteDeLui(j, D, t, retard, x0, z0, V.stop ? qB.cap : V.h, d1, tc, enrouler(qB.cap - h0)), x = fx + sin(h) * d1 + c * cos(h) * 0.07 - x0, z = fz + cos(h) * d1 - c * sin(h) * 0.07 - z0, d = hypot(x, z), v = Math.min(d / Math.max(0.12, tc), V.stop ? 1.6 : 5.2);
+  // (30/12 : le pied levé cède avec elle, elle vient déjà de 10 cm vers lui ; sans le compter, elle retombait trop près)
+  const d1 = V.stop ? 0.54 : 0.56, en = D.jambe ? 0.5 * (S.mou ?? MOU) * S.tient : 0, fx = qB.x, fz = qB.z, h = aCoteDeLui(j, D, t, retard, x0, z0, V.stop ? qB.cap : V.h, d1, tc, enrouler(qB.cap - h0)), x = fx + sin(h) * d1 + c * cos(h) * 0.07 - x0 - en * D.ix, z = fz + cos(h) * d1 - c * sin(h) * 0.07 - z0 - en * D.iz, d = hypot(x, z), v = Math.min(d / Math.max(0.12, tc - en), V.stop ? 1.6 : 5.2);
   out.x = (x / (d || 1)) * v; out.z = (z / (d || 1)) * v;
   return out;
 }
@@ -1269,9 +1271,15 @@ function aCoteDeLui(j, D, t, retard, x0, z0, h, d, T, tour) {
   const N = corpsVol.length; for (let i = 0; i < N; i++) corpsPrise(j, D, t - retard, retard + (T * (i + 1)) / N, corpsVol[i]);
   corpsPrise(j, D, t - retard, retard, qB); const rx = x0 - qB.x, rz = z0 - qB.z, F = corpsVol[N - 1], lim = Math.min(hypot(rx, rz), 0.28) - 0.02, hr = atan2(rx, rz), e = enrouler(hr - h);
   const c = Math.abs(tour) > 0.3 && Math.abs(e) > 1.6 ? -Math.sign(tour) : Math.sign(e) || 1; let mieux = -1, bon = hr;
+  // (30/12) le pied levé cède avec elle : elle s'enfonce de 10 cm vers lui avant de repartir. On la croyait partir de l'endroit où il la touche,
+  // et elle lui passait dans le tibia
+  const S = FICHES[D.type], tient = S.tient, mou = D.jambe ? S.mou ?? MOU : 0, en = 0.5 * mou * tient;
   for (let k = 0; k < 40; k++) {
-    const a = h + c * 0.08 * k, vx = F.x + sin(a) * d - x0, vz = F.z + cos(a) * d - z0; let pres = 9;
-    for (let i = 0; i < N; i++) { const u = (i + 1) / N; pres = Math.min(pres, hypot(x0 + vx * u - corpsVol[i].x, z0 + vz * u - corpsVol[i].z)); }
+    const a = h + c * 0.08 * k, vx = (F.x + sin(a) * d - x0 - en * D.ix) / (T - en), vz = (F.z + cos(a) * d - z0 - en * D.iz) / (T - en); let pres = 9;
+    for (let i = 0; i < N; i++) {
+      const u = (T * (i + 1)) / N, w = tient * mou * enfonce(Math.min(1, u / tient));
+      pres = Math.min(pres, hypot(x0 + vx * u + w * (D.ix - vx) - corpsVol[i].x, z0 + vz * u + w * (D.iz - vz) - corpsVol[i].z));
+    }
     if (pres >= lim) return a;
     if (pres > mieux) { mieux = pres; bon = a; }
   }
@@ -1279,18 +1287,20 @@ function aCoteDeLui(j, D, t, retard, x0, z0, h, d, T, tour) {
 }
 /**
  * La balle ne repart pas à travers lui : ni dans sa jambe d'appui, qui ne bouge pas, ni dans son corps, qui se retourne et s'en va. Elle
- * passe à côté, du plus petit angle qu'il faut (56° au plus).
+ * passe à côté, du plus petit angle qu'il faut (56° au plus). (30/12) D.ix, D.iz : sa vitesse d'arrivée. Le pied cède, elle s'enfonce avec
+ * lui avant de repartir (controles.js, enfonce) : son chemin part de là, pas de l'endroit où il la touche.
  */
 function contourner(j, D, t, retard, T2, b, v, out) {
-  const c = D.c, A = D.F.appuis.O[0], s0 = sin(D.h0), k0 = cos(D.h0);
+  const c = D.c, A = D.F.appuis.O[0], s0 = sin(D.h0), k0 = cos(D.h0), en = 0.5 * (FICHES[D.type].mou ?? MOU) * D.F.touches[0].tient;
   corpsPrise(j, D, t - retard, retard, qB); const x0 = qB.x, z0 = qB.z; corpsPrise(j, D, t - retard, retard + T2, qB);
   const vx = (qB.x - x0) / T2, vz = (qB.z - z0) / T2, ax = x0 + c * A[2] * k0 + A[3] * s0 - b.x, az = z0 - c * A[2] * s0 + A[3] * k0 - b.z, h = atan2(out.x, out.z);
   let bon = Infinity, hb = h;
   for (let n = -7; n <= 7; n++) {
     const a = h + n * 0.14, dx = sin(a) * v, dz = cos(a) * v; let cout = 0.045 * n * n;
     // (la jambe d'appui, un quart de seconde ; puis le corps, vu de lui)
-    let u = clamp((ax * dx + az * dz) / (v * v || 1), 0, 0.25), g = Math.max(0, 0.22 - hypot(ax - dx * u, az - dz * u)); cout += (g * g) / 0.0025;
-    const rx = b.x - x0, rz = b.z - z0, wx = dx - vx, wz = dz - vz, w2 = wx * wx + wz * wz; u = clamp(-(rx * wx + rz * wz) / (w2 || 1), 0, T2); g = Math.max(0, 0.27 - hypot(rx + wx * u, rz + wz * u)); if (u > 0) cout += (g * g) / 0.004;
+    const ex = en * (D.ix - dx), ez = en * (D.iz - dz), e2 = ex * ex + ez * ez, bx = ax - ex, bz = az - ez; let u = clamp((ax * ex + az * ez) / (e2 || 1), 0, 1); const g0 = hypot(ax - ex * u, az - ez * u);
+    u = clamp((bx * dx + bz * dz) / (v * v || 1), 0, 0.25); let g = Math.max(0, 0.22 - Math.min(g0, hypot(bx - dx * u, bz - dz * u))); cout += (g * g) / 0.0025;
+    const rx = b.x + ex - x0, rz = b.z + ez - z0, wx = dx - vx, wz = dz - vz, w2 = wx * wx + wz * wz; u = clamp(-(rx * wx + rz * wz) / (w2 || 1), 0, T2); g = Math.max(0, 0.27 - hypot(rx + wx * u, rz + wz * u)); if (u > 0) cout += (g * g) / 0.004;
     if (cout < bon - 1e-9) { bon = cout; hb = a; }
   }
   out.x = sin(hb) * v; out.z = cos(hb) * v;
@@ -1315,8 +1325,6 @@ function annoncerPrise(m, j, neuf) {
   else { const c = j.ct; c.t = m.t + h; c.pied = pied; c.surface = T0.surface; c.x = pB0.x; c.y = hauteurApres(b, h); c.z = pB0.z; c.dx = dx; c.dz = dz; c.vx = vx; c.vz = vz; }
   j.toucheT = m.t + h; j.ctControle = b.dernierT; j.ctN = j.ct.n;
 }
-/** Le pied cède à l'impact : la part de la vitesse d'arrivée que la balle garde contre lui, avant de s'amortir. */
-const MOU = 0.45;
 
 /** Chaque pas : ceux vers qui la balle arrive au sol préparent leur prise (avant les boucles de monde.js, balle libre). */
 /** Il achève une frappe, une passe ou un demi-tour, et la balle lui revient (un contre, une déviation) : son corps est libre de la prendre. */
@@ -1432,7 +1440,7 @@ function toucherPrise(m, j, g, D, t) {
   const vise = b.recepteur === j.i && b.dernier != null && m.joueurs[b.dernier].e === j.e;
   g.fin = suitePrise(j, D, t, VP); D.stop = VP.stop; if (!VP.stop) D.vers = VP.h;
   T0.ici[0] = D.c * ((b.p.x - j.p.x) * cos(j.cap) - (b.p.z - j.p.z) * sin(j.cap)); T0.ici[1] = (b.p.x - j.p.x) * sin(j.cap) + (b.p.z - j.p.z) * cos(j.cap);
-  sortiePrise(j, D, t, 0, VP, oP);
+  D.ix = bvx; D.iz = bvz; sortiePrise(j, D, t, 0, VP, oP);
   // (une surface ne pousse que de son côté : si le stick a tourné au dernier moment, la balle part où ce pied peut l'envoyer)
   const S = FICHES[D.type], corps = S.corps ?? 'pied', mou = S.mou ?? MOU; let ix = oP.x - bvx, iz = oP.z - bvz, iL = hypot(ix, iz);
   if (S.pousse && iL > 1) {

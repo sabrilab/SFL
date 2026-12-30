@@ -486,6 +486,9 @@ if (fait('matchs')) {
     `largeur des deux côtés ${((100 * forme.largeur) / (forme.n || 1)).toFixed(0)} % du temps (au moins 39 %) ; forme 1-2-1 complète ${((100 * forme.tout) / (forme.n || 1)).toFixed(0)} % (relevée, objectif 50 %) ; ${forme.n} relevés`);
   verifier('Balle libre lente jamais ignorée (correctifs #32)', ignoree.n === 0, `${ignoree.n} fois plus de 1,5 s sans joueur qui va vers elle ; au plus ${ignoree.max.toFixed(2)} s (${ignoree.ou || '—'})`);
   const per = (k: string) => f2((totaux[k] ?? 0) / N);
+  // (30/12, lot 50, Bola : « beaucoup plus de gestes techniques ») il en décidait deux fois plus qu'il n'en faisait : oublié pendant son contrôle, ou un
+  // geste jamais parti qui empêchait le suivant (sim/ia.js, enchainer et dispos). Sur ces dix matchs, 4,8 par match avant, 8,3 ce jour-là
+  if (N >= 10) verifier("L'ordinateur tente des gestes techniques", (totaux.dribble ?? 0) / N >= 6, `${per('dribble')} par match (au moins 6)`);
   console.log(`      par match : passes ${per('passe')}, frappes ${per('frappe')}, tacles balle ${per('tacleBalle')}, tacles jambes ${per('tacleJambes')}, épaules ${per('epaule')}, chutes ${per('chute')}, plongeons ${per('plongeon')}, parades ${per('parade')}, captés ${per('capte')}, poteaux ${per('poteau')}`);
   {
     const pm = (k: string) => SM[k] / N, pr = SM.passesOk / (SM.passes || 1), bis = bisSomme / (bisN || 1);
