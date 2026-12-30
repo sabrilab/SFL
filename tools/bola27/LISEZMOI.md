@@ -1903,6 +1903,11 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   - *La languette* : `OUV=1.05 LANG=1.4 HL=.003 DEC=.45 LAC=1.0 LAH=1.15 PYTHONPATH=. python crampon.py <forme> <sortie> 0.0 0.50 0.0112 1.1 0.005 1 -1 0.0024 0.0185 0.0125 0.36 0.0030 1.65`. Au-delà de `OUV` 1,07, le dedans de la chaussure se troue.
   - *Les lacets noirs* : mats (`brillant` 1,0) ; à 0,35 ils se piquaient de points blancs. *Le short* : plis moins éclairés (0,90 et 0,023), « cuir », « latex » avant.
   - *Le noir* : ses liserés sont gris neutre, plus bleutés. *La manche blanche* : `enversD()` passe de l'endroit à l'envers peu à peu, plus de points sombres sur la silhouette ; ses bandes noires restent pleines jusqu'au bord.
+- **La peau dorée, l'épaule moins gonflée, la main propre** (30/12, jurys 53 à 55 ; 2 sur 3 contre le lot précédent). *La peau* : mesurée sur l'image, celle des bras et des jambes est dorée jusque dans
+  l'ombre (teinte 21 à 24) ; la nôtre tournait au rose en match (15 à 18) sous la lumière du stade. Corrigée tout au bout du calcul (`dore`, `joueur-sculpte.js`), à clarté égale, sans toucher au visage.
+  *L'épaule* : `epaule.py <pièces> -0.008 0 0 0`. *La main* : `maindouce.py <pièces> 3 1 .6` (4 mm au plus).
+  - *Essayés et perdus* : main lissée fort (`8 3 .8`, « une moufle »), cheville épaissie de 10 % (« un tube »), cuir noir brillant (0,82 : « plastique », des éclats blancs sur les plis) (53, 1 sur 3) ;
+    bras au maillage plus fin et à la lumière lissée : plus une facette, mais plus de muscle non plus (55, 1 sur 3, « poupée en plastique »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
