@@ -1890,6 +1890,14 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   - *Le cuir* : le noir est compressé (mat, plus d'argenté), le blanc garde son modelé en plein soleil, par une lampe attachée à la vue (juste avant la peau, dans `matiere`).
   - *Essayés et perdus* : la peau plus sombre (36, « terne »), le bout de chaussure plus bas et les blancs assombris (38, « gris-beige, sale »), le pli net tout autour (39, « deux maillots superposés »),
     le pli aux normales de facettes, le coude à 1,35 et le cuir trop mat (41, « sec et froissé »). La version livrée a gagné 3 sur 3 contre celle en ligne (42).
+- **Le short à deux jambes, la chaussure cousue** (30/12, jurys 43 à 48 ; 3 sur 3 contre la version précédente). Le short avait un ourlet dentelé et une toile noire entre les cuisses.
+  `sortir.py` (le short de `joueur.bin`), `lisser.py <pièces> 14 10 short` (la forme et les poids des os, la ceinture ne bouge pas), `bourdon.py <pièces> .0026 .0070 short` (un ourlet roulé, épais),
+  puis `assembler.py … short`. Pas de bourdon sur le maillot : son bord est la fin d'une lèvre intérieure, la pousser fait des tirets noirs dans l'ourlet blanc.
+  - *Le noir du short* est celui du maillot (×1,3 dans SHORT, mesuré sur l'image : 20 sur 255, le nôtre était à 11). Des reflets de pli plus forts font « satin » (46).
+  - *La chaussure noire* : une ganse grise au col et au contrefort, des plis de marche, des lacets sans liseré. *La blanche* : un ton sous la chaussette (0,86), le contrefort plus gris, les coutures lisibles en match.
+  - *La chaussette* : le protège-tibia et les côtes se lisent de plus loin.
+  - *La manche vue de profil* : la bande s'éteint au ras de l'œil (`face`), elle faisait un pointillé blanc.
+  - *Essayés et perdus* : des petits plis partant des flancs (45, « des bourrelets », « des taches »), le bras lissé (44 et 45, « un tube »), l'avant-bras affiné et le poignet élargi (48, 0 sur 3 : garder le galbe).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
