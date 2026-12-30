@@ -1942,6 +1942,7 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   anneaux (mêmes points, mêmes triangles), le bord descend de y = 0,447 à 0,400 et s'écarte de 4,5 mm. Les ombres `a` des pièces vont de 0 à 255. Dans `BAS` : deux bandes de 1,7 cm dans le revers de la chaussette blanche, la
   lune de Bola sous le revers de la noire, un peu vers l'extérieur (trop de côté, la silhouette la mange ; un creux trop fermé fait un œil).
   *La lune du short* (jury 73, 3 sur 3) : la même, en bas de la jambe droite, l'étiquette SFL reste sur la gauche. Le genou lissé dans le même essai a été jugé « trop lisse » (2 sur 3 préfèrent l'ancien) : il n'est pas gardé.
+  *L'aisselle du maillot blanc* (jury 74, 3 sur 3) : l'ombre cuite dans la forme et l'ombre portée se cumulaient en une tache bleu marine ; sur le blanc, la première s'allège de 72 % sous le bras.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
