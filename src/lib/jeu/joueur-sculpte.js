@@ -391,14 +391,14 @@ if ( mB > 0.0 ) { mateB = mB; float aB; vec3 q = mecheB( vRepos, mix( 0.55, 1.0,
 { // (30/12, tous les juges : « un bouc délavé, un rectangle flou au menton ») une barbe clairsemée n'est plus recopiée de la photo : une barbe de quelques jours, d'un seul tenant de la moustache aux pattes, un peu plus dense autour de la bouche et au menton (un bouc seul, net, faisait « autocollant »)
   if ( rareB > 0.0 ) { float X = abs( vRepos.x ), Y = vRepos.y, gr = grain( vRepos * vec3( 1500.0, 800.0, 1500.0 ) ) - 0.5, X1 = X + 0.0016 * gr, Y1 = Y + 0.0016 * gr;
     float haut = 0.0418 - 0.0014 * smoothstep( 0.005, 0.0, X ) - 13.0 * max( 0.0, X - 0.010 ) * max( 0.0, X - 0.010 );
-    float bouche = length( vec2( X / 0.0232, ( Y - 0.0245 ) / ( Y > 0.0245 ? 0.0108 : 0.0088 ) ) ), hors = smoothstep( 0.96, 1.08, bouche + 0.05 * gr );
+    float bouche = length( vec2( X / 0.0232, ( Y - 0.0245 ) / ( Y > 0.0245 ? 0.0104 : 0.0080 ) ) ), hors = smoothstep( 0.96, 1.08, bouche + 0.05 * gr );
     float mo = smoothstep( haut + 0.0020, haut - 0.0020, Y1 ) * smoothstep( 0.0340, 0.0250, X1 ) * smoothstep( 0.0160, 0.0240, Y );
     float bas = smoothstep( 0.05, 0.80, zoneB( vRepos ) + 0.16 * gr ) * smoothstep( 0.050, 0.034, Y1 + 0.25 * max( 0.0, 0.030 - X ) );
     float men = smoothstep( 0.0340, 0.0170, X1 ) * smoothstep( 0.0170, 0.0060, Y1 );
     float zP = mix( 0.040, 0.0265, smoothstep( 0.010, 0.080, Y ) ), patR = smoothstep( 0.050, 0.058, X ) * smoothstep( zP - 0.0170, zP - 0.0060, vRepos.z + 0.003 * gr ) * smoothstep( zP + 0.0150, zP + 0.0030, vRepos.z + 0.003 * gr ) * smoothstep( 0.004, 0.024, Y ) * smoothstep( 0.100, 0.086, Y ); // (la barbe remonte, légère, jusqu'à la patte)
     float bz = max( max( mo, bas ), 1.10 * patR ) * hors * smoothstep( - 0.040, - 0.020, Y ) * smoothstep( - 0.010, 0.014, vRepos.z );
     float pres = smoothstep( 0.0014, 0.0007, fwidth( vRepos.y ) ), pt = 0.6 * grain( vRepos * vec3( 4200.0, 1500.0, 4200.0 ) ) + 0.4 * grain( vRepos * vec3( 2600.0, 900.0, 2600.0 ) + 7.0 ), dn = mix( 0.60, 0.78, max( mo, men ) );
-    c = mix( c, uPoil * 1.15 + uPeau * 0.060, clamp( bz * mix( dn, dn * ( 0.72 + 0.56 * smoothstep( 0.28, 0.72, pt ) ), pres ), 0.0, 1.0 ) * rareB ); poilP = max( poilP, 0.62 * bz * rareB ); }
+    c = mix( c, uPoil * 1.15 + uPeau * 0.060, clamp( bz * mix( dn, dn * ( 0.72 + 0.56 * smoothstep( 0.28, 0.72, pt ) ), pres ), 0.0, 1.0 ) * rareB ); poilP = max( poilP, 0.80 * bz * rareB ); }
 }
 { // (24/12) la moustache en mèches : un éventail qui part du dessous du nez, presque droit au milieu, couché vers les coins
   float X = abs( vRepos.x ), mM = 0.72 * step( 0.9, uRase.z ) * smoothstep( 0.45, 1.00, max( zb, poilP ) ) * smoothstep( 0.0262, 0.0290, vRepos.y ) * smoothstep( 0.050, 0.044, vRepos.y ) * smoothstep( 0.040, 0.032, X ) * smoothstep( 0.055, 0.070, vRepos.z ) * ( 1.0 - smoothstep( 0.0012, 0.0030, fwidth( vRepos.y ) ) );
@@ -407,7 +407,7 @@ if ( mB > 0.0 ) { mateB = mB; float aB; vec3 q = mecheB( vRepos, mix( 0.55, 1.0,
 #ifdef VISAGE_PHOTO
 { // (26/12, le jury : « la même barbe noire pleine ») une barbe rase laisse voir la peau, selon le volume lu sur la photo de chacun
   float bR = max( zb, poilP ) * smoothstep( 0.056, 0.044, vRepos.y ), gR = grain( vRepos * vec3( 2300.0, 1300.0, 2300.0 ) );
-  c = mix( c, uPeau * vec3( 0.50, 0.485, 0.50 ), uRasB * ( 1.0 - 0.55 * smoothstep( 0.0270, 0.0310, vRepos.y ) * smoothstep( 0.034, 0.026, abs( vRepos.x ) ) ) * bR * mix( 0.85, 0.55 + 0.60 * gR, smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ) ) ); }
+  c = mix( c, uPeau * vec3( 0.50, 0.485, 0.50 ), uRasB * ( 1.0 - 0.75 * rareB ) * ( 1.0 - 0.55 * smoothstep( 0.0270, 0.0310, vRepos.y ) * smoothstep( 0.034, 0.026, abs( vRepos.x ) ) ) * bR * mix( 0.85, 0.55 + 0.60 * gR, smoothstep( 0.0009, 0.0003, fwidth( vRepos.y ) ) ) ); }
 #endif
  c = max( c, uPeau * vec3( 0.46, 0.24, 0.21 ) * smoothstep( 0.0330, 0.0290, abs( vRepos.x ) ) * smoothstep( 0.0056, 0.0034, abs( vRepos.y - 0.0245 ) ) * smoothstep( 0.074, 0.086, vRepos.z ) * ( 1.0 - max( poilu, poilP ) ) /* (30/12, les trois juges : « un rectangle clair découpé dans la barbe ») jamais par-dessus la barbe */ ); /* entre les lèvres fermées : une chair sombre, pas du noir */ { float lid = smoothstep( 0.05, 0.75, vLid ) * smoothstep( 0.0935, 0.0985, vRepos.y ); c = mix( c, uPeau * vec3( 0.84, 0.74, 0.71 ) * ( 0.90 + 0.16 * smoothstep( 0.112, 0.101, vRepos.y ) ), 0.85 * lid ); hR *= 1.0 - lid; }
  { vec2 pj = vec2( abs( vRepos.x ), vRepos.y ); float nu = ( 1.0 - 0.65 * smoothstep( 2.2, 6.0, vViewPosition.z ) ) * ( 1.0 - max( poilu, poilP ) ) * smoothstep( -0.012, 0.014, vRepos.z ); // (25/12, le jury : « des joues sans charpente ») la joue creusée en biais, de l'oreille à la bouche, et la pommette éclairée au-dessus
@@ -599,7 +599,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.1 ), ombreO ); /* (27/12) le reflet du ciel y faisait un filet blanc au-dessus des cils */ { vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.92, 0.76, 0.62 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
     if (jeu && genre === 'bas') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 gl = cross( dFdx( vPose ), dFdy( vPose ) ); float dessus = smoothstep( 0.4655, 0.4675, vPose.y ) * smoothstep( 0.30, 0.70, abs( gl.y ) / max( length( gl ), 1e-12 ) ); outgoingLight *= mix( 1.0, mix( 0.24, 0.72, step( 0.2, cFond.g ) ), dessus ); }\n#include <opaque_fragment>'); // (30/12) la lèvre de la chaussette, vue par-dessus de l'autre côté de la jambe : dans l'ombre, pas un croissant gris
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v830:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v831:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
