@@ -226,7 +226,18 @@ def virgules(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, 
 def boucle(t, n=8200, graine=11):
     """Une masse sombre de boucles serrées, basse sur le crâne, qui descend et s'amincit sur les tempes (le joueur en noir de l'image de Bola)."""
     pied = lambda x, z: np.where(z > .03, .104, .104 - .006 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0014 + .0052 * lisse(y, .124, .156) + .0014 * lisse(y, .172, .200)) * lisse(y - np.minimum(ligne(x, z), np.where(z < .030, .110, 9.)), 0, .008) * lisse(y - .020 * lisse(-z, .015, .040), pied(x, z) - .016, pied(x, z) + .002)
-    return anneaux('boucle', t, f, lambda x, y, z: (y > np.minimum(ligne(x, z) + .003, np.where(z < .030, .110, 9.))) * (y > pied(x, z) + .020 * lisse(-z, .015, .040)), graine, 360, .0079, (.030, .044), (.0052, .0074), lambda J: (.0040, .0050), lambda J: .52 + .48 * float(lisse(J[1], .104, .166)), lambda J: .094 + .018 * float(lisse(-J[2], .015, .040)))
+    return vagues('boucle', t, f, lambda x, y, z: (y > np.minimum(ligne(x, z) + .003, np.where(z < .030, .110, 9.))) * (y > pied(x, z) + .020 * lisse(-z, .015, .040)), graine, 210, .0104, (.040, .056), (.0056, .0078), lambda J: (.0036, .0088), lambda J: .52 + .48 * float(lisse(J[1], .104, .166)), lambda J: .094 + .018 * float(lisse(-J[2], .015, .040)))
+def vagues(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(2.6, 4.0), serre=.62):
+    """De larges mèches en virgule : elles partent de l'épi, suivent ensemble le même mouvement et finissent en crochet pointu ; peu nombreuses, chacune se lit."""
+    r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
+    for p in sorted(P, key=lambda p: repere(p)[1] * .4 + repere(p)[2]):
+        J = repere(p); e = taille(J); h0, h1 = haut(J); w = r.uniform(*tour)
+        onde = math.sin(52 * J[0] + 1.3) + math.sin(44 * J[2] + 31 * J[0] + .4); c = 1. if onde + r.normal(0, .25) > 0 else -1.   # (les voisines tournent du même côté)
+        dx, dz = J[0], J[2] + .040; o = math.atan2(dz, dx) - c * .55 + r.normal(0, .16)
+        def sens(K, u, o=o, c=c, w=w): a = o + c * w * u ** 1.6; return (math.cos(a), -.40 * (1 - u), math.sin(a))
+        coin = 1 - .45 * float(lisse(abs(J[0]), .040, .056)) * float(lisse(J[2], .010, .035)); g = r.uniform(.82, 1.16); av = float(lisse(J[2], .045, .070)); coin *= 1 - .28 * av; cote = float(lisse(abs(J[0]), .042, .058)) * (1 - float(lisse(J[1], .158, .182))); arr = float(lisse(-J[2], .040, .070)) * (1 - float(lisse(J[1], .176, .200))); h1 = h1 * (1 - .45 * float(lisse(J[1], .178, .198))) * (1 - .45 * av) * (1 - .72 * arr) * (1 - .62 * cote); h0 = h0 * (1 - .35 * av); g = g * (1 - av) + av * r.choice([.74, .92, 1.08]); coin *= 1 - .22 * arr   # (posées au front et sur la nuque : ni visière, ni marche, ni jour à la tempe ; une frange inégale)
+        L.append(coiffer(T, p, sens, r.uniform(*long) * e * coin * g, lambda u, e=e, k=r.uniform(.7, 1.5), h0=h0, h1=h1: e * (h0 + h1 * k * math.sin(math.pi * min(1, .10 + .66 * u))), 13, rayon=r.uniform(*ray) * e * g, bout=.12, bas=bas(J)))
+    return lames(nom, t, calotte(t, f), [m for m in L if len(m[0]) >= 8 * 7], serre, .5)   # (coupée trop tôt au bord, une mèche ne laisserait qu'un éclat)
 def anneaux(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(3.0, 5.2), serre=.62):
     """Des boucles lisibles une à une : chacune part du crâne, s'enroule en crochet et finit en pointe, le bout soulevé ; elles se recouvrent, celles du front par-dessus."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
@@ -251,7 +262,7 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
 def frise(t, n=8200, graine=23):
     """De grandes boucles en volume, qui débordent un peu des tempes et retombent sur le front."""
     f = lambda x, y, z: (.0110 + .0050 * lisse(y, .172, .195)) * (1 - .66 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .100, .134)
-    return anneaux('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, 230, .0092, (.038, .054), (.0064, .0092), lambda J: (.0060 + .0070 * float(lisse(J[1], .128, .182)), .0090), lambda J: .60 + .40 * float(lisse(J[1], .118, .165)), lambda J: .112)
+    return vagues('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, 190, .0104, (.034, .046), (.0068, .0092), lambda J: (.0060 + .0070 * float(lisse(J[1], .128, .182)), .0090), lambda J: .60 + .40 * float(lisse(J[1], .118, .165)), lambda J: .112)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
@@ -296,7 +307,7 @@ def rideau(t, n=4600, graine=43):
 def toupet(t, n=6800, graine=45):
     """Des boucles sur le dessus, qui avancent un peu au bord du front ; les côtés rasés."""
     bord = lambda x, z: .158 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0110 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .010, bord(x, z) + .012)
-    return anneaux('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, 180, .0086, (.032, .046), (.0056, .0078), lambda J: (.0086, .0076), lambda J: .58 + .42 * float(lisse(J[1], .154, .178)), lambda J: .144)
+    return vagues('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, 130, .0100, (.038, .052), (.0056, .0076), lambda J: (.0086, .0076), lambda J: .58 + .42 * float(lisse(J[1], .154, .178)), lambda J: .144)
 def milong(t, n=6000, graine=47):
     """Mi-longs : la même masse que les longs, coupée au milieu de la nuque."""
     return long_(t, n, graine, 'milong', .018)
