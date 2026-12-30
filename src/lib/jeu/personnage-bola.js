@@ -1049,7 +1049,8 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 // ── (29/12/2026) la tête de Blender Studio (tools/bola27/blender/tete.py) : elle est juste au départ ; seuls les écarts de chacun la déforment ──
 /** Les traits d'un joueur : la barbe épaissit la mâchoire, ses mesures (portrait) à dose légère, puis les curseurs de l'éditeur. */
 /** Le visage de chacun, d'après ses mesures (portrait) comparées à celles de la ligue : de grands volumes simples, sur une base déjà juste. */
-const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
+const SUIVRE = 0.9; // la peau tirée vers la bouche garde le bombé de la joue
+const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const POMMETTE = 0.0012, NEZ_FIN = 0.12, ARETE = 0.0016;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.065, MENTON_COURT = 0;
@@ -1083,7 +1084,7 @@ function traitsStudio(A, globe = false) {
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     if (touffe) { const X = Math.abs(p[0]), k = lisse(0.006 - p[1], 0, 0.040) * lisse(p[1], -0.060, -0.036) * lisse(p[2], 0.010, 0.050) * lisse(X, 0.004, 0.024); if (k) { p[0] *= 1 - 0.09 * k; p[1] += 0.0018 * k * lisse(X, 0.010, 0.032); } } // (30/12, les juges : « un menton de barbe carré ») le bas de la barbe s'arrondit
     mien?.(p);
-    { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); p[0] *= 1 - 0.31 * k; p[1] += k * (COIN_BOUCHE * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
+    { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = 0.31 * k * X; p[2] += SUIVRE * d * lisse(X, 0.020, 0.044); } p[0] *= 1 - 0.31 * k; p[1] += k * (COIN_BOUCHE * u * u * (1 - 0.35 * u) - 0.13 * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
     { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
     { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
