@@ -223,6 +223,8 @@ export function creerPose(perso) {
    * près, l'herbe sous une chute), la main revient vers l'avant-bras (sa direction : f) au lieu de casser. Rend l'orientation, dans qT.
    */
   const qT = Q(), w8 = V(), w9 = V();
+  /** De combien un poignet est plié (rad), l'avant-bras et la main ainsi orientés (sans leur liaison) ; w8, la direction de la main, w5, celle de l'avant-bras. */
+  const plie = (b, av, ma) => Math.acos(clamp(w8.copy(b.v).applyQuaternion(ma).dot(w5.copy(b.v).applyQuaternion(av)), -1, 1));
   function sansCasser(b, tenue) {
     w8.copy(b.v).applyQuaternion(tenue); const a = Math.acos(clamp(w8.dot(f), -1, 1)); if (a <= POIGNET.libre) return tenue;
     w9.crossVectors(w8, f); if (w9.lengthSq() < 1e-6) return tenue; // (retournée tout droit : aucun côté ne vaut mieux)
@@ -242,6 +244,7 @@ export function creerPose(perso) {
     // faisait un tour complet pour venir et pour repartir)
     n.negate();
     sansLiaison(b.ha, qA); sansLiaison(b.av, qB); sansLiaison(b.ma, qC);
+    const plie0 = plie(b, qB, qC);
     mettre(b.ha, qA.slerp(mener(b.u, b.nu, u, n, q1), poids));
     // (à la liaison, les bras en T, la paume est déjà vers le sol : il ne reste qu'à tourner la main ; l'avant-bras prend la moitié de ce
     // qui reste à tourner au poignet, comme le radius autour du cubitus)
@@ -250,8 +253,12 @@ export function creerPose(perso) {
     let tord = 2 * Math.atan2(q2.x * b.v.x + q2.y * b.v.y + q2.z * b.v.z, q2.w); if (tord > Math.PI) tord -= 2 * Math.PI; else if (tord < -Math.PI) tord += 2 * Math.PI;
     const trop = clamp((Math.abs(tord) - 110 * DEG) / (70 * DEG), 0, 1);
     q1.multiply(q2.setFromAxisAngle(b.v, 0.5 * tord * (1 - trop * trop * (3 - 2 * trop))));
-    mettre(b.av, qB.slerp(q1, poids));
-    mettre(b.ma, qC.slerp(tenue, poids));
+    // (30/12 : d'une pose à l'autre, l'avant-bras et la main ne tournent pas par le même chemin : à mi-course le poignet passait par 107°, plus
+    // plié qu'au départ et qu'à l'arrivée. Il va maintenant droit d'un angle à l'autre)
+    const permis = poids < 0.999 ? plie0 + (Math.acos(clamp(w8.copy(b.v).applyQuaternion(tenue).dot(f), -1, 1)) - plie0) * poids : 9;
+    mettre(b.av, qB.slerp(q1, poids)); qC.slerp(tenue, poids);
+    if (permis < 9) { const a = plie(b, qB, qC); if (a > permis && w9.crossVectors(w8, w5).lengthSq() > 1e-6) qC.premultiply(q2.setFromAxisAngle(w9.normalize(), a - permis)); }
+    mettre(b.ma, qC);
   }
 
   /** Les deux jambes telles qu'elles sont affichées (matrices du monde à jour), dans G [{ A : la cheville, K : vers le genou, q : le pied }]. */

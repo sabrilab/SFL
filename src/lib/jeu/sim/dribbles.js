@@ -203,7 +203,7 @@ const cote = (j, vers) => {
   return Math.abs(a) < 0.2 || Math.abs(a) > Math.PI - 0.15 ? 0 : a > 0 ? 1 : -1; // (droit devant, droit derrière : ni l'un ni l'autre)
 };
 const R0 = {};
-const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule' };
+const LANCE = { virgule: 'derriere', derriere: 'roulette', retrait: 'roule', hocus: 'elasticoInv', vaEtVient: 'roule', rouleCrochet: 'crochet', tourniquet: 'roulette' };
 // (23/12) ce que le stick droit demande par son genre, et les dessins qui y répondent
 const GENRES = { crochet: ['crochet', 'crochetExt', 'crochetTalon'], crochetCourt: ['crochetExt', 'crochet'], tirerArriere: ['rateau', 'cruyff'], sombrero: ['sombrero', 'arcEnCiel'] };
 /**
@@ -372,9 +372,9 @@ export function guider(D, T, h, out) {
 
 /** Où la touche T envoie le ballon (vitesse, m/s) s'il part de (x, z) à (vx, vz) : là où la fiche veut le trouver ensuite. */
 function viser(m, j, D, t, T, x, z, vx, vz, out) {
-  const tient = T.tient ?? 0, te = T.t + tient;
+  const tient = T.pince ? 0 : T.tient ?? 0, te = T.pince ? t : T.t + tient;
   if (T.leve) { ouLever(m, j, D, T, x, T.y ?? BALLON.R, z, eL); out.x = (eL.x - x) / eL.vol; out.z = (eL.z - z) / eL.vol; out.y = (eL.y - (T.y ?? BALLON.R)) / eL.vol + (G * eL.vol) / 2; return out; }
-  if (T.guide) { out.x = sin(D.h0); out.z = cos(D.h0); return out; }
+  if (T.guide && !(T.pince && D.tenu && t > T.t + (T.tient ?? 0))) { out.x = sin(D.h0); out.z = cos(D.h0); return out; }
   if (T.v) {
     auPlan(D.plan, te, eC);
     const a = D.h0 + D.c * eC.cap, f = T.v[0] * allureFigure(D.s0) + T.v[2], l = D.c * T.v[1];
@@ -471,6 +471,7 @@ export function pasFigure(m, j) {
   j.toucheT = m.t;
   b.dernier = j.i; b.dernierT = m.t; b.possesseur = j.i; b.recepteur = null; b.tir = null;
   if (u < 1 - 1e-6) return;
+  if (T.pince) { viser(m, j, D, t, T, b.p.x, b.p.z, 0, 0, eV); b.v.x = eV.x; b.v.z = eV.z; b.v.y = 0; rouler(b); }
   D.tenu = null; D.k++;
   if (T.leve) { lever(m, j, D, T); return; }
   // la touche suivante : le corps rattrape ce qui lui manque pour y être
@@ -509,7 +510,7 @@ export function figurePerdue(m, j) {
  * (23/12) Le stick sur le côté appelle un crochet, d'autant plus qu'il tourne ; vers l'arrière, un râteau ou un Cruyff ; un défenseur
  * planté droit devant, de temps en temps, un sombrero ou un arc-en-ciel, plus souvent des pieds d'un joueur rusé.
  */
-const SORT = ['hocus', 'vaEtVient', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'roulePassement', 'pianote', 'talonTalon'];
+const SORT = ['hocus', 'vaEtVient', 'rouleCrochet', 'tourniquet', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'roulePassement', 'pianote', 'talonTalon'];
 const DROIT = ['arretDepart', 'talonTalon', 'vaEtVient', 'roule', 'croqueta'];
 const FEINTES = ['passement', 'passement2', 'passementInv', 'roulePassement', 'croqueta', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
 export function choisirDribble(m, j, vers = null) {
@@ -522,10 +523,10 @@ export function choisirDribble(m, j, vers = null) {
   const P = s > 2.2
     ? { passement: loin ? 1.3 : 1, passement2: pres ? 0.4 : 1.1, croqueta: pres ? 1.7 : 0.9, elastico: pres ? 1.5 : 0.8, roule: 0.8, feinteCorps: pres ? 1.2 : 0.8, roulette: pres ? 1.6 : 0.45, derriere: a > 60 ? 5 : 0.4, retrait: a > 60 ? 3 : 0.4, crochet: vire, crochetExt: a < 115 ? vire : 0.4, crochetTalon: 0.8 * vire, rateau: dos, cruyff: dos,
       arretDepart: a < 50 ? (pres ? 0.8 : 1) : 0, talonTalon: a < 50 ? 0.9 : 0, louche,
-      elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6,
+      elasticoInv: pres ? 1.3 : 0.7, hocus: a > 45 && a < 115 ? 2.2 : pres ? 1.1 : 0.5, vaEtVient: pres ? 1.2 : 0.6, rouleCrochet: a > 30 && a < 95 ? 1.8 : pres ? 1 : 0.6, tourniquet: a > 60 && a < 120 ? 2 : pres ? 0.7 : 0.3,
       passementInv: pres ? 1.2 : 0.8, roulePassement: pres ? 0.5 : 1 }
     : { retrait: 1.1, derriere: a > 45 ? 1.4 : 0.7, pianote: pres ? 0.3 : 0.9, passement: 0.7, elastico: 0.9, roule: 0.8, feinteCorps: 0.7, croqueta: 0.7, roulette: pres ? 0.9 : 0.3, virgule: a > 95 ? 4 : 0, crochet: 0.7 * vire, crochetExt: a < 115 ? 0.7 * vire : 0.3, rateau: dos, louche,
-      elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7,
+      elasticoInv: 0.7, hocus: a > 45 && a < 115 ? 1.8 : pres ? 1.2 : 0.6, vaEtVient: pres ? 1.3 : 0.7, rouleCrochet: a > 30 && a < 95 ? 1.7 : pres ? 1.1 : 0.7, tourniquet: a > 60 && a < 120 ? 1.7 : pres ? 1 : 0.4,
       passementInv: 0.7, roulePassement: pres ? 0.5 : 0.8 };
   P.sombrero = D.d < 3.5 ? leve : 0; P.arcEnCiel = leve && arcPossible(j, s, D) ? 0.8 * leve : 0;
   // (29/12, Bola : « dans une petite surface, pour s'en tirer, etc., on peut avoir beaucoup plus de gestes techniques ») serré par un
@@ -540,6 +541,16 @@ export function choisirDribble(m, j, vers = null) {
     if (Z.ligne > 0) for (const n of DROIT) if (P[n]) P[n] *= 0.3; // (ce qui continue tout droit n'en sort pas)
     if (Z.q && !(D.d < 4.5)) for (const n of FEINTES) if (P[n]) P[n] *= 0.25;
     if (Z.q && Z.vq > 2.4 && P.arretDepart) P.arretDepart *= 2;
+  }
+  // (30/12) le saut du kangourou : entre deux adversaires qui lui barrent la route, ou par-dessus une jambe qui se tend ; sinon, rarement
+  if (D.o && D.d > 1.1 && D.d < 2.8 && a < 50) {
+    let mur = 0; const sn = sin(D.h);
+    for (const o of m.joueurs) {
+      if (o.e === j.e || o.gardien || o.absent || o.mode === 'sol') continue;
+      const rx = o.p.x - j.p.x, rz = o.p.z - j.p.z, av = rx * sn + rz * D.cs;
+      if (av > 0.4 && av < 3 && Math.abs(rx * D.cs - rz * sn) < 1.5) mur++;
+    }
+    P.kangourou = (mur > 1 ? 2.2 : louche >= 2 ? 1.8 : 0.5) * j.k.ruse;
   }
   let total = 0;
   const noms = Object.keys(P);
