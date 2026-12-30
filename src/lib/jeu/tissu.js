@@ -4,7 +4,7 @@
 // Pas de simulation point par point (dix joueurs sur un téléphone) : cinq masses au bout d'un ressort par joueur, chacune
 // tirée par un endroit du corps et freinée par l'air. Leur retard pousse le bas du tissu dans le shader, avec une onde qui le
 // parcourt. Du côté où le tissu est poussé vers la peau, il reste dessus : il ne gonfle que de l'autre.
-// (29/12) Son poids, lui (`uPend`), peut le faire rentrer de son jeu, pas plus (16 mm à l'ourlet du short, 8 mm au bout de la manche, ce que
+// (29/12) Son poids, lui (`uPend`), peut le faire rentrer de son jeu, pas plus (16 mm à l'ourlet du short, 4,5 mm au bout de la manche, ce que
 // `ourlet.py` et `manche.py` laissent autour du membre) : cuisse levée, le dessus du short se pose sur elle au lieu de rester en cloche, ouvert
 // sur son envers. (30/12, jury 81) Les côtés rentrent aussi, de 13 mm au plus : un tube de tissu qui pend se resserre en travers. Le retard, non : plaqué sur la cuisse et la fesse par la course, le short se lisait « un cuissard » (quinzième jury).
 import * as THREE from 'three';
@@ -41,7 +41,7 @@ const PLACE = `
   #ifdef TISSU_SHORT
   float dn = dot( dT, nT ); dT += nT * ( 0.16 * max( dn, 0.0 ) - min( dn, 0.0 ) ) + pT + nT * ( max( min( pn, 0.0 ) - 0.60 * ( length( pT ) - abs( pn ) ), - 0.013 * ( aTissu.x + aTissu.y ) ) - min( pn, 0.0 ) );
   #else
-  dT += nT * ( 0.22 * length( dT ) - min( dot( dT, nT ), 0.0 ) ) + pT - nT * min( pn + 0.008 * ( aTissu.y + aTissu.z ), 0.0 );
+  dT += nT * ( 0.22 * length( dT ) - min( dot( dT, nT ), 0.0 ) ) + pT - nT * min( pn + 0.0045 * ( aTissu.y + aTissu.z ), 0.0 );
   #endif
   transformed += dT + nT * wT * ( 1.0 + sin( position.y * 34.0 + abs( position.x ) * 21.0 + position.z * 16.0 - uOnde.w ) ); }`;
 /** Fait bouger une matière de tissu ; les uniformes sont ceux d'un seul vêtement d'un seul joueur. */
@@ -53,7 +53,7 @@ function animer(m, U, profondeur = false, short = false) {
     if (!profondeur) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${NORMALE}`);
     s.vertexShader = s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>${PLACE}`);
   };
-  m.customProgramCacheKey = () => `${cle}|bola-tissu-v8${short ? 's' : ''}`; m.needsUpdate = true; return m;
+  m.customProgramCacheKey = () => `${cle}|bola-tissu-v9${short ? 's' : ''}`; m.needsUpdate = true; return m;
 }
 
 // chaque masse : l'os qui la tire, le suivant, où entre les deux, la raideur (1/s²), l'amorti (1/s), l'air (1/s), le plus loin (m), l'onde

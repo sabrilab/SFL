@@ -1851,7 +1851,7 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   Cités par tous dans les deux versions, donc à faire : chaussure « en bottine haute, bout en coque, talon en boîte, grosse trépointe », chaussure blanche « en masse », torse
   « en V de culturiste », poignets fins, mains en griffe, peau « à reflets durs », maillot « moulant, sans un pli », short « en cloche raide », chaussettes « latex, sans revers ».
 - **Le col en volume** (30/12, jury 27 : 3 sur 3, « un vrai col rapporté, très proche de l'objectif » ; tenue 5 → 6) : `bordcote.py <pièces> cou.npz`. Le bord du maillot vient au pied du
-  cou et disparaît dans une bande de côte fermée (416 points, 832 triangles), drapée à 4 mm de la peau : col rond, encoche devant, comme sur l'image de Bola. `cou.npz` est la peau du cou
+  cou et disparaît dans une bande de côte fermée (416 points, 832 triangles), drapée à 4 mm de la peau (refaite plus fine le 30/12 : « Le col rond et la manche en tube »). `cou.npz` est la peau du cou
   et du haut du torse (`Bola_tete` au repos, carrure 0) : si le cou ou le sternum bouge, la refaire et relancer. Les points de la bande portent une ombre de 1 à 9 sur 255, le maillot
   jamais moins de 52 : `cote` dans `MAILLOT` la reconnaît à cela (ne pas mettre d'ombre sous 10 sur le maillot). `BORD_COL` (`personnage-bola.js`) est le bord du maillot, pas celui de la
   bande : le script l'affiche et l'écrit dans `col.json`, avec la ligne intérieure sous laquelle se pose le cou. Le dehors de la bande est dessiné devant (`DEHORS`) : décalé de la ligne
@@ -1956,6 +1956,10 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   (`joueur-sculpte.js`) rend le jaune de la lampe, tout à la fin, et tient la chaussure un ton sous la chaussette ; l'ombre la plus noire du maillot blanc (l'aisselle) remonte. Le bord des chaussettes, « en dents de scie » :
   `bordbas.py <pièces> <sortie>` éclaire sa lèvre comme l'extérieur. Les bandes de la chaussette et l'ourlet du short, en segments de près : `contours.py <pièces> <sortie> 0.3 '~bas' short` ne coupe que les arêtes trop loin
   de la vraie courbe. Au bras et au maillot, il ne change rien à voir : le coude anguleux vient de la forme, pas du nombre de points. Reste dit : les ombres du blanc un peu bleues en studio.
+  *Le col rond et la manche en tube* (jury 88, 3 sur 3 : « presque trait pour trait celui de l'objectif », l'ancien « un grand V à larges pans, qui fait polo » et « des manches en cloche ») : même zone du témoin et de
+  l'image, à la même échelle, côte à côte ; on corrige l'écart de forme. `bordcote.py <pièces> cou.npz` refait le col (bande fine et régulière, petite encoche ; `BORD_COL` change avec lui). La manche :
+  `contours.py <pièces> <sortie> .55 maillot:0:.285:.40` puis `manchon.py <sortie>` ramènent son tour sur celui du bras, à 8 mm dessus et 13 mm dessous, avec des rangs de points sous les bandes ; `tissu.js` ne la laisse
+  plus rentrer que de 4,5 mm. Avec eux, un liseré chaud au bord du tissu noir, des jointures et des ongles plus lisibles (jury 87, 1 sur 3 seuls : « trop faible pour qu'on le remarque »). Reste dit : la manche presque collée au bras.
   *Écartés* : ombres du blanc plus chaudes (75, 1 sur 3 : « un blanc jauni »), creux du triceps rempli derrière le coude (76, 0 sur 3 : « un tube, le coude s'efface » ; ce creux et la pointe font lire l'os), protège-tibia mis dans la forme (76 : la lune se casse sur son bord).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
