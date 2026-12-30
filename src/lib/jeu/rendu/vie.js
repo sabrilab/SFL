@@ -109,7 +109,7 @@ function observer(M, V) {
     for (const j of J) {
       if (j.e !== p.e || j === p || j.gardien || j.absent || j.mode !== 'loco' || M.t < V.j[j.i].repos) continue;
       const d = dist(j.p, p.p); if (d < 5 || d > 19) continue;
-      const lance = (j.vu && M.t < j.vu.t) || (j.prof && M.t < j.prof.t) || (j.va && j.va.x) ? 1 : 0;
+      const lance = (j.vu && M.t < j.vu.t) || (j.prof && M.t < j.prof.t) || (j.demarque && M.t < j.demarque.t) || (j.va && j.va.x) ? 1 : 0;
       // (seul : personne à 2,6 m, et personne sur le chemin de la passe)
       let l = 9, ch = 9; const ux = (j.p.x - p.p.x) / d, uz = (j.p.z - p.p.z) / d;
       for (const k of J) { if (k.e === j.e || k.absent) continue; l = Math.min(l, dist(k.p, j.p)); const s = (k.p.x - p.p.x) * ux + (k.p.z - p.p.z) * uz; if (s > 0.5 && s < d) ch = Math.min(ch, Math.abs((k.p.x - p.p.x) * uz - (k.p.z - p.p.z) * ux)); }

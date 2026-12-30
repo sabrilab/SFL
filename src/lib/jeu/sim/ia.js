@@ -52,7 +52,7 @@ import { avance, tenir, tientGarde } from './defense.js';
 import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, detour, rencontrer, rouleAuSol, venir, virage } from './vision.js';
-import { appelVu, passeEtVa } from './appels.js';
+import { appelVu, passeEtVa, seDemarquer } from './appels.js';
 import { horsDuCoup, longerBattu } from './elimine.js';
 import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
 
@@ -1399,6 +1399,9 @@ function attaque(m, j, it, cx, cz, vmax, p) {
   const soutien = tientLigne(m, j);
   const ala = !soutien && tientCote(m, j) && p && p.e === j.e && adversaireProche(m, j).d > 2.2;
   const a = appel(m, j, cx, cz, p, soutien, ala);
+  // (30/12, lot 51) serré de près, il part d'un coup là où il y a de la place (appels.js)
+  const D = soutien ? null : seDemarquer(m, j, p, a, adversaireProche(m, j).d);
+  if (D) { it.regard = m.balle.p; j.intention = 'appel'; return { cx: D.x, cz: D.z, vmax: D.vmax }; }
   j.intention = soutien ? 'soutien' : poste === 'aileBalle' ? 'ecartement' : poste === 'pivot' ? 'pivot' : 'diagonale';
   if (!a) return { cx, cz, vmax };
   const tete = p && (hypot(p.v.x, p.v.z) < 3.5 || (p.decision ?? 1) < 0.2);
