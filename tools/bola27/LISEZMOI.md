@@ -1948,6 +1948,10 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   *Le genou dégagé* (jurys 79 à 81 ; 3 sur 3 au dernier) : jambe pliée, la chaussette montait sur la rotule. `chaussbas.py <pièces> 0.018` descend tout le haut (le revers garde ses 9 cm ; `yC` dans `BAS`), `shortlong.py
   <pièces> 0.006` descend l'ourlet d'autant qu'il faut (la peau visible debout reste celle de l'image), et `tissu.js` resserre les côtés du short sur la cuisse levée. Trop : 2,6 cm de chaussette (« trop de peau »), 1,5 cm de
   short (« un bermuda »), les poids du genou remontés de 2,4 cm (une encoche derrière le genou). Le contrefort gris de la chaussure blanche : « une pièce rapportée », retiré.
+  *Le noir mat* (jury 82, 2 sur 3) : mesuré sur l'image de Bola, son tissu noir va de 14 à 40 (short, maillot, chaussettes) ; le nôtre allait de 3 à 125, « un short satiné », avec un pan tout noir à l'entrejambe.
+  `MAT` (`joueur-sculpte.js`) resserre la lumière du tissu noir autour d'un même noir (niveau, force), tout à la fin du calcul ; l'ombre entre les jambes du short passe de 86 à 50 %. L'avant-bras ne porte plus que
+  30 % de l'ombre peinte dessous. Reproche du juge contraire : les plis du short se lisent moins. *Perdus ensuite*, 1 sur 3 chacun : jambes plus sombres que les bras (83, « deux peaux »), genoux unis et pli de la taille
+  net (84, « des tubes », « une marche »), genoux moins rouges (85, « plus ternes ») : la rotule et la couleur du genou ne se touchent plus.
   *Écartés* : ombres du blanc plus chaudes (75, 1 sur 3 : « un blanc jauni »), creux du triceps rempli derrière le coude (76, 0 sur 3 : « un tube, le coude s'efface » ; ce creux et la pointe font lire l'os), protège-tibia mis dans la forme (76 : la lune se casse sur son bord).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
