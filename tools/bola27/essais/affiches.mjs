@@ -6,8 +6,8 @@
 // --vue=1600x900, tenu droit --vue=900x1600 :
 //   salle 16799      en largeur --recul=4.8 --haut=0.7 --vise=-0.9,1.27 --cote=-0.4 ; tenu droit --recul=4.7 --haut=0.9 --vise=-0.3,0.08 --cote=-0.5
 //   hippodrome 1683  en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.2 --cote=0.22 ; tenu droit --recul=4.4 --haut=0.95 --vise=-0.2,0.1 --cote=0.45
-//   futsal 20807     en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.15 --cote=0 ; tenu droit --recul=4.6 --haut=0.95 --vise=-0.35,0.05 --cote=-0.25
-//   plage 20756      en largeur --recul=4.8 --haut=1.42 --vise=-0.85,1.2 --cote=0.5 ; tenu droit --recul=4.8 --haut=1.42 --vise=-0.5,0.06 --cote=0.2
+//   futsal 20807     en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.15 --cote=0 ; tenu droit --recul=5.2 --haut=0.95 --vise=-0.62,0.05 --cote=0.6
+//   plage 20762      en largeur --recul=4.8 --haut=1.42 --vise=-0.85,1.2 --cote=0.5 ; tenu droit --recul=4.8 --haut=1.42 --vise=-0.4,0.06 --cote=0.2
 // (Futsal 17444, essayé et rejeté : le porteur longe la rambarde, la caméra recule derrière, et la rambarde effacée trace une ligne en travers des maillots.)
 // (Marcq : au-delà de --cote=0.9, la caméra passe la barrière. --vise : plus petit, le second nombre remonte les joueurs dans l'image.)
 // Ce que le menu fait de l'image (menu.tsx, `Affiche`) : en largeur object-position 50% 72% puis un zoom lent jusqu'à 1,07 ; sur un téléphone couché les
@@ -19,7 +19,7 @@
 // derrière un autre (dix pas de simulation avant ou après suffisent souvent). Un porteur différent par map autant que possible (la console donne `j`).
 // Sans --pas : n moments trouvés, leur pas de simulation écrit dans la console. Avec : ces moments-là, en grand.
 // Des PNG aux fichiers (Pillow, RGB, method=6) : <map>.webp qualité 80 ; <map>-p.webp 78 ; la vignette <map>-v.webp est un recadrage de la grande,
-// (460, 60, 1580, 900), futsal (330, 60, 1450, 900), puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux
+// (460, 60, 1580, 900), futsal (300, 60, 1420, 900), puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux
 // d'un match rejoué : si sim/ change, en chercher d'autres (sans --pas, --n=36 couvre le match ; au-delà du pas 26000 le match est fini).
 // deux.webp (la tuile « À deux ») ne vient pas d'ici : page ?terrain=salle&banc&equipes&qualite=plein en 900×620, Math.random semé à 11 comme ci-dessous,
 // window.__bolaJeu.vitrine({ equipe: 0, pote: true }), 2,5 s, interface cachée, capture ; puis recadrage (0, 40, 900, 600), 640×398, qualité 78.
