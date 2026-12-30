@@ -1855,6 +1855,11 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   jamais moins de 52 : `cote` dans `MAILLOT` la reconnaît à cela (ne pas mettre d'ombre sous 10 sur le maillot). `BORD_COL` (`personnage-bola.js`) est le bord du maillot, pas celui de la
   bande : le script l'affiche et l'écrit dans `col.json`, avec la ligne intérieure sous laquelle se pose le cou. Le dehors de la bande est dessiné devant (`DEHORS`) : décalé de la ligne
   intérieure, il se croisait au coin de l'encoche et faisait « un cran de chaque côté ». `coupes.py` dessine les tranches (peau, maillot, bande) pour contrôler. Ordre : après `long.py`.
+- **La chaussure en pente, la jambe moins en quille** (30/12, jurys 28 et 29, face au joueur en noir de l'image de Bola). `crampon.py … 0.05 0.50 0.0112 1.1 0.005 1` : le dessus suit
+  une seule pente, de la languette au bout (`cible`), et la pointe recule en montant (`ROND`) ; avant, le bout faisait « une coque de chaussure de sécurité » pour six juges sur six. À
+  14 mm de plus et 5 mm plus bas, la pointe devenait « une lame, trop plate » : la bonne forme est entre les deux. Les deux barrettes du talon sont à - 66 mm (à - 72, une pointe noire
+  dépassait derrière). `quille.py <pièces>` : la chaussette perd 10 % au mollet, en prend 15 à la cheville et 3 mm au revers (sur l'image, le mollet n'est pas plus large que le revers).
+  Le liseré « en pointillés » de la semelle : `vOmbre` porte le numéro du morceau, lu hors du triangle par l'anticrénelage ; il est en `centroid` pour les crampons.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.

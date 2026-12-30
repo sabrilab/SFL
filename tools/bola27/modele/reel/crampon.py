@@ -1,6 +1,6 @@
 """Le crampon, monté sur la forme d'un vrai pied (29/12, Bola : « elles ont l'air trop plates […] comme un vrai pied ») : le cou-de-pied monte
 jusqu'à la cheville, le col entoure la malléole, le talon est plein, la languette dépasse sous de vrais lacets, la semelle suit la voûte.
-    python crampon.py <forme.npy> <sortie.npz> [gros=0] [dôme=0.22] [dessous=0.0128] [barrettes=1]
+    python crampon.py <forme.npy> <sortie.npz> [gros=0] [dôme=0.22] [dessous=0.0128] [barrettes=1] [long=0] [profil=0]
 Quatre morceaux, dits au nuanceur par l'ombre de chaque point (0..255 = 64 × morceau + reste) : 0 la tige (le reste dit la distance au bord
 de l'ouverture), 1 la semelle et les barrettes, 2 les lacets, 3 la languette et le dedans."""
 import sys, numpy as np
@@ -107,7 +107,8 @@ TOUR = tour(0., 0.)
 def barrette(z0, k, r0, bas=.0021):                                      # k : 0 côté dedans, 1 côté dehors
     i = np.abs(TOUR[:, 2] - z0); d, g = TOUR[1:N // 2], TOUR[N // 2 + 1:]; xd, xg = d[np.argmin(np.abs(d[:, 2] - z0)), 0], g[np.argmin(np.abs(g[:, 2] - z0)), 0]; x0 = xg + (xd - xg) * k; r0 = r0 * (float(sys.argv[6]) if len(sys.argv) > 6 else 1.)
     a = np.arange(9) / 9 * 2 * np.pi; Q = [np.stack([x0 + r0 * r * np.cos(a), 0 * a + y, z0 + 1.35 * r0 * r * np.sin(a)], 1) for y, r in ((dessous(z0) + .0015, 1.25), (dessous(z0) - .0012, 1.0), (bas + .0012, .66), (bas, .50))]; Q.append(np.array([[x0, bas, z0]])); poser(np.concatenate(Q), tisser(9, 4) + [(27 + j, 27 + (j + 1) % 9, 36) for j in range(9)], 1, np.concatenate([np.repeat([.5, .7, .3, .3], 9), [.3]]))
-for z0, k, r0 in ((.128, .24, .0068), (.128, .76, .0068), (.100, .13, .0074), (.098, .87, .0074), (.066, .15, .0074), (.062, .85, .0074), (-.040, .17, .0078), (-.040, .83, .0078), (-.072, .24, .0074), (-.072, .76, .0074)): barrette(z0, k, r0)
+for z0, k, r0 in ((.128, .24, .0068), (.128, .76, .0068), (.100, .13, .0074), (.098, .87, .0074), (.066, .15, .0074), (.062, .85, .0074), (-.040, .17, .0078), (-.040, .83, .0078), (-.066, .24, .0070), (-.066, .76, .0070)):   # (30/12 : à -0,072, l'évasement des deux derniers sortait derrière le talon, « une pointe noire parasite »)
+     barrette(z0, k, r0)
 
 V, X, A = np.concatenate(V), np.concatenate(X), np.concatenate(A); assert np.isfinite(V).all()
 V[:, 1] += ressort(V[:, 2]) * np.clip((V[:, 1] + .01) / .0212, 0, 1) if False else ressort(V[:, 2]) * doux(V[:, 1], -.02, .012)
@@ -129,10 +130,19 @@ from scipy.ndimage import gaussian_filter1d as f1_; gz_ = np.linspace(.03, zz.ma
 xa_ = f1_(np.array([V[b_, 0].max() for b_ in bz_]), 1.5, mode='nearest'); xi_ = f1_(np.array([V[b_, 0].min() for b_ in bz_]), 1.5, mode='nearest')
 u_ = np.clip(np.abs(V[:, 0] - np.interp(zz, gz_, (xa_ + xi_) / 2)) / np.maximum(np.interp(zz, gz_, (xa_ - xi_) / 2), .008), 0, 1)
 V[:, 1] = np.where(V[:, 1] > .024, .024 + (V[:, 1] - .024) * (1 + DOME * doux(zz, .055, .125) * (1 - .55 * doux(zz, .140, .172)) * (.85 * (1 - u_ ** 2) + .15)), V[:, 1])
+# (30/12, jurys 26 et 27, face au joueur en noir : « bout en coque de chaussure de sécurité », six juges sur six) le dessus suit le profil relevé sur l'image de Bola (la chaussure
+# blanche de profil) : une seule pente, de la languette à une pointe basse. PROFIL_ : part de la longueur depuis la pointe → hauteur du dessus ; le pied s'allonge de `LONG` devant
+ROND = .010; LONG = float(sys.argv[7]) if len(sys.argv) > 7 else 0.; PROF = float(sys.argv[8]) if len(sys.argv) > 8 else 0.
+if PROF > 0:
+    Lz = zz.max() - zz.min(); part_ = (A // 64).astype(int); gp = np.linspace(zz.min(), zz.max(), 90); ht = np.array([V[(np.abs(zz - z) < .004) & (part_ == 0), 1].max() for z in gp]); ht = f1_(ht, 1.5, mode='nearest')
+    f_ = (zz.max() - gp) / Lz; cible = Pch([0, .03, .08, .13, .18, .25, .32, .42], [.0440, .0525, .0615, .0665, .0692, .0735, .0790, ht[np.argmin(np.abs(f_ - .42))]])(np.clip(f_, 0, .42)); cible = np.where(f_ < .42, np.minimum(cible, ht), ht); cible = ht + (cible - ht) * PROF
+    base_ = .0225 + ressort(zz); k2 = np.interp(zz, gp, (cible - .0225 - ressort(gp)) / np.maximum(ht - .0225 - ressort(gp), .004)); m2 = V[:, 1] > base_; V[m2, 1] = (base_ + (V[:, 1] - base_) * k2)[m2]
+    t2 = np.clip((V[:, 1] - base_) / np.maximum(np.interp(zz, gp, cible) - base_, .004), 0, 1); V[:, 2] -= ROND * t2 ** 2 * doux(zz, .128, .166) * m2      # (la pointe recule en montant : un arrondi, plus d'arête au bord du nez)
 # le bout : vu de dessus, un arrondi plein (une superellipse), un peu vers le gros orteil ; chaque tranche est ramenée à cette largeur
 zt_ = V[:, 2]; gz = np.linspace(.096, zt_.max(), 28); m_ = V[:, 1] > .008; bz = [(np.abs(zt_ - z) < .0045) & m_ for z in gz]; dr = np.array([V[b, 0].max() for b in bz]); ga = np.array([V[b, 0].min() for b in bz])
 from scipy.ndimage import gaussian_filter1d as f1; dr, ga = f1(dr, 1.2, mode='nearest'), f1(ga, 1.2, mode='nearest'); tt = np.clip((gz - .100) / (zt_.max() + .0012 - .100), 0, 1); ce = .1715 - .0085 * tt ** 1.4; demi = (dr[1] - ga[1]) / 2 * .95 * np.sqrt(np.maximum(1 - tt ** 1.80, .02)); ce += (dr[1] + ga[1]) / 2 - .1715
 k_ = doux(zt_, .098, .116); mi_, d1, d0_ = (np.interp(zt_, gz, q) for q in ((dr + ga) / 2, (dr - ga) / 2, demi)); c1 = np.interp(zt_, gz, ce); r_ = np.clip(d0_ / np.maximum(d1, .004), .80, 1.55); V[:, 0] += k_ * (c1 + (V[:, 0] - mi_) * r_ - V[:, 0])
+V[:, 2] += LONG * doux(V[:, 2], .015, .150)                                  # (le pied s'allonge entre la voûte et la pointe : les orteils plient au même endroit, à 3 mm près)
 F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); X = X[np.linalg.norm(F, axis=1) > 1e-11]
 def normales(V, X):                                                     # les points posés au même endroit partagent leur lumière, dans un même morceau
     F = np.cross(V[X[:, 1]] - V[X[:, 0]], V[X[:, 2]] - V[X[:, 0]]); n = np.zeros_like(V); [np.add.at(n, X[:, i], F) for i in range(3)]; return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
