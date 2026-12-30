@@ -1054,7 +1054,7 @@ const ACCENT = 1.5; // chacun sa tête : l'écart à la moyenne de la ligue, un 
 const POMMETTE = 0.0012, NEZ_FIN = 0.12, ARETE = 0.0016;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.065, MENTON_COURT = 0;
 const JOUE_PLEINE = 0.0020;
-const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0026, SOURCIL_NEZ = 0.0012, SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
+const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11, SOURCIL_BAS = 0.0026, SOURCIL_NEZ = 0.0012, SOURCIL_ARC = [0.0013, 0.0009], SOURCIL_PLAT = 0.3; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
@@ -1126,7 +1126,12 @@ export function teteStudio(base, A) {
       const n = 24, S = new Float64Array(n).fill(-9); let a = 1, b = 0; deformer(base.cils, dans((p) => { const X = Math.abs(p[0]); a = Math.min(a, X); b = Math.max(b, X); })); const i = (X) => Math.min(n - 1, Math.floor(((X - a) / (b - a || 1)) * n));
       deformer(base.cils, dans((p) => { const k = i(Math.abs(p[0])); S[k] = Math.max(S[k], p[1]); })); return (p) => { const X = Math.abs(p[0]), k = i(X); if (S[k] > -9) { const y = S[k] - 0.0002; /* vers le bord de la paupière : vers le milieu, un éclat de blanc passait au-dessus */ p[1] = y + (p[1] - y) * (0.12 + 0.88 * lisse(X - a, 0, 0.0080) * (0.25 + 0.75 * lisse(b - X, 0, 0.0050))); } };
     })();
-    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.10 + 0.76 * lisse(X, 0.0118, 0.0250)) /* (30/12) plus fin, la tête effilée vers le nez */ + 0.0016 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0011 * arcS.front * (1 - n); { const z = peauZ(X, p[1]); if (z !== null && p[2] > z) { const d = p[2] - z; p[2] = z + (d < 0.0012 ? d : 0.0012 + SOURCIL_PLAT * (d - 0.0012)); } } /* le bord garde son relief : aplati lui aussi, il se découpait en dents dans la peau */ p[0] -= Math.sign(p[0]) * SOURCIL_NEZ * (1 - lisse(X, 0.016, 0.046)); /* (30/12, le jury : « trop écartés ») la tête du sourcil se rapproche du nez */ t(p); });
+    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.10 + 0.76 * lisse(X, 0.0118, 0.0250)) /* (30/12) plus fin, la tête effilée vers le nez */ + 0.0016 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0011 * arcS.front * (1 - n);
+      { // (30/12, les trois juges : « un air fâché, une pointe trop longue ») la tête remonte et le milieu s'arque ; la pointe ne bouge pas : descendue ou raccourcie, la peau la perce
+        const z0 = peauZ(X, p[1]), k = 1 - lisse(X, 0.040, 0.050); p[1] += SOURCIL_ARC[0] * (1 - lisse(X, 0.012, 0.030)) + SOURCIL_ARC[1] * lisse(X, 0.022, 0.036) * (1 - lisse(X, 0.036, 0.050));
+        const z1 = peauZ(X, p[1]); if (z0 !== null && z1 !== null) p[2] += k * (z1 - z0);
+      }
+      { const z = peauZ(X, p[1]); if (z !== null && p[2] > z) { const d = p[2] - z; p[2] = z + (d < 0.0012 ? d : 0.0012 + SOURCIL_PLAT * (d - 0.0012)); } } /* le bord garde son relief : aplati lui aussi, il se découpait en dents dans la peau */ p[0] -= Math.sign(p[0]) * SOURCIL_NEZ * (1 - lisse(X, 0.016, 0.046)); /* (30/12, le jury : « trop écartés ») la tête du sourcil se rapproche du nez */ t(p); });
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0)); };
     return {
