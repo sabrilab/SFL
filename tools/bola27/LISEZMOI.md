@@ -1977,6 +1977,10 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Un pli franc à la taille, des bandes de manche fines, des doigts qui s'affinent** (30/12, jurys 95 et 96, 2 sur 3 chaque fois). Tout est dans `MAILLOT` (`joueur-sculpte.js`) : l'arête du pli est nette là où le tissu
   retombe le plus (le flanc) et se perd vers le ventre et le dos ; trop égale, elle se lisait « une couture ». Les taches grises du maillot blanc sont deux fois plus légères (« ça fait sale »). Au bord du blanc, l'envers
   du tissu s'assombrit peu à peu (`enversD`), plus d'un coup : il laissait des points gris sur le contour. `effile.py <pièces> os.json .08 .20 1.0` affine les doigts vers le bout.
+- **Le short va jusqu'au maillot, le protège-tibia se lit sous la chaussette** (30/12, jury 99, 2 sur 3, écart mince). `hanche.py <pièces> .004` : sous le maillot, le short prend sur les côtés la largeur du maillot ; on ne voit plus
+  de jour clair à la hanche levée. `protege.py <pièces> .0045 .0035` : la plaque a une vraie épaisseur, et les points de la chaussette glissent de part et d'autre de son bord. Garder les normales de la jambe, lissées, et
+  laisser le shader (`BAS`, `sdP`) dessiner le bord : recalculées, elles montrent des stries en biais. `HAUT` (`protege.py`) et `yC - 0.3775` (`BAS`) sont le même nombre.
+  *Perdus avant* : la plaque sans ces points calés (jury 98, 1 sur 3, « une arête torsadée, une corde sous le tissu ») ; le cuir noir plus sombre avec un filet clair à la semelle (jury 97, 1 sur 3, « les lacets se noient dans le noir »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
