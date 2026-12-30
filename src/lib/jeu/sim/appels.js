@@ -5,10 +5,11 @@
 //   · CELUI QU'IL REGARDE PART (regarder, appelVu). Le stick le désigne depuis un quart de seconde, il a de l'espace : il s'y lance. La
 //     passe, elle, le trouvera dans sa course (vision.js).
 //   · IL LA DONNE ET IL VA (donner, passeEtVa). L'espace est libre devant le passeur : il y court deux secondes, prêt à la recevoir.
+//   · IL SE DÉMARQUE (seDemarquer, 30/12). Un adversaire le colle et il y a de la place à deux pas : il y part d'un coup, et il lève la main.
 //
 // Un seul appel à la fois par équipe, jamais le dernier défenseur, et du repos entre deux courses : le reste du temps, chacun tient sa place
 // (ia.js, attaque). Rien n'est tiré au sort ici, sauf l'envie du passeur de l'IA (flux « collectif »).
-import { CORPS as C, BX, LB, sens } from './constantes.js';
+import { CORPS as C, BX, LB, LX, sens } from './constantes.js';
 import { clamp } from './corps.js';
 import { hypot } from './maths.js';
 import { quiVise, servir } from './vision.js';
@@ -21,6 +22,13 @@ export const APPEL = {
   devant: 6,          // m : jusqu'où il va
   libre: 2.3,         // m : personne à moins de ça là où il va
 };
+
+/**
+ * Se démarquer (30/12) : un adversaire à moins de pres (m), de la place à plus de loin (m) ; il y va à vite (m/s) pendant court (s), puis repos (s) ;
+ * sa place est à bord (m) de la touche au moins : l'élan le portait de l'autre côté de la ligne. Il ne part pas du côté de celui qui le marque
+ * (fuit : le cosinus entre les deux, au plus) : ils couraient collés l'un à l'autre, 33 fois sur 24 matchs, 17 ainsi, 22 avant ces départs.
+ */
+export const DEMARQUE = { pres: 2.2, loin: 1.8, vite: 6.6, court: [0.55, 1.1], repos: 2.2, bord: 1.2, fuit: 0.35 };
 
 /** Dix fois par seconde : qui le stick du porteur désigne (équipe e, entrée it). */
 export function regarder(m, e, it) {
@@ -78,4 +86,29 @@ export function passeEtVa(m, j) {
   }
   if (hypot(A.x - j.p.x, A.z - j.p.z) < 1) { j.va = null; return null; }
   return A;
+}
+
+/** Il court déjà pour l'avoir : le porteur le regarde, il part dans le dos de la défense, ou il se démarque. */
+const lance = (m, o) => (o.vu && m.t < o.vu.t) || (o.prof && m.t < o.prof.t) || (o.demarque && m.t < o.demarque.t);
+/**
+ * (30/12, lot 51) IL SE DÉMARQUE. Un adversaire à portée de bras, et de la place un peu plus loin : il y va d'un coup, quelques appuis à fond, puis
+ * il reprend son souffle. Avant, il y allait au petit trot, le temps que l'autre suive : sa place était libre, lui non. Un seul à la fois par
+ * équipe. a : l'espace que son appel a trouvé (ia.js, appel) ; p : le porteur ; pres : l'adversaire le plus proche (m).
+ * Rend { x, z, vmax, t }, ou null. (Mesuré, tools/jeu-banc.ts, « IA collective » : libre en 1,5 s 160 fois sur 160, 107 avant.)
+ */
+export function seDemarquer(m, j, p, a, pres) {
+  const D = DEMARQUE, F = j.demarque;
+  if (F && m.t < F.t) return F;
+  if (F) { j.demarque = null; j.demarqueRepos = m.t + D.repos; }
+  if (!a || !p || p.e !== j.e || pres > D.pres || m.t < (j.demarqueRepos ?? -9)) return null;
+  const x = clamp(a.x, D.bord - LX, LX - D.bord), d = hypot(x - j.p.x, a.z - j.p.z);
+  if (d < D.loin) return null;
+  for (const o of m.joueurs) {
+    if (o === j || o.absent) continue;
+    if (o.e === j.e) { if (lance(m, o)) return null; continue; }
+    // (il s'en va de celui qui le marque : pas vers lui, ni avec lui, ils couraient l'un contre l'autre)
+    const ox = o.p.x - j.p.x, oz = o.p.z - j.p.z, l = hypot(ox, oz);
+    if (l < D.pres && ox * (x - j.p.x) + oz * (a.z - j.p.z) > D.fuit * l * d) return null;
+  }
+  return (j.demarque = { x, z: a.z, vmax: D.vite, t: m.t + clamp(d / 5, D.court[0], D.court[1]) });
 }
