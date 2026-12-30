@@ -1919,6 +1919,12 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   *Les noirs* : hors du stade ils perdent la teinte de la lampe (bloc `nb`, `matiere`).
   - *Le banc photo* : hors d'un match, toujours `STADE.value = 0.4` (comme `avatar-apercu.js`). À 1, les noirs et la peau partent plus chauds pour l'image du stade, qui n'est pas là : tout sort brun et dur.
   - *Essayé et perdu* : la lumière des bras et des jambes moins contrastée (puissance 0,62) et les noirs éclaircis de 35 % (59, 1 sur 3 : « terre cuite », « un short délavé »).
+- **La peau nuancée et le bracelet éponge** (30/12, jury 62 : 3 sur 3). *Mesuré sur l'image* : la peau y pâlit au jour (saturation 0,42) et se colore à l'ombre (0,55 à 0,62) ; la nôtre gardait 0,48 partout, « un orange
+  uniforme ». La dernière ligne de lumière de la peau du corps suit maintenant cette courbe ; sous la rotule, au coude et aux jointures, le sang se voit.
+  *Le bracelet* : noir, au poignet droit des joueurs en noir dont le numéro donne 1 modulo 3 (`uPoignet`, `plaqueDos().n`), comme le joueur en noir de l'image. Pas un maillage de plus : 5 mm de relief
+  dans le nuanceur de la peau, entre x = 0,618 et 0,670 au repos ; plus bas, il se tord sur la base du pouce.
+  - *Essayé et perdu* (61, 0 sur 3) : la chaussure en une seule pente de la pointe à la languette (`pente.py`, mesurée sur la chaussure blanche de l'image). Troisième fois qu'un bout plus bas perd : « un coin »,
+    « la chaussure plate dont le client se plaint ». Le bout reste rond et plein.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
