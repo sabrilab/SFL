@@ -360,16 +360,22 @@ async function bancGardien() {
     // (23/12, au soir : la même règle des deux côtés. Un pas qui le décolle moins de 0,2 s avant qu'il ne coure, c'est sa course qui part : 5,2 cm à 1,34 m/s, en se retournant)
     const compter = (t: number) => { while (lance.length && t - lance[0].t >= 0.2) { const a = lance.shift()!; if ((courait[a.i] ?? -9) > a.t) envol = Math.max(envol, a.lo); else if (a.lo > pire) { pire = a.lo; pireOu = a.ou; } } };
     jouer(M, persos, 100 * 60, null, (k, Mm, anims) => {
-      if (Mm.phase !== 'jeu' || k < 30 || k % 2) return;
+      if (Mm.phase !== 'jeu' || k < 30) return;
+      // sa vitesse se lit à chaque image (30/12), ses semelles une sur deux : un pas de côté lancé à 1,42 m/s le temps d'une seule image, celle qu'on sautait,
+      // passait pour de la marche (4,3 cm, graine 42, 44,4 s)
+      for (const j of Mm.joueurs) {
+        if (!j.gardien || AU_SOL(j)) continue;
+        // (23/12 : son petit saut avant une frappe, et la course au-delà de 1,4 m/s, le décollent pour de bon : 8 cm au plus ; 7,2 cm une fois en deux matchs, en lançant sa course)
+        const v = Math.hypot(j.v.x, j.v.z); if (v > 1.4) courait[j.i] = Mm.t;
+        // (24/12 : il s'élance vers une balle de corner, 2,4 m/s, et un autre corps le freine en pleine foulée : 9,9 cm à 1,9 m/s, deux images. C'est encore sa course)
+        if (v > 2.2) vite[j.i] = Mm.t;
+      }
+      if (k % 2) return;
       compter(Mm.t);
       for (const j of Mm.joueurs) {
         if (!j.gardien || AU_SOL(j)) continue;
         persos[j.i].semelle(sem);
         const lo = Math.min(sem[0], sem[1]), hi = Math.max(sem[0], sem[1]);
-        // (23/12 : son petit saut avant une frappe, et la course au-delà de 1,4 m/s, le décollent pour de bon : 8 cm au plus ; 7,2 cm une fois en deux matchs, en lançant sa course)
-        if (Math.hypot(j.v.x, j.v.z) > 1.4) courait[j.i] = Mm.t;
-        // (24/12 : il s'élance vers une balle de corner, 2,4 m/s, et un autre corps le freine en pleine foulée : 9,9 cm à 1,9 m/s, deux images. C'est encore sa course)
-        if (Math.hypot(j.v.x, j.v.z) > 2.2) vite[j.i] = Mm.t;
         if (j.saute || Mm.t - (courait[j.i] ?? -9) < 0.2) { if (process.env.BANC_DETAIL && lo > 0.055) console.log('  envol', g, Mm.t.toFixed(2), j.i, (100 * lo).toFixed(1), 'cm à', Math.hypot(j.v.x, j.v.z).toFixed(2), 'm/s', anims[j.i].diag.etat, anims[j.i].geste ?? '', j.saute ? 'saut ' + (Mm.t - j.saute.t).toFixed(2) : ''); if (Mm.t - (vite[j.i] ?? -9) < 0.1) envolVite = Math.max(envolVite, lo); else envol = Math.max(envol, lo); enfonce = Math.min(enfonce, lo); continue; } // (il court, ou il ralentit : la foulée a encore une phase en l'air)
         bas.push(lo); haut.push(hi); enfonce = Math.min(enfonce, lo);
         (parGeste[j.g?.nom ?? (Math.hypot(j.v.x, j.v.z) > 0.3 ? 'en mouvement' : 'en place')] ??= []).push(lo);
