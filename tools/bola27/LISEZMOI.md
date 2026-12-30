@@ -2142,6 +2142,15 @@ Rien à voir au compteur, sur 64 matchs : 43 premières touches par match, gard�
 
 **Le banc** (`tools/jeu-banc-contacts.ts`) : « Aucun pied dans la balle » passe de 2 % des images à 1 % au plus, et « Rien ne la traverse », nouveau, 7 fois par minute au plus ; les deux à juger sur trois matchs au moins (`--graines=31,33,35` puis `32,34,36`). `tools/jeu-banc.ts`, « L'ordinateur tente des gestes techniques », nouveau : 6 par match de 2 min 30 au moins (4,8 avant, 7,8 maintenant, dix matchs). Et le gardien (`tools/jeu-banc-gestes.ts`, « pieds au sol hors plongeon ») : sa vitesse se lit à chaque image au lieu d'une sur deux, les limites n'ont pas bougé ; un pas de côté à 1,42 m/s le temps d'une image sautée passait pour de la marche (4,3 cm, graine 42).
 
+### Marqué de près, il part d'un coup (30/12/2026, plus tard encore)
+
+Un joueur sans la balle, collé par son marqueur, trouvait bien une place libre à deux pas, mais il y allait au petit trot : l'autre suivait, la place était libre, lui non. Il y part maintenant en quelques appuis à fond (6,6 m/s, une demi-seconde à une seconde), puis il souffle deux secondes ; un seul à la fois par équipe (`sim/appels.js`, `seDemarquer`, `DEMARQUE` ; appelé par `attaque`, `sim/ia.js`). Il lève la main et la demande, comme ceux qui partent dans le dos de la défense (`rendu/vie.js`, `lance`). **Libre une seconde et demie plus tard : 160 fois sur 160, 107 avant** (`tools/jeu-banc.ts`, « IA collective », la situation « appels » jouée 160 fois au lieu de 8). Sur 96 matchs de l'ordinateur contre 96 de la version d'avant : autant de passes reçues, de tirs, de gestes et de buts aux écarts du hasard près ; 3,5 contrôles manqués sur 100 au lieu de 4,8.
+
+Mesuré le même soir, et laissé tel quel :
+- celui qui va presser change de cap et revient (plus de 2 m, en moins de 0,9 s) 2 ou 3 fois par minute pour les huit joueurs réunis : il suit la balle ;
+- les coudes en courant sont pliés de 78 à 100° au petit trot, de 84 à 103° au sprint, comme chez un coureur ;
+- un pied encore dans la balle : 22 fois sur six matchs d'une minute, chacune avec sa cause (la passe du pied gauche quand elle est contre la jambe droite posée, `controlerDedans` qui raccourcit la sortie d'un contrôle en l'air au bord de la ligne pendant que le corps continue, un tacle glissé, le clip `stall`).
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
