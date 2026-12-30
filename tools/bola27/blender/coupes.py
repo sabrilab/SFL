@@ -217,15 +217,15 @@ def epais(r, fin, gros):
     return r.uniform(fin + .72 * (gros - fin), gros) if r.random() < .34 else r.uniform(fin, fin + .46 * (gros - fin))
 def boucle(t, n=5000, graine=5):
     """De grosses mèches souples et ondulées, rangées depuis l'épi, qui avancent et retombent au bord du front ; dégradées sur les côtés (l'image de Bola)."""
-    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0095 + .0055 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
+    r = np.random.default_rng(graine); T = arbre(t); f = lambda x, y, z: (.0072 + .0036 * lisse(y, .175, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, .126, .160)
     P, _ = semer(t, 105, lambda x, y, z: dessus(x, y, z) * (y > .146 - .012 * lisse(-z, 0, .05)), graine, .0128); L = [calotte(t, f)]
     for p in P:
         J = repere(p); e = .66 + .34 * float(lisse(J[1], .140, .172)); av = float(lisse(J[2], .020, .070)); o, g = r.uniform(0, 6.28), r.uniform(.42, .66)
         def sens(K, u, o=o, g=g): dx, dz = K[0], K[2] + .030; h = np.hypot(dx, dz) + 1e-6; q = g * math.sin(o + 10. * u); c, i = math.cos(q), math.sin(q); return ((dx * c - dz * i) / h, -.30, (dx * i + dz * c) / h)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .054) * e * (1 - .22 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0098 + .0080 * k * (1 + .35 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=epais(r, .0060, .0112) * e, bout=.18, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
+        L.append(coiffer(T, p, sens, r.uniform(.036, .048) * e * (1 - .30 * av), lambda u, e=e, k=r.uniform(.8, 1.25), av=av, o=o: e * (.0074 + .0058 * k * (1 + .10 * av) * math.sin(math.pi * min(1, .16 + .78 * u))), 15, rayon=epais(r, .0054, .0098) * e, bout=.22, bas=.126 + .022 * av - .020 * float(lisse(-J[2], .02, .05))))
     for p in [q for q in P if np.hypot(repere(q)[0], repere(q)[2] + .036) < .026 and repere(q)[1] > .15]:                                # l'épi : quelques mèches le traversent, plus de crâne lisse
         o = r.uniform(0, 6.28); sens = lambda K, u, o=o: (.75 * math.sin(o + 9 * u) - 6 * K[0], -.12, 1.)
-        L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0150 + .0050 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=epais(r, .0062, .0104), bout=.20, bas=.126))
+        L.append(coiffer(T, p, sens, r.uniform(.040, .050), lambda u, k=r.uniform(.9, 1.2): .0112 + .0040 * k * math.sin(math.pi * min(1, .16 + .78 * u)), 15, rayon=epais(r, .0062, .0104), bout=.20, bas=.126))
     return lames('boucle', t, L[0], L[1:], .74)
 def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
