@@ -9,7 +9,7 @@
 //
 // Un seul appel à la fois par équipe, jamais le dernier défenseur, et du repos entre deux courses : le reste du temps, chacun tient sa place
 // (ia.js, attaque). Rien n'est tiré au sort ici, sauf l'envie du passeur de l'IA (flux « collectif »).
-import { CORPS as C, BX, LB, sens } from './constantes.js';
+import { CORPS as C, BX, LB, LX, sens } from './constantes.js';
 import { clamp } from './corps.js';
 import { hypot } from './maths.js';
 import { quiVise, servir } from './vision.js';
@@ -23,8 +23,11 @@ export const APPEL = {
   libre: 2.3,         // m : personne à moins de ça là où il va
 };
 
-/** Se démarquer (30/12) : un adversaire à moins de pres (m), de la place à plus de loin (m) ; il y va à vite (m/s) pendant court (s), puis repos (s). */
-export const DEMARQUE = { pres: 2.2, loin: 1.8, vite: 6.6, court: [0.55, 1.1], repos: 2.2 };
+/**
+ * Se démarquer (30/12) : un adversaire à moins de pres (m), de la place à plus de loin (m) ; il y va à vite (m/s) pendant court (s), puis repos (s) ;
+ * sa place est à bord (m) de la touche au moins : l'élan le portait de l'autre côté de la ligne.
+ */
+export const DEMARQUE = { pres: 2.2, loin: 1.8, vite: 6.6, court: [0.55, 1.1], repos: 2.2, bord: 1.2 };
 
 /** Dix fois par seconde : qui le stick du porteur désigne (équipe e, entrée it). */
 export function regarder(m, e, it) {
@@ -97,8 +100,8 @@ export function seDemarquer(m, j, p, a, pres) {
   if (F && m.t < F.t) return F;
   if (F) { j.demarque = null; j.demarqueRepos = m.t + D.repos; }
   if (!a || !p || p.e !== j.e || pres > D.pres || m.t < (j.demarqueRepos ?? -9)) return null;
-  const d = hypot(a.x - j.p.x, a.z - j.p.z);
+  const x = clamp(a.x, D.bord - LX, LX - D.bord), d = hypot(x - j.p.x, a.z - j.p.z);
   if (d < D.loin) return null;
   for (const o of m.joueurs) if (o !== j && o.e === j.e && lance(m, o)) return null;
-  return (j.demarque = { x: a.x, z: a.z, vmax: D.vite, t: m.t + clamp(d / 5, D.court[0], D.court[1]) });
+  return (j.demarque = { x, z: a.z, vmax: D.vite, t: m.t + clamp(d / 5, D.court[0], D.court[1]) });
 }
