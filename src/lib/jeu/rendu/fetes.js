@@ -46,7 +46,7 @@ import { courbe } from '../sim/figures.js';
 import { creerPrises } from './fetes-duo.js';
 import { creerMembres } from './membres.js';
 import { poseNeuve } from './pose.js';
-import { ENSEMBLE, sauter } from './saut-ensemble.js';
+import { sauter } from './saut-ensemble.js';
 
 const DEG = Math.PI / 180, PAS = 1 / 120, clamp = THREE.MathUtils.clamp;
 const lisse = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
@@ -296,7 +296,7 @@ export function creerCorpsFete(pose) {
   const jambes = { S: null, O: null };
   for (const r of ROLES) jambes[r] = { i: 0, sg: 1, fen: [], leve: 0, A: V(), pole: V(), q: Q(), H: V() };
   const paumes = { S: [], O: [] }, M = V(), coude = V();
-  const rame = { M: V() }, SE = { w: 0, y: 0, sous: 0, vole: 0 };
+  const rame = { M: V() }, SE = { w: 0, y: 0, pied: 0, recule: 0, talon: 0, vole: 0, place: 0 };
   const mains = [0, 0], formes = [0, 0]; // (ce que font ses doigts, à gauche et à droite : rendu/doigts.js ; et de combien chaque main prend la forme de la fiche)
   let D = null, F = null, t = 0, pos = null, c = 1;
 
@@ -377,7 +377,7 @@ export function creerCorpsFete(pose) {
     P.hanches.set(c * k * l(F.bassin, 2), k * l(F.bassin, 1) + 0.004 * souffle, k * v * l(F.bassin, 3));
     // (29/12) ils sautent ensemble : son bassin revient entre ses deux pieds, comme eux reviennent sous lui (plus bas). Resté du côté de sa
     // réception (sept centimètres pour la volte), il entrait dans la cuisse du copain venu le serrer de ce côté-là
-    if (gl.saute) P.hanches.x *= 1 - sauter(gl.saute, SE).place;
+    if (gl.saute) P.hanches.x *= 1 - sauter(gl.saute, SE, 1).place;
     P.bl = c * l(F.hanches, 1) * DEG; P.bt = l(F.hanches, 2) * DEG; P.br = c * l(F.hanches, 3) * DEG;
     P.tl = k0 * l(F.thorax, 1) * DEG; P.tt = (l(F.thorax, 2) - 2.2 * souffle) * DEG; P.tr = k0 * l(F.thorax, 3) * DEG;
     // la tête : vers nous (70° du buste au plus)
@@ -403,10 +403,15 @@ export function creerCorpsFete(pose) {
     }
     // (24/12) les siens sont là : il saute avec eux, sur la même horloge (rendu/saut-ensemble.js) ; (25/12) les pieds écartés de sa réception
     // reviennent sous lui au premier saut
-    if (gl.saute && sauter(gl.saute, SE).place > 0) for (const r of ROLES) { const L = jambes[r], x = L.sg * SERRE * k; if (L.A.x * L.sg > SERRE * k) L.A.x += (x - L.A.x) * SE.place; L.A.z += (clamp(L.A.z, -0.05 * k, 0.05 * k) - L.A.z) * SE.place; }
+    if (gl.saute && sauter(gl.saute, SE, 1).place > 0) for (const r of ROLES) { const L = jambes[r], x = L.sg * SERRE * k; if (L.A.x * L.sg > SERRE * k) L.A.x += (x - L.A.x) * SE.place; L.A.z += (clamp(L.A.z, -0.05 * k, 0.05 * k) - L.A.z) * SE.place; }
     if (gl.saute && SE.w > 0) {
-      const dy = SE.y - ENSEMBLE.plie * SE.w * SE.sous; P.hanches.y += dy;
-      for (const r of ROLES) { const L = jambes[r], eps = J[L.i].eps; L.H.y += dy; L.A.y += SE.y; L.q.multiply(q0.setFromAxisAngle(AXE_Y, eps)).multiply(q0.setFromAxisAngle(AXE_X, ENSEMBLE.pointe * SE.vole * DEG)).multiply(q0.setFromAxisAngle(AXE_Y, -eps)); }
+      // (31/12) le talon se lève autour de la pointe, posée ou en l'air ; ses jambes se replient derrière lui
+      P.hanches.y += SE.y * k;
+      for (const r of ROLES) {
+        const L = jambes[r], I = J[L.i], eps = I.eps; L.H.y += SE.y * k; w.copy(I.avant).applyQuaternion(L.q).add(L.A);
+        L.q.multiply(q0.setFromAxisAngle(AXE_Y, eps)).multiply(q0.setFromAxisAngle(AXE_X, SE.talon * DEG)).multiply(q0.setFromAxisAngle(AXE_Y, -eps));
+        L.A.copy(w).sub(w.copy(I.avant).applyQuaternion(L.q)); L.A.y += SE.pied * k; L.A.z -= SE.recule * k;
+      }
     }
     pose.poser(P);
     // (25/12) l'autre, tel qu'il est : ses jambes autour de lui, puis ses mains

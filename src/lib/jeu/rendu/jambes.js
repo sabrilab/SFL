@@ -1084,7 +1084,9 @@ export function creerJambes(perso) {
       // (le pas suit son propre trajet : ni l'écart du genou, ni celui des deux jambes. Compté dans son élan, l'écart s'ajoutait à chaque image et lançait le
       // pied loin de sa place, jusqu'à la poitrine quand le jeu ralentit après un but)
       v3.copy(P.retenu ? P.sans : P.out); v3.x -= P.hx; v3.z -= P.hz;
-      if (dt > 0) P.vA.copy(v3).sub(P.prec).multiplyScalar(1 / dt); else P.vA.set(0, 0, 0);
+      // (31/12) sa vitesse se lit sur 2,5 ms au moins : entre deux images presque au même instant (les films d'essai redessinent sans avancer le temps), un
+      // écart d'un millimètre en faisait mille mètres par seconde, et le pied partait à hauteur de poitrine
+      if (dt > 0) P.vA.lerp(v1.copy(v3).sub(P.prec).multiplyScalar(1 / dt), Math.min(1, dt / 0.0025)); else P.vA.set(0, 0, 0);
       P.vit = Math.hypot(P.vA.x, P.vA.z); P.prec.copy(v3);
       diag.tenus[P.i] = P.sol; diag.pas[P.i] = P.u; diag.semelle[P.i] = bas(P, P.out, P.qOut) - y0;
     }
