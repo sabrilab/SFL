@@ -263,7 +263,7 @@ export function creerJambes(perso) {
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
-      eK: 0, eG: 0, eX: 0, eZ: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes)
+      eK: 0, eG: 0, eX: 0, eZ: 0, hx: 0, hz: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes ; hx, hz : cet écart, à cette image)
       cote: false, cx: 0, cz: 0, contour: 0, // (le côté par où il contourne l'autre jambe, et de combien : contourner)
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, retard: 0, tard: 0, garde: false, finDans: null, dessus: 0, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
@@ -1081,9 +1081,11 @@ export function creerJambes(perso) {
       // ombres étaient à 13 cm des pieds, à plus de 35 une fois sur dix, et les joueurs flottaient au-dessus de l'herbe.
       P.haut.updateMatrixWorld(true);
       if (P.rase && !P.sol && P.wC <= 0 && bas(P, P.out, P.qOut) - y0 < 0.02) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }
-      const cheville = P.retenu ? P.sans : P.out; // (le pas suit son propre trajet, pas l'écart du genou)
-      if (dt > 0) P.vA.copy(cheville).sub(P.prec).multiplyScalar(1 / dt); else P.vA.set(0, 0, 0);
-      P.vit = Math.hypot(P.vA.x, P.vA.z); P.prec.copy(cheville);
+      // (le pas suit son propre trajet : ni l'écart du genou, ni celui des deux jambes. Compté dans son élan, l'écart s'ajoutait à chaque image et lançait le
+      // pied loin de sa place, jusqu'à la poitrine quand le jeu ralentit après un but)
+      v3.copy(P.retenu ? P.sans : P.out); v3.x -= P.hx; v3.z -= P.hz;
+      if (dt > 0) P.vA.copy(v3).sub(P.prec).multiplyScalar(1 / dt); else P.vA.set(0, 0, 0);
+      P.vit = Math.hypot(P.vA.x, P.vA.z); P.prec.copy(v3);
       diag.tenus[P.i] = P.sol; diag.pas[P.i] = P.u; diag.semelle[P.i] = bas(P, P.out, P.qOut) - y0;
     }
     diag.bassin = e.bassin;
@@ -1433,9 +1435,10 @@ export function creerJambes(perso) {
    * (il va toucher la balle, il se pose, les deux sont posés), les genoux le donnent : ils s'ouvrent autour de la jambe, le pied n'en sait rien.
    */
   function ecarterJambes(FG, dt) {
-    const [A, B] = pieds, L = COTE.libre, libre = (P) => !P.sol && P.wC <= 0.4 && !(FG && (FG.auBallon(P.i) || FG.contact(P.i))), la = libre(A), lb = libre(B), r = Je.r;
+    const [A, B] = pieds, L = COTE.libre, libre = (P) => !P.sol && P.wC <= 0.4, la = libre(A), lb = libre(B), r = Je.r;
     let ga = 0, gb = 0, w = 0; Je.tu += dt;
-    if (e.libre >= 1) {
+    // (un dribble, une passe, une frappe ont leur chemin écrit autour de la balle : l'écart y poussait le pied dedans ; ils le rendent)
+    if (e.libre >= 1 && !FG) {
       genouPrevu(A); genouPrevu(B); plusPres(A.out, Je.k[0], B.out, Je.k[1]);
       const hu = Math.hypot(r.x, r.z), a = Math.atan2(r.x, r.z), ta = Je.t[0], tb = Je.t[1];
       if (Je.tu > 0.08) Je.u = hu > 0.02 ? a : Math.atan2(A.H.x - B.H.x, A.H.z - B.H.z); else if (hu > 0.02) Je.u = angle(Je.u + clamp(angle(a - Je.u), -COTE.tourne * dt, COTE.tourne * dt));
@@ -1452,9 +1455,9 @@ export function creerJambes(perso) {
     }
     for (const P of pieds) {
       P.eG += clamp((P === A ? ga : gb) - P.eG, -COTE.ouvre * dt, COTE.ouvre * dt);
-      if (P.sol) { P.eK = 0; continue; } // (posé : sa place compte déjà l'écart)
+      if (P.sol) { P.prec.x += P.hx; P.prec.z += P.hz; P.eK = P.hx = P.hz = 0; continue; } // (posé : sa place compte déjà l'écart)
       P.eK = glisser(P, P === A ? (la ? w * (lb ? 0.5 : 1) : 0) : lb ? w * (la ? 0.5 : 1) : 0, dt);
-      if (P.eK > 0) { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.out.x += P.eX * k; P.out.z += P.eZ * k; }
+      { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.hx = P.eX * k; P.hz = P.eZ * k; P.out.x += P.hx; P.out.z += P.hz; }
     }
   }
   /** L'écart du pied en l'air, à cette image, s'il va vers k. */

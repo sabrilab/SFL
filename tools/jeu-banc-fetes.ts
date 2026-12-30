@@ -173,7 +173,8 @@ async function corps() {
   const articulations = creerArticulations(), T = { n: 0, poignet: 0, bras: 0, pireP: 0, pireB: 0 }, tordus: { e: number; ou: string }[] = []; // (26/12) les bras, dans la mêlée
   // (26/12 : douze fêtes, pas quatre, une seule faisait pencher le compte ; 30/12 : douze buts différents, et non plus quatre joués trois fois : quand
   // l'un des quatre tombait loin des copains, un quart des images manquait)
-  for (let graine = 1; graine <= 12; graine++) {
+  // (30/12, le soir : trente-six buts ; sur douze, un seul saut où deux cuisses se touchent faisait échouer le contrôle, les limites n'ont pas bougé)
+  for (let graine = 1; graine <= 36; graine++) {
     const nom = (['volte', 'ciel', 'rage'] as const)[graine % 3];
     const m = but(graine, nom), e = graine % 4 < 2 ? 0 : 1, eux = m.joueurs.filter((o: Any) => o.e === e && !o.gardien && !o.absent).map((o: Any) => o.i), avant = new Map<string, V3>(), chemin = new Map<string, number>();
     let vu = false;

@@ -51,6 +51,8 @@ export const TIRS = {
   pique: { surface: 'sous', T: [0.14, 0.18, 0.28], Tia: [0.18, 0.23, 0.33], arret: 0.21, ici: [0.1, 0.44], jeu: [0.13, 0.18, 0.1], allure: [0.72, 0.2], garde: 0.35, apres: [0.18, 0.7], appui: [0.28, 0.08], tourne: [0.4, 0] },
   // la frappe à ras de terre : penché dessus, le pied d'appui à sa hauteur
   ras: { surface: 'coudepied', T: [0.17, 0.2, 0.3], Tia: [0.21, 0.26, 0.35], arret: 0.25, ici: [0.12, 0.46], jeu: [0.13, 0.13, 0.1], allure: [0.88, 0.8], garde: 0.35, apres: [0.27, 0.78], appui: [0.3, 0.07], tourne: [0.5, 0.08] },
+  // (30/12, lot 52) le pointu : la balle devant lui, au bout du pied ; la jambe part sans s'armer, il ne ralentit presque pas
+  pointu: { surface: 'pointe', T: [0.09, 0.15, 0.31], Tia: [0.13, 0.19, 0.35], arme: 0.06, arret: 0.16, ici: [0.09, 0.52], jeu: [0.13, 0.2, 0.14], allure: [0.95, 0.5], garde: 0.55, apres: [0.18, 0.92], appui: [0.27, 0.18], tourne: [0.25, 0] },
   // l'extérieur : la balle un peu à l'intérieur du pied, le genou qui rentre
   exterieur: { surface: 'exterieur', T: [0.16, 0.2, 0.3], Tia: [0.2, 0.25, 0.35], arret: 0.24, ici: [0.05, 0.48], jeu: [0.11, 0.13, 0.1], allure: [0.9, 0.6], garde: 0.55, apres: [0.27, 0.85], appui: [0.31, 0.15], tourne: [0.4, 0.12] },
   // les centres : le pied passe sous la balle, il se penche en arrière, la jambe croise haut devant lui
@@ -189,7 +191,7 @@ export function choisirTir(j, b, cible, commande, humain, attente = 0, mini = 0,
           const lx = fx * ch - fz * sh - ((B.x - j.p.x) * ch - (B.z - j.p.z) * sh - c * Q.x), lz = fx * sh + fz * ch - ((B.x - j.p.x) * sh + (B.z - j.p.z) * ch - Q.z);
           A = appuiPour(xO, cad, app, 0.5 * (s0 + vn), T, hypot(lx + c * 0.09, lz)); k += 0.6 * A.cout;
           // (la jambe qui frappe doit avoir le temps de partir derrière : encore au sol, il lui faut un septième de seconde)
-          const quitte = xS < app ? (app - xS) / cad : xS > 0.86 ? (1 - xS + 0.12) / cad : 0, manque = Math.max(0, quitte + 0.12 - T);
+          const quitte = xS < app ? (app - xS) / cad : xS > 0.86 ? (1 - xS + 0.12) / cad : 0, manque = Math.max(0, quitte + (F.arme ?? 0.12) - T);
           k += 8 * manque;
       }
       // (possible et assez facile : il part, au rythme le plus proche du bon ; sinon, le moins loin d'être possible dit où aller)

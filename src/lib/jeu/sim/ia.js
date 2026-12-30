@@ -53,6 +53,7 @@ import { atan2, cos, exp, hypot, sin } from './maths.js';
 import { USURE } from './usure.js';
 import { allerLaPrendre, avanceSur, detour, rencontrer, rouleAuSol, venir, virage } from './vision.js';
 import { appelVu, passeEtVa, seDemarquer } from './appels.js';
+import { POINTU, serre } from './tir-choix.js';
 import { horsDuCoup, longerBattu } from './elimine.js';
 import { balleHaute, CENTRE, defendreHaute, dejaDessus } from './centres.js';
 
@@ -1166,13 +1167,15 @@ function frapperIA(m, j, it, xg) {
   const sorti = g && Math.abs(g.p.z - zb) > 2.4;
   let a;
   if (sorti && dBut > 5 && dBut < 12) a = { type: 'lobFrappe', p: 0.45, x: x * 0.6 };
+  // (30/12, lot 52) un adversaire sur lui, le but tout près : le pointu, une fois sur deux, comme au futsal (sim/tir-choix.js)
+  else if (dBut < POINTU.loin && serre(m, j) < POINTU.pres && rng.u() < 0.5) a = { type: 'frappe', pointu: true, p: 0.8, x, y: 0.15 + rng.u() * 0.3 };
   else if (Math.abs(j.p.x) > 2.2 && dBut > 5.5 && dBut < 12 && x * j.p.x < 0) a = { type: 'finesse', p: 0.5 + rng.u() * 0.3, x: -Math.sign(j.p.x) * (0.7 + rng.u() * 0.6), y: 0.5 + rng.u() * 0.8 };
   else if (dBut < 8 && rng.u() < 0.5) a = { type: 'frappe', ras: true, p: 0.8, x, y: 0.15 };
   else a = { type: 'frappe', p: 0.45 + rng.u() * 0.4, x, y: 0.3 + rng.u() * 1.1 };
   // (l'élan) deux crans de jauge : l'IA arme sa frappe à fond, elle part surpuissante
   if (ELAN.actif && a.type === 'frappe' && !a.ras && m.elan[j.e] >= ELAN.frappe.cout) a.p = 0.9;
   it.action = a;
-  compter(m, a.type + (a.ras ? 'Ras' : ''));
+  compter(m, a.type + (a.ras ? 'Ras' : a.pointu ? 'Pointu' : ''));
   void xg;
 }
 
