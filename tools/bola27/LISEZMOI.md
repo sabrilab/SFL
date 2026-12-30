@@ -2045,6 +2045,12 @@ Toujours « dans une petite surface, pour s'en tirer ». Dos au but, un adversai
 
 **L'école** : une leçon peut commencer dos au but (`dos` dans `FACONS`, `sim/ecole.js`). **Le banc** : « Dos au but, il roule autour de lui » (`tools/jeu-banc-duels.ts`), des deux équipes.
 
+**Sans rien demander, le stick seul** (`tournerAutour`, `sim/elimine.js`, appelé par `sim/monde.js` pour le joueur tenu seulement) : la touche qui le retourne partait tout droit, dans les pieds de celui qu'il a dans le dos. Sur 240 situations au hasard (collé de 0,75 à 1,4 m, arrêté ou au pas, le stick vers lui, à 20° ou à 45°), balle gardée 72 fois sur 100 et l'autre passé 20 fois ; pile vers lui, une fois sur deux et jamais. Il part maintenant à côté de lui, à 66° (`AUTOUR.angle`), corps et balle ensemble, du côté où il y a le moins à tourner (l'autre s'il y manque de terrain ou s'il y a quelqu'un) ; l'autre passé, 0,9 s après au plus tard, ou dès que le stick change d'avis, il va où le stick le demande. 96 fois sur 100, et passé 73 fois. Lancé (au-delà de 1,8 m/s), rien ne change. Un détour recalculé à chaque pas faisait pire (61 sur 100) : la balle recevait une touche à chaque fois. Le banc : « Dos au but, au stick seul ».
+
+**Le banc de la défense** (`tools/jeu-banc-defense.ts`) juge maintenant les places à un coup franc sur trois matchs au lieu de deux, et les frappes contrées sur neuf au lieu de trois ; les limites n'ont pas bougé. Sur trois matchs, une quarantaine de frappes, la part contrée va de 3 à 20 % par hasard (14 et 13 % sur 80 matchs, avant et après ce lot).
+
+**La largeur de l'attaque en place** (`tools/jeu-banc-frappes.ts`) est jugée sur seize matchs au lieu de huit, mêmes limites : sur huit, le retournement au stick donnait 66 % pour 68 demandés, alors que sur vingt-quatre autres matchs elle ne bouge pas (70 % avant, 71 % après).
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

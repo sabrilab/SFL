@@ -16,7 +16,7 @@
 //   · Celui qui l'a éliminé repart plus vite que d'habitude pendant une demi-seconde (ELANCE, corps.js).
 //
 // Pur : ni three, ni DOM ; les maths de maths.js (le jeu en ligne).
-import { ELANCE } from './constantes.js';
+import { ELANCE, LX } from './constantes.js';
 import { acos, atan2, cos, hypot, sin } from './maths.js';
 import { clamp, enrouler, lancerGeste, tomber } from './corps.js';
 import { courbe, duDepart, planifier, vuDuCorps } from './figures.js';
@@ -462,6 +462,48 @@ export const horsDuCoup = (o) => (battu(o) ? Math.max(0, o.g.donnees.F.revient -
 const asin = (x) => Math.PI / 2 - acos(x);
 /** Passer à côté de celui qu'on vient de battre : dès pres (m) ; corps, balle : à combien de son axe (m) ; max : le détour (rad) ; garde : le côté choisi (s). */
 export const LONGE = { pres: 1.9, corps: 0.56, balle: 0.42, max: 1, garde: 0.4 };
+/**
+ * (30/12) Dos à lui, il se retourne au stick vers un adversaire collé (tournerAutour) : jusqu'où il est collé (m) ; tourne : dès quel demi-tour
+ * (rad) ; lent : à quelle allure au plus (m/s) ; angle : à combien de l'autre il part (rad), max : le détour (rad) ; garde : le temps de le passer (s) ;
+ * lache : le stick a tourné de tant, il change d'avis (rad) ; ligne : il garde tant de terrain (m) ; autre : un second adversaire de ce côté, à moins de (m).
+ */
+export const AUTOUR = { pres: 1.45, tourne: 1.75, lent: 1.8, angle: 1.15, max: 1.3, garde: 0.9, lache: 0.5, ligne: 1.3, autre: 1.7 };
+/**
+ * (30/12) Se retourner vers celui qu'on a dans le dos, au stick seul. La touche partait tout droit, dans ses pieds : la balle perdue une fois sur
+ * deux, et jamais passé. Il part à côté de lui, corps et balle ensemble, du côté où il y a le moins à tourner (sauf s'il y manque de terrain, ou s'il
+ * y en a un autre) ; l'autre passé, il va où le stick le demande. Le joueur tenu seulement : l'ordinateur choisit entre protéger, passer et dribbler.
+ */
+export function tournerAutour(m, j, it) {
+  const K = AUTOUR;
+  if (!(it.dx || it.dz)) { j.autourT = -9; return; }
+  const h = atan2(it.dx, it.dz); let o = null;
+  if (m.t < (j.autourT ?? -9)) { if (Math.abs(enrouler(h - j.autourH)) < K.lache) o = m.joueurs[j.autourO]; else j.autourT = -9; }
+  if (!o) {
+    // (la balle est de l'autre côté de lui, ou il tourne le dos à là où il veut aller)
+    const b = m.balle.p; let d = K.pres;
+    if (hypot(j.v.x, j.v.z) > K.lent || (Math.abs(enrouler(h - j.cap)) < K.tourne && (b.x - j.p.x) * sin(h) + (b.z - j.p.z) * cos(h) > 0.05)) return;
+    for (const q of m.joueurs) {
+      if (q.e === j.e || q.absent || q.mode === 'sol') continue;
+      const x = q.p.x - j.p.x, z = q.p.z - j.p.z, l = hypot(x, z);
+      if (l < d && l > 1e-6 && Math.abs(enrouler(atan2(x, z) - h)) < K.angle) { d = l; o = q; }
+    }
+    if (!o) return;
+    const e = enrouler(atan2(o.p.x - j.p.x, o.p.z - j.p.z) - h), cap = enrouler(j.cap - h) > 0 ? 0.03 : -0.03;
+    let mieux = Infinity;
+    for (const c of [1, -1]) {
+      const v = clamp(e + c * K.angle, -K.max, K.max), x = j.p.x + 1.5 * sin(h + v), z = j.p.z + 1.5 * cos(h + v);
+      let prix = Math.abs(v) - c * cap;
+      if (Math.abs(x) > LX - K.ligne) prix += 0.6;
+      for (const q of m.joueurs) if (q !== o && q.e !== j.e && !q.absent && q.mode !== 'sol' && hypot(q.p.x - x, q.p.z - z) < K.autre) prix += 0.5;
+      if (prix < mieux) { mieux = prix; j.autourD = v; }
+    }
+    j.autourO = o.i; j.autourH = h; j.autourT = m.t + K.garde;
+  }
+  const x = o.p.x - j.p.x, z = o.p.z - j.p.z;
+  if (Math.abs(enrouler(atan2(x, z) - h)) > 1.3 || hypot(x, z) > 1.9) { j.autourT = -9; return; }
+  it.dx = sin(h + j.autourD); it.dz = cos(h + j.autourD);
+}
+
 /**
  * (25/12) Celui qu'il vient de battre est encore sur son chemin : il passe à côté de lui, et la balle aussi. Avant, une demi-seconde après un
  * tacle gagné, la touche suivante partait tout droit dans les jambes de l'autre ; elle y rebondissait et y restait, et tout était à refaire.
