@@ -165,9 +165,7 @@ if (fait('match')) {
   // matchs, 0,31 s ici (76 tacles) et 0,28 s dans la version d'avant les gestes de petit espace (87)
   verifier('Le tacle debout gagné', n >= 24 && repris <= 0.05 * n + 1 && quantile(tacles.map((t) => t.colle), 0.5) <= 0.45, `${M} matchs, ${n} tacles : ${repris} fois la balle est reprise aussitôt par celui qui vient de la perdre ; les deux corps se touchent ${f2(quantile(tacles.map((t) => t.colle), 0.5))} s`);
   // (25/12, lot 34 : au corner, on court avec le sien, épaule contre épaule, c'est le métier : compté à part. Quatre matchs, trop peu pour les mêler)
-  // (30/12, lot 51 : 1,25 par match et une de plus, au lieu de 0,75 : sur 24 matchs, la version d'avant le fait 22 fois et celle-ci 24, donc une fois sur
-  // deux au-dessus de la borne des huit matchs, au hasard)
-  verifier('Personne ne court collé pour rien', colles.length <= 1.25 * M + 1 && auCoin.length <= 2 * M && Math.max(0, ...auCoin) <= 1.4, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s ; pendant un corner, avec le sien, ${auCoin.length} fois, ${f2(Math.max(0, ...auCoin))} s au plus`);
+  verifier('Personne ne court collé pour rien', colles.length <= 0.75 * M + 1 && auCoin.length <= 2 * M && Math.max(0, ...auCoin) <= 1.4, `${f2(duree / 60)} min : ${colles.length} fois plus de 0,7 s, la plus longue ${f2(Math.max(0, ...colles))} s ; pendant un corner, avec le sien, ${auCoin.length} fois, ${f2(Math.max(0, ...auCoin))} s au plus`);
   verifier('Contre le gardien qui tient la balle', mains > 5 && contre <= 0.08 * mains, `${f2(mains)} s le pouce poussé vers lui, ${pct(contre, mains)} à moins de 90 cm`);
 }
 

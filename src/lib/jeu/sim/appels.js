@@ -25,9 +25,10 @@ export const APPEL = {
 
 /**
  * Se démarquer (30/12) : un adversaire à moins de pres (m), de la place à plus de loin (m) ; il y va à vite (m/s) pendant court (s), puis repos (s) ;
- * sa place est à bord (m) de la touche au moins : l'élan le portait de l'autre côté de la ligne.
+ * sa place est à bord (m) de la touche au moins : l'élan le portait de l'autre côté de la ligne. Il ne part pas du côté de celui qui le marque
+ * (fuit : le cosinus entre les deux, au plus) : ils couraient collés l'un à l'autre, 33 fois sur 24 matchs, 17 ainsi, 22 avant ces départs.
  */
-export const DEMARQUE = { pres: 2.2, loin: 1.8, vite: 6.6, court: [0.55, 1.1], repos: 2.2, bord: 1.2 };
+export const DEMARQUE = { pres: 2.2, loin: 1.8, vite: 6.6, court: [0.55, 1.1], repos: 2.2, bord: 1.2, fuit: 0.35 };
 
 /** Dix fois par seconde : qui le stick du porteur désigne (équipe e, entrée it). */
 export function regarder(m, e, it) {
@@ -102,6 +103,12 @@ export function seDemarquer(m, j, p, a, pres) {
   if (!a || !p || p.e !== j.e || pres > D.pres || m.t < (j.demarqueRepos ?? -9)) return null;
   const x = clamp(a.x, D.bord - LX, LX - D.bord), d = hypot(x - j.p.x, a.z - j.p.z);
   if (d < D.loin) return null;
-  for (const o of m.joueurs) if (o !== j && o.e === j.e && lance(m, o)) return null;
+  for (const o of m.joueurs) {
+    if (o === j || o.absent) continue;
+    if (o.e === j.e) { if (lance(m, o)) return null; continue; }
+    // (il s'en va de celui qui le marque : pas vers lui, ni avec lui, ils couraient l'un contre l'autre)
+    const ox = o.p.x - j.p.x, oz = o.p.z - j.p.z, l = hypot(ox, oz);
+    if (l < D.pres && ox * (x - j.p.x) + oz * (a.z - j.p.z) > D.fuit * l * d) return null;
+  }
   return (j.demarque = { x, z: a.z, vmax: D.vite, t: m.t + clamp(d / 5, D.court[0], D.court[1]) });
 }
