@@ -281,6 +281,9 @@ export function creerPiedsFigure(versMonde3) {
         const cout = (q[2] / 0.11) ** 2 + (pr / 0.022) ** 2 + (loin / 0.04) ** 2 + (croise / 0.05) ** 2 - (Z.bord === k + 1 ? 0.5 : 0);
         if (cout < bon) { bon = cout; k0 = k; }
       }
+      // (30/12, lot 51) à la fin du pas il ne change plus de place : le changement se fait en douceur, et coupé en route il posait le pied entre deux
+      // bonnes places, dans la balle (7 cm, une passe forte venue de côté)
+      if (Z.bord && N.t - t < 0.1) k0 = Z.bord - 1;
       const k = Z.bord ? 0.35 : 1; Z.bord = k0 + 1; // (d'un coup au départ du pas, puis en douceur)
       Z.ex += (PLACES[k0][0] - Z.ex) * k; Z.ez += (PLACES[k0][1] - Z.ez) * k;
     }
