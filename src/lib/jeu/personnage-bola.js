@@ -1114,6 +1114,37 @@ function traitsStudio(A, globe = false) {
     x *= A.photo ? 1 : V.l; p[0] = X0 + (x - X0) * c; p[1] = Y0 + (y - Y0) * c; p[2] = Z0 + (z - Z0) * c;
   };
 }
+/**
+ * (30/12, les trois juges, à chaque passe : « un pli en diagonale sur la joue ») Les réglages du bas du visage (bouche, mâchoire, ovale) s'additionnent
+ * et laissent une vallée entre la joue et la bouche. La joue est retendue d'un seul arrondi entre la pommette, la mâchoire et le coin de la bouche,
+ * qui, eux, ne bougent pas : chaque point cherche la courbure la plus régulière (et non le plat, qui creuserait la joue).
+ */
+const TENDRE = 400, GONFLE = 0.002; // (m) la joue est poussée vers le dehors pendant qu'elle se lisse : pleine, sans bosse
+function tendreJoue(g) {
+  const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
+  for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
+    W[i] = lisse(X, 0.029, 0.037) * (1 - lisse(X, 0.058, 0.068)) * lisse(Y, -0.016, 0.004) * (1 - lisse(Y, 0.056, 0.074)) * lisse(Z, 0.004, 0.030); }
+  for (let t = 0; t < I.length; t += 3) { const a = meme[I[t]], b = meme[I[t + 1]], c = meme[I[t + 2]]; if (W[a] + W[b] + W[c] <= 0) continue; for (const [u, v] of [[a, b], [b, c], [c, a]]) if (u !== v) { if (!V.has(u)) V.set(u, new Set()); if (!V.has(v)) V.set(v, new Set()); V.get(u).add(v); V.get(v).add(u); } }
+  const L = [...V].map(([i, v]) => { const j = [...v], w = j.map((k) => 1 / (1e-5 + Math.hypot(P.getX(k) - P.getX(i), P.getY(k) - P.getY(i), P.getZ(k) - P.getZ(i)))), s = w.reduce((a, b) => a + b, 0); return [i, j, w.map((k) => k / s)]; }), A = new Float64Array(n * 3), plat = () => { const q = new THREE.BufferGeometry(); q.setAttribute('position', P); q.setIndex(g.index); q.computeVertexNormals(); return q.attributes.normal; };
+  const F0 = plat(), S0 = new Float64Array(n * 3); // (les voisins proches comptent plus : le maillage n'est pas régulier)
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) S0[meme[i] * 3 + c] += F0.getComponent(i, c);
+  for (const [i] of L) { const j = i * 3, l = Math.hypot(S0[j], S0[j + 1], S0[j + 2]) || 1; for (let c = 0; c < 3; c++) S0[j + c] /= l; }
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) A[i * 3 + c] = P.getComponent(i, c);
+  // (tout à plat dans des tableaux : 42 visages au chargement, sur un téléphone)
+  const m = L.length, rang = new Int32Array(n).fill(-1), deb = new Int32Array(m + 1), vois = [], poids = [], p = new Float64Array(m * 3), d = new Float64Array(m), e = new Float64Array(m); L.forEach(([i], k) => { rang[i] = k; });
+  L.forEach(([i, v, q], k) => { deb[k] = vois.length; v.forEach((j, r) => { vois.push(rang[j]); poids.push(q[r]); }); for (let c = 0; c < 3; c++) p[k * 3 + c] = A[i * 3 + c]; }); deb[m] = vois.length;
+  const J = Int32Array.from(vois), Q = Float64Array.from(poids), M = Float64Array.from(L, ([i]) => W[i]), H = new Float64Array(m * 3); L.forEach(([i], k) => { for (let c = 0; c < 3; c++) H[k * 3 + c] = S0[i * 3 + c]; });
+  for (let t = 0; t < TENDRE; t++) {
+    for (let k = 0; k < m; k++) { let x = 0, y = 0, z = 0; for (let r = deb[k]; r < deb[k + 1]; r++) { const j = J[r] * 3, w = Q[r]; x += w * p[j]; y += w * p[j + 1]; z += w * p[j + 2]; } const a = k * 3; d[k] = (x - p[a]) * H[a] + (y - p[a + 1]) * H[a + 1] + (z - p[a + 2]) * H[a + 2]; }
+    for (let k = 0; k < m; k++) if (M[k] > 0) { let b = 0; for (let r = deb[k]; r < deb[k + 1]; r++) b += Q[r] * d[J[r]]; e[k] = M[k] * (GONFLE / TENDRE - 0.45 * (b - d[k])); }
+    for (let k = 0; k < m; k++) if (M[k] > 0) { const a = k * 3; p[a] += e[k] * H[a]; p[a + 1] += e[k] * H[a + 1]; p[a + 2] += e[k] * H[a + 2]; } // (chaque point ne bouge que vers le dehors ou le dedans : en glissant, ils faisaient des plis)
+  }
+  L.forEach(([i], k) => { for (let c = 0; c < 3; c++) A[i * 3 + c] = p[k * 3 + c]; });
+  for (let i = 0; i < n; i++) if (W[i] > 0) { const j = meme[i] * 3; P.setXYZ(i, A[j], A[j + 1], A[j + 2]); }
+  const F1 = plat(), S1 = new Float64Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) S1[meme[i] * 3 + c] += F1.getComponent(i, c);
+  const u = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(); for (let i = 0; i < n; i++) if (W[i] > 0) { const j = meme[i] * 3, w = W[i]; a.set(S0[j], S0[j + 1], S0[j + 2]).normalize(); b.set(S1[j], S1[j + 1], S1[j + 2]).normalize(); u.fromBufferAttribute(N, i).sub(a).multiplyScalar(1 - w).add(b).normalize(); N.setXYZ(i, u.x, u.y, u.z); } // la lumière suit la nouvelle forme
+  return g;
+}
 export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); if (p[1] > CRANE_DES) { const d = p[1] - CRANE_DES; p[0] *= 1 - 0.09 * lisse(d, 0.004, 0.050); p[1] -= CRANE_BAS * d * d / (d + 0.012); } { const X = Math.abs(p[0]); p[1] += QUEUE * lisse(X, 0.036, 0.054) * (1 - lisse(X, 0.064, 0.074)) * lisse(p[1], 0.106, 0.114) * (1 - lisse(p[1], 0.126, 0.144)) * lisse(p[2], 0.020, 0.040); } // (30/12, les trois juges : « un regard triste ») la queue du sourcil remonte avec la peau qui la porte
@@ -1130,7 +1161,7 @@ export function teteStudio(base, A) {
       const n = 24, S = new Float64Array(n).fill(-9); let a = 1, b = 0; deformer(base.cils, dans((p) => { const X = Math.abs(p[0]); a = Math.min(a, X); b = Math.max(b, X); })); const i = (X) => Math.min(n - 1, Math.floor(((X - a) / (b - a || 1)) * n));
       deformer(base.cils, dans((p) => { const k = i(Math.abs(p[0])); S[k] = Math.max(S[k], p[1]); })); return (p) => { const X = Math.abs(p[0]), k = i(X); if (S[k] > -9) { const y = S[k] - 0.0002; /* vers le bord de la paupière : vers le milieu, un éclat de blanc passait au-dessus */ p[1] = y + (p[1] - y) * (0.12 + 0.88 * lisse(X - a, 0, 0.0080) * (0.25 + 0.75 * lisse(b - X, 0, 0.0050))); } };
     })();
-    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.22 + 0.64 * lisse(X, 0.0118, 0.0340)) /* (30/12) plus fin, la tête effilée vers le nez */ + 0.0016 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0005 * arcS.front * (1 - n);
+    const sourcils = poser(base.sourcils, (p) => { const X = Math.abs(p[0]), y = axe(X), n = lisse(X, 0.0115, 0.0225); p[1] = y - 0.0010 - SOURCIL_BAS + (p[1] - y) * gros * (0.22 + 0.64 * lisse(X, 0.0118, 0.0340)) /* (30/12) plus fin, la tête effilée vers le nez */ + 0.0009 * arcS.arc * lisse(X, 0.020, 0.044) * lisse(0.062 - X, 0, 0.012) - 0.0005 * arcS.front * (1 - n);
       { // (30/12, les trois juges : « un air fâché, une pointe trop longue ») la tête remonte et le milieu s'arque ; la pointe ne bouge pas : descendue ou raccourcie, la peau la perce
         const z0 = peauZ(X, p[1]), k = 1 - lisse(X, 0.040, 0.050); p[1] += SOURCIL_ARC[0] * (1 - lisse(X, 0.012, 0.030)) + SOURCIL_ARC[1] * lisse(X, 0.014, 0.038) * (1 - lisse(X, 0.036, 0.060)) * (1 - 0.7 * Math.max(0, Math.min(1, arcS.arc)));
         const z1 = peauZ(X, p[1]); if (z0 !== null && z1 !== null) p[2] += k * (z1 - z0);
@@ -1139,7 +1170,7 @@ export function teteStudio(base, A) {
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0)); };
     return {
-      tete: poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); }), yeux, // (29/12) des oreilles plus petites, plus près du crâne
+      tete: tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); })), yeux, // (29/12) des oreilles plus petites, plus près du crâne
       poils: souder([sourcils, poser(base.cils, (p) => { effiler(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes], monture(t)), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
