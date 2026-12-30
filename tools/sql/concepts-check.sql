@@ -91,8 +91,21 @@ select pg_temp.egal('4 un joueur ne publie pas', pg_temp.en('Théo', $$update pu
 select pg_temp.egal('4 l''admin publie', pg_temp.en('Ilyes', $$update public.concepts set ouvert = true where id = 902$$), '1');
 select pg_temp.egal('4 le joueur y répond', pg_temp.en('Théo', pg_temp.reponse(902, 'Théo')), '1');
 
--- 5 · Rien de la ligue n'a bougé.
-select pg_temp.egal('5 aucune convocation', (select count(*)::text from public.convocations), '0');
+-- 5 · Les équipes du 11 contre 11 : l'admin compose, la ligue les voit une fois publiées.
+select pg_temp.egal('5 l''admin compose', pg_temp.en('Ilyes', $$insert into public.concept_feuilles (concept_id, places) values (903, '{"N9":"Théo","A":"Joad"}') on conflict (concept_id) do update set places = excluded.places$$), '1');
+select pg_temp.egal('5 et recompose', pg_temp.en('Ilyes', $$insert into public.concept_feuilles (concept_id, places) values (903, '{"B9":"Théo"}') on conflict (concept_id) do update set places = excluded.places$$), '1');
+select pg_temp.egal('5 un joueur ne voit pas le brouillon', pg_temp.en('Théo', 'select 1 from public.concept_feuilles'), '0');
+select pg_temp.egal('5 ne compose pas', pg_temp.en('Théo', $$insert into public.concept_feuilles (concept_id, places) values (905, '{"N9":"Théo"}')$$), '42501');
+select pg_temp.egal('5 ne publie pas', pg_temp.en('Théo', 'update public.concept_feuilles set publiee = true'), '0');
+select pg_temp.egal('5 l''admin publie', pg_temp.en('Ilyes', $$insert into public.concept_feuilles (concept_id, publiee) values (903, true) on conflict (concept_id) do update set publiee = excluded.publiee$$), '1');
+select pg_temp.egal('5 les places restent', (select places::text from public.concept_feuilles where concept_id = 903), '{"B9": "Théo"}');
+select pg_temp.egal('5 la ligue les voit', pg_temp.en('Théo', 'select 1 from public.concept_feuilles'), '1');
+select pg_temp.egal('5 un compte en attente, non', pg_temp.en('Sami', 'select 1 from public.concept_feuilles'), '0');
+select pg_temp.egal('5 sans compte, refus', pg_temp.en('personne', 'select 1 from public.concept_feuilles'), '42501');
+select pg_temp.egal('5 des places, rien d''autre', pg_temp.en('Ilyes', $$update public.concept_feuilles set places = '[]'$$), '23514');
+
+-- 6 · Rien de la ligue n'a bougé.
+select pg_temp.egal('6 aucune convocation', (select count(*)::text from public.convocations), '0');
 
 select 'concepts-check : tout est ok' as bilan;
 rollback;

@@ -19,6 +19,7 @@
 // dans la fiche du match), marbre sur la vue satellite, sombre. `VARIANTE_STADE`
 // est celle par défaut ; les autres restent pour comparer.
 
+import type { Face } from "@/lib/sfl/concepts";
 import { SATELLITE } from "./style-snap";
 
 export type Moment = "jour" | "weekend" | "semaine";
@@ -255,7 +256,7 @@ export interface StickerPlan {
   /** La finale (lib/sfl/finale.ts) : le sticker en or, qui brille. */
   or?: boolean;
   /** Un concept de la SFL (lib/sfl/concepts.ts) : son dessin à la place du stade. */
-  concept?: { face: "1c1" | "mots"; nuit: boolean; /** Pas encore publié : l'admin seul le voit. */ cache: boolean };
+  concept?: { face: Face; nuit: boolean; /** Pas encore publié : l'admin seul le voit. */ cache: boolean };
   /** La discussion du match, quand j'en suis et qu'on y a écrit : ce que je n'y ai pas lu. */
   discussion?: { nonLus: number };
 }
@@ -266,7 +267,7 @@ const eteint = (s: StickerPlan) => s.etat.genre === "joue" || s.etat.genre === "
 /** Ce que porte la vignette : le stade, ou le dessin du concept (concepts/concepts.css). */
 const dessin = (s: StickerPlan, variante?: VarianteStade) =>
   s.concept
-    ? `<span class="stk__concept"${s.concept.nuit ? " data-nuit" : ""}>${s.concept.face === "1c1" ? "<b>1</b><b>1</b>" : symboleSvg("currentColor")}</span>`
+    ? `<span class="stk__concept${s.concept.face === "11c11" ? " stk__concept--onze" : ""}"${s.concept.nuit ? " data-nuit" : ""}>${s.concept.face === "1c1" ? "<b>1</b><b>1</b>" : s.concept.face === "11c11" ? "<b>11</b><b>11</b>" : symboleSvg("currentColor")}</span>`
     : stadeSvg(s.moment, { variante, ligue: s.ligue, or: s.or });
 
 /** Le HTML d'un sticker de match pour MapLibre (le CSS est dans globals.css). */

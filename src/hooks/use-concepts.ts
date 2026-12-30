@@ -39,6 +39,7 @@ export function useConcepts(): ConceptLu[] {
         .channel(`sfl-concepts-${++seq}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "concepts" }, charger)
         .on("postgres_changes", { event: "*", schema: "public", table: "concept_joueurs" }, charger)
+        .on("postgres_changes", { event: "*", schema: "public", table: "concept_feuilles" }, charger)
         .subscribe();
     } catch {
       // Sans temps réel, la liste se recharge à chaque action.

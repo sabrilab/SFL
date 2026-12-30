@@ -1,21 +1,26 @@
 "use client";
 
 // Un concept dans la page de son lieu : la réponse scellée, comme pour un
-// dimanche (reponse-scellee.tsx), et ceux qui viennent, en cartes.
+// dimanche (reponse-scellee.tsx), les équipes d'un 11 contre 11 une fois
+// publiées (terrain-onze.tsx), et ceux qui viennent, en cartes.
 
 import { useState } from "react";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { QuiVient } from "@/components/sfl/qui-vient";
-import { quandDuConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
+import { TerrainOnze } from "@/components/sfl/concepts/terrain-onze";
+import { equipesDe, quandDuConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
 
 export function FicheConcept({
   c,
+  moi,
   mine,
   horsSfl,
   onRepondre,
 }: {
   c: ConceptLu;
+  /** Mon nom de saison. */
+  moi: string;
   mine: ReponseConcept | null;
   /** Joueur Bola ou supporter : il demande à jouer au lieu de répondre. */
   horsSfl: boolean;
@@ -29,6 +34,7 @@ export function FicheConcept({
     setAvant(mine);
     if (!mine) setTour(tour + 1);
   }
+  const equipes = equipesDe(c);
   const inconnu = [!c.heure && "heure", !c.lieu && "lieu"].filter(Boolean).join(" et ");
   return (
     <section className="glass rounded-3xl p-5">
@@ -40,6 +46,12 @@ export function FicheConcept({
         <JeVeuxJouer className="bouton-encre mt-4 flex h-12 w-full items-center justify-center gap-2 text-[15px] font-semibold" />
       ) : (
         <ReponseScellee key={tour} className="mt-4" mine={mine} onRepondre={onRepondre} />
+      )}
+      {/* Le 11 contre 11 : le grand terrain, dès que l'admin a publié les équipes. */}
+      {c.face === "11c11" && equipes && (
+        <div className="mt-5">
+          <TerrainOnze places={equipes} moi={moi} />
+        </div>
       )}
       {((c.ouvert && c.reponses) || venus.length > 0) && (
         <div className="mt-4 flex items-baseline justify-between">
