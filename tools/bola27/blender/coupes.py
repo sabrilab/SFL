@@ -107,9 +107,9 @@ def cacher(o, t, rayons=56, portee=.10):
         if face.calc_area() > 1.2e-5: S += [c + ((V[i] + V[i - 1]) / 2 - c) * h for i in range(len(V)) for h in (.45, .9)] + [c + (v - c) * .45 for v in V]  # les grandes faces de la calotte : un coin peut se voir entre deux mèches
         if not any(vu(k, q) for k in S): jeter.append(face)
     bmesh.ops.delete(m, geom=jeter, context='FACES'); bmesh.ops.delete(m, geom=[v for v in m.verts if not v.link_faces], context='VERTS'); m.to_mesh(o.data); m.free(); o.data.update()
-def lames(nom, t, socle, L, plat=.62):
+def lames(nom, t, socle, L, plat=.62, fond=0.):
     """Des mèches qui restent séparées, l'une sur l'autre comme des tuiles, au-dessus d'une calotte : rien n'est fondu, chaque bord se lit."""
-    T = arbre(t); o = masse(nom, t, [socle], 700, .0020, 3); V = [tuple(p) for p in points(o)]; F = [tuple(p.vertices) for p in o.data.polygons]; b = [0.] * len(V); bpy.data.objects.remove(o)
+    T = arbre(t); o = masse(nom, t, [socle], 700, .0020, 3); V = [tuple(p) for p in points(o)]; F = [tuple(p.vertices) for p in o.data.polygons]; b = [fond] * len(V); bpy.data.objects.remove(o)
     for v, _, *A in L:                                                      # (A : la boule sur laquelle la lame se pose, à la place du crâne)
         k = len(V); v, f = lame(v, A[0] if A else T, plat); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRIN) * (len(v) // 5)
     o = objet(nom, V, F); a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.array(b, 'f')); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.recalc_face_normals(m, faces=m.faces); m.to_mesh(o.data); m.free(); cacher(o, t); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
@@ -225,8 +225,19 @@ def virgules(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, 
     return pelote(nom, t, calotte(t, f), L, n, .0009, 1)
 def boucle(t, n=8200, graine=5):
     """Une masse sombre de boucles serrées, basse sur le crâne, qui descend et s'amincit sur les tempes (le joueur en noir de l'image de Bola)."""
-    pied = lambda x, z: np.where(z > .03, .134, .134 - .016 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0026 + .0020 * lisse(y, .120, .152) + .0008 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, pied(x, z) - .016, pied(x, z) + .002)
-    return virgules('boucle', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > pied(x, z)), graine, 430, .0068, (.020, .028), (.0031, .0046), lambda J: (.0034, .0046), lambda J: .56 + .44 * float(lisse(J[1], .120, .164)), lambda J: .113, n)
+    pied = lambda x, z: np.where(z > .03, .122, .122 - .008 * lisse(.034 - z, 0, .034)); f = lambda x, y, z: (.0026 + .0040 * lisse(y, .124, .156) + .0014 * lisse(y, .172, .200)) * lisse(y - ligne(x, z), 0, .008) * lisse(y, pied(x, z) - .016, pied(x, z) + .002)
+    return anneaux('boucle', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > pied(x, z)), graine, 290, .0079, (.030, .044), (.0052, .0074), lambda J: (.0030, .0056), lambda J: .46 + .54 * float(lisse(J[1], .112, .160)), lambda J: .102)
+def anneaux(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(3.0, 5.2), serre=.62):
+    """Des boucles lisibles une à une : chacune part du crâne, s'enroule en crochet et finit en pointe, le bout soulevé ; elles se recouvrent, celles du front par-dessus."""
+    r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
+    for p in sorted(P, key=lambda p: repere(p)[1] * .4 + repere(p)[2]):
+        J = repere(p); e = taille(J); h0, h1 = haut(J); c = 1. if r.random() < .5 else -1.; w = r.uniform(*tour)
+        dx, dz = J[0], J[2] + .030; o = math.atan2(dz, dx) - c * .9 + r.normal(0, .35)          # part vers l'extérieur de l'épi, puis s'enroule
+        def sens(K, u, o=o, c=c, w=w): a = o + c * w * u ** 1.8; return (math.cos(a), -.45 * (1 - u), math.sin(a))
+        coin = 1 - .45 * float(lisse(abs(J[0]), .040, .056)) * float(lisse(J[2], .010, .035))   # (aux tempes, plus courtes : pas de crocs)
+        g = r.choice([.78, 1., 1.28], p=[.3, .4, .3]); av = float(lisse(J[2], .045, .070)); coin *= 1 - .30 * av; h1 = h1 * (1 - .45 * float(lisse(J[1], .178, .198)))
+        L.append(coiffer(T, p, sens, r.uniform(*long) * e * coin * g, lambda u, e=e, k=r.uniform(.6, 1.4), h0=h0, h1=h1: e * (h0 + h1 * k * math.sin(math.pi * min(1, .10 + .72 * u))), 13, rayon=r.uniform(*ray) * e * g, bout=.22, bas=bas(J)))
+    return lames(nom, t, calotte(t, f), L, serre, .5)
 def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lisere, garde, bout=.44):
     """Des boucles en volume : chacune part de l'épi, ondule et retombe ; haut(J) : la hauteur de la masse à cet endroit, bord : le plus bas où l'on en plante, lisere : où elles s'arrêtent."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, lambda x, y, z: (y > ligne(x, z) + .004) * (y > bord(z)), graine, ecart); L = [calotte(t, f)]; P = [(p, 0) for p in P] + [(p, 1) for p in P if np.hypot(repere(p)[0], repere(p)[2] + .038) < .032]   # l'épi : des mèches en plus le traversent
@@ -240,7 +251,7 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
 def frise(t, n=8200, graine=23):
     """De grandes boucles en volume, qui débordent un peu des tempes et retombent sur le front."""
     f = lambda x, y, z: (.0110 + .0050 * lisse(y, .172, .195)) * (1 - .66 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .100, .134)
-    return virgules('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, 260, .0092, (.032, .046), (.0048, .0074), lambda J: (.0060 + .0070 * float(lisse(J[1], .128, .182)), .0090), lambda J: .60 + .40 * float(lisse(J[1], .118, .165)), lambda J: .112, n, (3.0, 4.6))
+    return anneaux('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, 230, .0092, (.038, .054), (.0064, .0092), lambda J: (.0060 + .0070 * float(lisse(J[1], .128, .182)), .0090), lambda J: .60 + .40 * float(lisse(J[1], .118, .165)), lambda J: .112)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
@@ -285,7 +296,7 @@ def rideau(t, n=4600, graine=43):
 def toupet(t, n=6800, graine=45):
     """Des boucles sur le dessus, qui avancent un peu au bord du front ; les côtés rasés."""
     bord = lambda x, z: .158 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0110 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .010, bord(x, z) + .012)
-    return virgules('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, 200, .0084, (.027, .038), (.0042, .0064), lambda J: (.0086, .0076), lambda J: .58 + .42 * float(lisse(J[1], .154, .178)), lambda J: .144, n)
+    return anneaux('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, 180, .0086, (.032, .046), (.0056, .0078), lambda J: (.0086, .0076), lambda J: .58 + .42 * float(lisse(J[1], .154, .178)), lambda J: .144)
 def milong(t, n=6000, graine=47):
     """Mi-longs : la même masse que les longs, coupée au milieu de la nuque."""
     return long_(t, n, graine, 'milong', .018)
