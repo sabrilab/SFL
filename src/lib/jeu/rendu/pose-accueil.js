@@ -3,7 +3,9 @@
 // l'attente du match, faite pour repartir : les bras écartés, les genoux pliés, on y lisait un gardien de but. Par-dessus, il respire, son poids va d'un côté à l'autre et le pied fait
 // à peine rouler le ballon. Seulement à l'accueil, seulement pour ton joueur ; rien ne touche la simulation.
 import * as THREE from 'three';
-import { CONTACT, lireChaussures, lireMains } from '../joueur-sculpte.js';
+import { CONTACT, lireChaussures, lireCol, lireMains } from '../joueur-sculpte.js';
+import { auGabarit } from '../personnage-bola.js';
+import { poidsTissu } from '../tissu.js';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
@@ -78,6 +80,28 @@ function creerMains(perso, G) {
   return { bras, avec: bras.geometry, sans, mains: Object.entries(G).map(([k, g]) => poser(g, k)) };
 }
 
+/**
+ * (31/12, tous les juges : « un col au bord dentelé ») la bande du col est faite pour le match, 52 tranches cousues au tissu : à l'accueil, un col sculpté à part la recouvre (tools/bola27/modele/reel/colaccueil.py),
+ * une bande égale aux bords nets, l'encoche droite de l'image de Bola. L'ancienne bande n'est plus dessinée, et le bord du tissu se range sous le milieu de la nouvelle : rien n'en dépasse.
+ */
+const TRANCHE = 12, HAUTS = [1, 8, 5]; // les points d'une tranche : son bord du dedans, celui du dehors, le milieu du dessus
+function creerCol(perso, forme) {
+  const m = perso.racine.getObjectByName('Bola_maillot'), avec = m?.geometry; if (avec?.userData.carrure == null) return null;
+  const g = auGabarit('col', forme, avec.userData.carrure); if (!g.attributes.aTissu) poidsTissu(g, g, 'maillot');
+  const C = g.attributes.position, N = C.count / TRANCHE, S = Array.from({ length: N }, (_, i) => HAUTS.map((k) => new THREE.Vector3().fromBufferAttribute(C, i * TRANCHE + k)));
+  for (const s of S) { s[3] = s[1].clone().sub(s[0]); s[4] = s[2].clone().sub(s[0]).addScaledVector(s[3], -0.5).normalize(); }
+  const P = avec.attributes.position.clone(), O = avec.attributes.aOmbre, p = new THREE.Vector3(), k = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i); if (p.y < 1.42 || Math.abs(p.x) > 0.10 || O.getX(i) < 0.04) continue;
+    let mieux = null, loin = 0.022, part = 0; for (const s of S) { const t = k.subVectors(p, s[0]).dot(s[3]) / s[3].lengthSq(), d = k.addScaledVector(s[3], -THREE.MathUtils.clamp(t, 0, 1)).length(); if (d < loin) { loin = d; mieux = s; part = t; } }
+    if (!mieux) continue; const t = Math.max(part, 0.6), haut = k.subVectors(p, mieux[0]).dot(mieux[4]), bas = -0.0009, reste = 1 - THREE.MathUtils.smoothstep(t, 1.05, 1.9);
+    if (part < 0.6) p.copy(mieux[0]).addScaledVector(mieux[3], 0.6).addScaledVector(mieux[4], -0.0004); else if (haut > bas && part < 1.9) p.addScaledVector(mieux[4], (bas - haut) * reste); // (pas plus bas : la peau du cou est juste dessous)
+    P.setXYZ(i, p.x, p.y, p.z);
+  }
+  const sans = new THREE.BufferGeometry(); for (const [n, v] of Object.entries(avec.attributes)) sans.setAttribute(n, n === 'position' ? P : v); const I = avec.index.array, garde = []; for (let i = 0; i < avec.userData.plein; i += 3) if (O.getX(I[i]) >= 0.04 || O.getX(I[i + 1]) >= 0.04 || O.getX(I[i + 2]) >= 0.04) garde.push(I[i], I[i + 1], I[i + 2]); sans.setIndex(garde);
+  return { m, avec, sans, col: monter(m, g, 'col', 'Accueil_') };
+}
+
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
   let qui = null, ami = null, t = 0, roule = 0, ombre = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
@@ -86,7 +110,9 @@ export function creerPoseAccueil() {
     if (oui && paire && !pieds.has(perso)) { const o = perso.racine.getObjectByName('Bola_crampons'); pieds.set(perso, o && { o, neuve: monter(o, paire, 'chaussures', 'Accueil_') }); }
     const M = pieds.get(perso); if (M) { M.o.visible = !oui; M.neuve.visible = oui; }
   };
-  const montrer = (perso, oui) => { chausser(perso, oui); if (oui && formes && !mains.has(perso)) mains.set(perso, creerMains(perso, formes)); const M = mains.get(perso); if (!M) return; M.bras.geometry = oui ? M.sans : M.avec; for (const o of M.mains) o.visible = oui; };
+  let forme = null; const cols = new WeakMap(); lireCol().then((g) => { forme = g; }).catch(() => {});
+  const border = (perso, oui) => { if (oui && forme && !cols.has(perso)) cols.set(perso, creerCol(perso, forme)); const M = cols.get(perso); if (M) { M.m.geometry = oui ? M.sans : M.avec; M.col.visible = oui; } };
+  const montrer = (perso, oui) => { chausser(perso, oui); border(perso, oui); if (oui && formes && !mains.has(perso)) mains.set(perso, creerMains(perso, formes)); const M = mains.get(perso); if (!M) return; M.bras.geometry = oui ? M.sans : M.avec; for (const o of M.mains) o.visible = oui; };
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
