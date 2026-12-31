@@ -1044,7 +1044,7 @@ export function creerJambes(perso) {
     const db = e.bassin * ctx.libre;
     // (la jambe rendue au clip en 0,1 s : ce qui la retient — genou, cheville, vrille — cède d'une part égale à chaque image, au lieu
     // de tout lâcher à la dernière)
-    e.libre = ctx.libre; e.balle = ctx.balle; e.rayon = ctx.rayon;
+    e.cede = ctx.libre < e.libre; e.libre = ctx.libre; e.balle = ctx.balle; e.rayon = ctx.rayon;
     e.lache = ctx.libre < 1 ? Math.min(1, dt / Math.max(dt, ctx.libre * 0.1)) : 0;
     if (db > 1e-4) { corps.position.y -= db; for (const P of pieds) { P.H.y -= db; P.K.y -= db; P.A.y -= db; P.A0.y -= db; } }
     // (matrices : le corps entier descend, une seule mise à jour)
@@ -1058,7 +1058,9 @@ export function creerJambes(perso) {
       // s'efface le remontait, la passe suivante reprenait les jambes à son tour, et le joueur flottait quatre dixièmes de seconde, les deux pieds en l'air
       // (P.dessus : la hauteur qu'il garde au-dessus d'un joueur couché, rendu/enjamber.js ; sans elle, il redescendait dans son corps)
       if (ctx.libre >= 1) P.garde = false;
-      if (ctx.libre < 1 && !P.garde) { P.out.lerp(P.A0, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
+      // (31/12) … jusqu'à ce que le corps s'en aille pour de bon : il tombe, on le fauche. Le pied gardé cède alors dans la seconde moitié du passage ; il
+      // lâchait à la dernière image, et la jambe passait d'un coup de tendue à pliée de cent degrés
+      if (ctx.libre < 1 && (!P.garde || e.cede)) { const k = (1 - ctx.libre) * (P.garde ? 1 - lisse(ctx.libre / 0.6) : 1); P.out.lerp(P.A0, k); P.qOut.slerp(P.Qf, k); }
       // (marge : ce dont il peut descendre sans entrer dans l'herbe. Quand la foulée rend la main, ce qui reste de la descente s'efface à la même pente,
       // sans jamais passer sous la marge : un pied que la pose ramenait au sol d'un coup s'y enfonçait de dix centimètres)
       const tombe = !P.sol && P.finDans != null && !P.petit && !(P.fouet && P.fk > 0.7);
@@ -1515,5 +1517,13 @@ export function creerJambes(perso) {
     P.out.x += Math.sin(P.tA) * w; P.out.z += Math.cos(P.tA) * w;
   }
 
-  return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact };
+  /** (31/12) La hauteur du dessous du pied i, orteils compris, ses os tels qu'ils sont en ce moment (un corps couché, que rendu/au-sol.js repose sur l'herbe). */
+  const vSous = V(), qSous = Q(), orteils = ['left', 'right'].map((c) => { const T = bones.get(`${c}toebase`); return T ? { o: T.obj, inv: T.wq.clone().invert(), y: sol0 - T.wp.y * S } : null; });
+  const sous = (i) => {
+    const P = pieds[i], T = orteils[i]; P.bout.getWorldPosition(vSous); P.bout.getWorldQuaternion(qSous).multiply(P.inv);
+    let y = vSous.y + Math.min(point(P, P.talon, -P.h, qSous, v0).y, point(P, P.avant, -P.h, qSous, v0).y);
+    if (T) { T.o.getWorldPosition(vSous); y = Math.min(y, vSous.y + point(P, P.pointe - P.avant, T.y, T.o.getWorldQuaternion(qSous).multiply(T.inv), v0).y); }
+    return y;
+  };
+  return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact, sous };
 }

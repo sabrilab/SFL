@@ -2231,6 +2231,18 @@ Le buste et la nuque se plient APRÈS ce qui les tient droits (`relever`, puis `
 
 Mesuré sur 25 coups de seize matchs, les mêmes qu'avant : la tête à plus de 35° vers le ciel, 4 fois avant, 0 maintenant. `npx tsx tools/jeu-banc-anim.ts --coups` rejoue 32 coups (debout et en course, de quatre côtés, à quatre hauteurs) à côté du même moment sans la balle : il réagit, aucun os ne saute, et une seconde après il n'en reste rien.
 
+## Rien sous l'herbe : tomber, rester couché, se relever (31/12/2026)
+
+Les captures de chute et de relevé ont été jouées sur un vrai sol, par un autre corps que les nôtres, et la simulation les accélère, les fait glisser, les enchaîne. Quand il se relevait, un pied passait à 30 cm sous l'herbe, un genou à 26, la main sur laquelle il pousse à 16, ses doigts à 20 ; et fauché en pleine course, sa jambe d'appui se pliait de 90° en une image.
+
+`rendu/au-sol.js`, appelé par `poserJambes` (`rendu/animateur.js`) quand la pose est finie, rend au sol ce qui passe dessous : le buste d'abord, tout le corps monte de ce qui manque ; puis le genou ou le coude se lève (la cuisse tourne à la hanche, le tibia garde son orientation) et le pied ou le poignet monte par la cinématique inverse ; puis la main s'ouvre et ses doigts se couchent sur l'herbe, du côté où ils vont déjà. Tout est à zéro quand la pose touche l'herbe : rien à fondre, rien à lisser. La main, elle, voit venir l'herbe un dixième de seconde avant, et ne tourne pas plus vite qu'une vraie (`AU_SOL.vite`). Pour tous les joueurs de champ au sol ou qui se relèvent (chutes, tacles, retournés), et pour le gardien renversé ; ses plongeons ont leur propre sol (`rendu/gardien-corps.js`).
+
+Et rien en l'air non plus. La capture du relevé sur le ventre finit 14 à 16 cm trop haut : il passait des mains aux pieds sans rien toucher, se tenait debout dans le vide, puis redescendait en marchant. `poser` (même fichier) descend tout le corps de ce qui sépare de l'herbe ce qu'il a de plus bas : ses mains la tiennent jusqu'à ce que ses pieds y soient. Le relevé fini, ce qui en reste s'en va avec sa pose, sans saut.
+
+Le pied d'appui d'un joueur qu'on fauche cède dans la seconde moitié du passage de sa course à la chute (`e.cede`, `rendu/jambes.js`) : il restait planté jusqu'à la dernière image, puis lâchait d'un coup. La simulation n'a pas bougé (même `REF`).
+
+Une chute n'arrive qu'une fois tous les quelques matchs entre ordinateurs, un relevé de ciseau ou de tacle un peu plus souvent. `npx tsx tools/jeu-banc-anim.ts --chutes` rejoue 15 chutes (cinq façons, trois vitesses) jusqu'au relevé : au plus 3 cm sous l'herbe (30 avant, 1 maintenant), aucun os de plus de 40° en 1/60 s (90 avant, 33 maintenant), et jamais plus de 4,5 cm entre l'herbe et lui quand il se relève (16,5 avant, 3 maintenant). Le relevé du gardien renversé est revenu dans le contrôle « pieds au sol » de `tools/jeu-banc-gestes.ts`, d'où il était sorti le 29/12.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
