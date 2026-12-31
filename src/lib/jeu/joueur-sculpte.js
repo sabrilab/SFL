@@ -596,6 +596,14 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     vec3 lu = kl * vec3( 0.72, 0.685, 0.640 ) + mix( vec3( 0.120, 0.095, 0.086 ), vec3( 0.205, 0.188, 0.180 ), ci ) + vec3( 0.080, 0.070, 0.064 ) * clamp( dot( nS, vec3( 0.42, 0.05, 0.91 ) ), 0.0, 1.0 );
     float bo = pow( 1.0 - clamp( dot( nS, V ), 0.0, 1.0 ), 3.0 ) * ( 1.0 - smoothstep( 0.0110, 0.0170, abs( vRepos.x ) ) * smoothstep( 0.0460, 0.0360, abs( vRepos.x ) ) * smoothstep( 0.012, 0.024, vRepos.y ) * smoothstep( 0.092, 0.080, vRepos.y ) ) /* (le liseré dessinait une cicatrice dans le creux entre le nez et la joue, de profil) */, re = pow( max( dot( nS, normalize( Lk + V ) ), 0.0 ), 20.0 );
     vec3 neuf = tP * lu * ( 1.0 - 0.80 * trouNez ) * ( 1.0 - 0.30 * sousNez ) * ( 1.0 - 0.35 * sousMen ) + vec3( 0.050, 0.046, 0.041 ) * re * ( 1.0 - 0.88 * smoothstep( 0.35, 0.90, max( poilu, poilP ) ) ) /* (31/12, les juges : « un reflet gris vertical au menton ») le poil est mat */ + tP * vec3( 0.55, 0.44, 0.34 ) * bo * smoothstep( 0.0, 0.8, abs( nS.x ) );
+    { /* (31/12, tous les juges : « un visage lisse et plat ») les plans du visage dans la même lumière : la pommette prend le jour, le dessous de la pommette, la tempe et le creux de l orbite passent dans une ombre chaude, un bord clair du côté de la lampe */
+      float X = abs( vRepos.x ), Y = vRepos.y, sansP = 1.0 - clamp( 1.3 * max( poilu, poilP ), 0.0, 1.0 ), av = smoothstep( 0.006, 0.040, vRepos.z ) * sansP * ( 1.0 - max( levreC, levreB ) );
+      float dC = Y - 0.0500 - 0.70 * ( X - 0.0480 ), creux = exp( - pow( abs( dC ) / 0.0165, 2.0 ) ) * smoothstep( 0.0290, 0.0540, X ) * mix( 1.0, 0.55, smoothstep( 0.24, 0.46, dot( uPeau, vec3( 0.30, 0.59, 0.11 ) ) ) ) /* (sur une peau claire, le creux faisait une tache) */, tempe = smoothstep( 0.0500, 0.0680, X ) * smoothstep( 0.0980, 0.1180, Y ) * smoothstep( 0.170, 0.140, Y );
+      float orb = exp( - pow( abs( X - 0.0230 ) / 0.0110, 2.0 ) - pow( abs( Y - 0.0990 ) / 0.0095, 2.0 ) );
+      float haut = exp( - pow( abs( X - 0.0430 ) / 0.0120, 2.0 ) - pow( abs( Y - 0.0740 - 0.35 * ( X - 0.0430 ) ) / 0.0080, 2.0 ) );
+      neuf *= 1.0 - vec3( 0.20, 0.255, 0.275 ) * av * clamp( creux + 0.8 * tempe + 0.9 * orb, 0.0, 1.0 );
+      neuf *= 1.0 + vec3( 0.15, 0.13, 0.10 ) * av * haut;
+      neuf += tP * vec3( 1.00, 0.84, 0.68 ) * pow( 1.0 - clamp( dot( nS, V ), 0.0, 1.0 ), 2.6 ) * smoothstep( 0.35, 0.95, - nS.x ) * sansP * smoothstep( 0.030, 0.050, X ); }
     outgoingLight = mix( outgoingLight, neuf, pv ); } }\n#include <opaque_fragment>`);
     if (jeu && (genre === 'short' || genre === 'maillot' || genre === 'bas')) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float ld = dot( diffuseColor.rgb, pl ), ln = max( dot( outgoingLight, pl ), 0.00001 ), pivot = mix( 0.0075, 0.0140, uStade ), lk = ln < pivot ? mix( pivot, ln, 0.45 ) : pivot + ( ln - pivot ) * mix( 0.45, 0.70, uStade ); outgoingLight = mix( outgoingLight, mix( outgoingLight * lk / ln, vec3( 1.04, 0.995, 0.94 ) * lk, smoothstep( 0.6, 0.0, ln / pivot ) ), smoothstep( 0.060, 0.020, ld ) ); }\n#include <opaque_fragment>`);
     // (30/12, mesuré sur l'image de Bola : cuir blanc de 125 à 186, cuir noir de 10 à 66 ; les nôtres en match, 210 à 235 et 38 à 82 : « un bloc crème sans détail », « un cuir argenté ») le blanc des chaussures et des chaussettes garde son modelé, le cuir noir reste noir
@@ -638,7 +646,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     // (31/12, un juge : « un trou entre le col et le cou ») sur un corps léger (rendu/loin.js), des facettes de la bande de côte montrent leur envers, éclairé de dos : un trou gris dans l'encoche. Devant, il a la clarté de l'endroit
     if (jeu && genre === 'maillot') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ float devC = step( 0.2, cLis.g ) * smoothstep( 1.415, 1.430, vPose.y + 0.045 * smoothstep( 0.045, 0.030, abs( vPose.x ) ) ) * smoothstep( 0.105, 0.085, abs( vPose.x ) ) * smoothstep( 0.0, 0.02, vPose.z ); if ( devC > 0.0 && ! endroit() ) outgoingLight = mix( outgoingLight, max( outgoingLight, cLis * 0.74 ), devC ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v990:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v992:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
