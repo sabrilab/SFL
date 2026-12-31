@@ -451,7 +451,7 @@ float ombO = 0.0;
   ombO = max( exp( - pow( dot( oq, oq ), 1.6 ) ), 0.9 * exp( - dot( nq, nq ) ) ) * smoothstep( 0.040, 0.056, vRepos.z );
   c *= 1.0 - vec3( 0.34, 0.42, 0.44 ) * ombO; float dp = X - 0.0350, pli = vRepos.y - ( 0.1062 - ( dp < 0.0 ? 9.0 : 14.0 ) * dp * dp ); c *= 1.0 - vec3( 0.40, 0.48, 0.50 ) * exp( - pow( pli / 0.0009, 2.0 ) ) * smoothstep( 0.0215, 0.0270, X ) * smoothstep( 0.0500, 0.0440, X ) * smoothstep( 0.050, 0.062, vRepos.z ) * ( 1.0 - smoothstep( 0.2, 0.7, vLid ) ); }
 { // (30/12, tous les juges, à chaque passe : « des sourcils collés ») le sourcil : des poils peints sur la peau, debout près du nez, couchés vers la tempe, le bord fondu ; uSourcil : épaisseur, arc, tête basse, densité (sourcilDe)
-  float X = abs( vRepos.x ), uT = ( X - 0.0068 ) / 0.0452, uS = clamp( uT, 0.0, 1.0 ), yS = 0.1050 - 0.0007 * uSourcil.z * smoothstep( 0.45, 0.0, uS ) + ( 0.0078 + 0.0010 * uSourcil.y ) * mix( min( uS / 0.76, 1.0 ), sin( 1.5708 * min( uS / 0.76, 1.0 ) ), 0.35 ) - 0.0032 * pow( max( 0.0, uS - 0.72 ) / 0.28, 1.4 ), hS = 0.0050 * uSourcil.x * smoothstep( -0.34, 0.24, uS ) * ( 1.0 - 0.94 * smoothstep( 0.56, 1.04, uS ) ), dS = ( vRepos.y - yS ) / hS;
+  float X = abs( vRepos.x ), uT = ( X - 0.0068 ) / 0.0452, uS = clamp( uT, 0.0, 1.0 ), yS = 0.1050 - 0.0007 * uSourcil.z * smoothstep( 0.45, 0.0, uS ) + ( 0.0078 + 0.0010 * uSourcil.y ) * mix( min( uS / 0.76, 1.0 ), sin( 1.5708 * min( uS / 0.76, 1.0 ) ), 0.35 ) - 0.0032 * pow( max( 0.0, uS - 0.72 ) / 0.28, 1.4 ), hS = 0.0043 * uSourcil.x * smoothstep( -0.34, 0.24, uS ) * ( 1.0 - 0.94 * smoothstep( 0.56, 1.04, uS ) ), dS = ( vRepos.y - yS ) / hS;
   float netS = 1.0 - smoothstep( 0.9, 2.4, vViewPosition.z ), aS = mix( 1.25, 0.30, smoothstep( 0.0, 0.40, uS ) ) - 0.75 * smoothstep( 0.55, 0.95, uS ) - 0.35 * dS * ( 1.0 - uS );
   vec2 qS = vec2( X * cos( aS ) + vRepos.y * sin( aS ), vRepos.y * cos( aS ) - X * sin( aS ) );
   float brS = 0.6 * grain( vec3( qS.x * 130.0, qS.y * 1150.0, 5.0 ) ) + 0.4 * grain( vec3( qS.x * 220.0, qS.y * 2300.0, 8.0 ) ), fS = clamp( 0.5 + 2.2 * ( brS - 0.5 ), 0.0, 1.0 );
@@ -654,7 +654,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
       float li = smoothstep( 0.22, 0.90, vLis ) * ouL;
       neuf *= mix( vec3( 1.0 ), vec3( 0.29, 0.262, 0.256 ), li * ( 0.35 + 0.65 * li ) ); }
     { /* (31/12, mesuré sur son image : la paupiere du haut a 80 pour cent de la clarte du front, et moins orange que la joue) */ float Xp = abs( vRepos.x ), lp = smoothstep( 0.0170, 0.0230, Xp ) * smoothstep( 0.0530, 0.0470, Xp ) * smoothstep( 0.0985, 0.1010, vRepos.y ) * smoothstep( 0.1150, 0.1090, vRepos.y ) * smoothstep( 0.040, 0.054, vRepos.z ) * ( 1.0 - clamp( max( poilu, poilP ), 0.0, 1.0 ) );
-      neuf *= mix( vec3( 1.0 ), vec3( 0.70, 0.80, 0.88 ), lp ); }
+      neuf *= mix( vec3( 1.0 ), vec3( 0.88, 1.00, 1.10 ), lp ); }
     outgoingLight = mix( outgoingLight, neuf, pv ); } }\n#include <opaque_fragment>`);
     if (jeu && (genre === 'short' || genre === 'maillot' || genre === 'bas')) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float ld = dot( diffuseColor.rgb, pl ), ln = max( dot( outgoingLight, pl ), 0.00001 ), pivot = mix( 0.0075, 0.0140, uStade ), lk = ln < pivot ? mix( pivot, ln, 0.45 ) : pivot + ( ln - pivot ) * mix( 0.45, 0.70, uStade ); outgoingLight = mix( outgoingLight, mix( outgoingLight * lk / ln, vec3( 1.04, 0.995, 0.94 ) * lk, smoothstep( 0.6, 0.0, ln / pivot ) ), smoothstep( 0.060, 0.020, ld ) ); }\n#include <opaque_fragment>`);
     // (30/12, mesuré sur l'image de Bola : cuir blanc de 125 à 186, cuir noir de 10 à 66 ; les nôtres en match, 210 à 235 et 38 à 82 : « un bloc crème sans détail », « un cuir argenté ») le blanc des chaussures et des chaussettes garde son modelé, le cuir noir reste noir
@@ -730,7 +730,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     // (31/12, l'image de Bola, jambe contre jambe à la même échelle) un fil clair court sur les deux bords de la chaussette noire ; chez nous, le noir se fondait dans le fond
     if (jeu && NOIR[genre] && genre === 'bas') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if ( uSalon > 0.0 ) { float nf = 1.0 - saturate( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); outgoingLight += vec3( 0.120, 0.111, 0.100 ) * uSalon * smoothstep( 0.68, 0.94, nf ) * smoothstep( 0.20, 0.06, diffuseColor.g ) * smoothstep( - 0.45, 0.0, normal.y + 0.25 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v1125:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v1126:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
