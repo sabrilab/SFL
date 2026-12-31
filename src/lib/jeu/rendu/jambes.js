@@ -86,6 +86,8 @@ export const PAS = {
   elan: 230, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ((31/12) 340 avant : un vrai pied filmé ne dépasse
                                     // presque jamais 230 hors d'une frappe, même en plein sprint) ; dans un geste, vers la balle
   lache: 9, rend: 5.5,              // m/s : (31/12) à quelle vitesse au plus, vue du corps, un pied quitte la balle ; et celle à laquelle il revient à sa foulée
+  versBalle: 13,                    // m/s : (31/12) vu de sa hanche, un pied ne va pas plus vite que ça, en moyenne, vers la balle : appelé au dernier moment, il
+                                    // va aussi près qu'il peut. Sans cette borne il partait à 30 m/s et s'envolait devant le joueur
   elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
   talonElan: 32000 * DEG,           // rad/s² : (26/12) le talon d'un pied posé ne change pas de sens d'une image à l'autre (deux fois plus vif à 5,5 m/s : un sprinteur pousse)
@@ -1379,6 +1381,8 @@ export function creerJambes(perso) {
       poseContact(P, C.surface, C.b, C.d.x, C.d.z, ctx.rayon, ctx.cap, but);
       v0.copy(P.H).addScaledVector(ctx.dir, ctx.vitesse * Math.max(0, C.tau)); // (la hanche, là où elle sera)
       v3.copy(but.A).sub(v0); const lm = (P.lc + P.lt) * 0.995 + 0.05, D = v3.length(); if (D > lm) but.A.copy(v0).addScaledVector(v3, lm / D);
+      // (appelé trop tard pour y être : il va vers elle, sans dépasser PAS.versBalle)
+      v4.copy(P.prec).addScaledVector(ctx.dir, ctx.vitesse * T); v3.copy(but.A).sub(v4); { const d = v3.length(), l = PAS.versBalle * T; if (d > l) but.A.copy(v4).addScaledVector(v3, l / d); }
       const b0 = bas(P, but.A, but.q) - y0; if (b0 < 0.01) but.A.y += 0.01 - b0;
       // (après la balle, il lui reste h2 pour se poser ; trop peu, il se pose plus près d'elle)
       const h2 = Math.max(0.09, P.plT - C.tau), pl = v4.copy(P.pl).sub(but.A); pl.y = 0; { const l = pl.length(), m = 3.2 * h2; if (l > m) pl.multiplyScalar(m / l); }

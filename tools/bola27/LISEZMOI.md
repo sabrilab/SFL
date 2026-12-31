@@ -2353,7 +2353,7 @@ Aller à la balle, la toucher, se poser : `unGeste` (`rendu/jambes.js`) trace un
 et la vitesse qu'il a. Elle arrive à la balle au moment dit, à une vitesse qui ne demande pas de cassure, puis repart vers la place où ce pas allait se
 poser (`P.pl`, à l'instant `P.plT`). Une passe ou une frappe en course (`vif`), un pied déjà posé, un saut et une fiche dessinée gardent l'ancien trajet.
 
-Trois pièges, trouvés par les bancs :
+Quatre pièges :
 
 - **Une fiche dessinée peut passer entre deux touches** : `toucher` n'est pas appelé pendant ce temps, l'état du geste restait accroché, et le pied
   n'était plus écarté de la balle (12 cm dedans sur un cruyff). Le geste repart de zéro s'il n'a pas servi à l'image d'avant (`G.img`).
@@ -2361,6 +2361,10 @@ Trois pièges, trouvés par les bancs :
   pied revient d'un coup quand le geste s'arrête.
 - **La borne d'élan (`suivre`) peut remettre le pied dans la balle** après la correction faite dans la courbe : `degager` repasse derrière elle, avec un
   temps nul, pour que son angle et son compte n'avancent pas deux fois.
+- **Une balle appelée au dernier moment** (0,03 à 0,06 s avant le contact) demandait au pied jusqu'à 30 m/s vu de sa hanche : il filait devant le joueur,
+  à hauteur de genou, et revenait d'un coup. Vu au ralenti (166 images par seconde de jeu), mais déjà vrai avant ce lot. `PAS.versBalle` borne la
+  vitesse moyenne qu'on lui demande (13 m/s) ; il va aussi près de la balle qu'il peut. Sur 164 touches (huit matchs, les joueurs de champ des deux
+  équipes), un pied au-dessus de 20 m/s en y allant : 5 fois avant, plus jamais ; une cheville restée à plus de 40 cm de la balle au contact : 4 et 4.
 
 Mesuré sur 191 touches de conduite du joueur tenu (huit matchs d'une minute, deux par terrain, pouce simulé), au pire moment de chaque phase, en
 médiane : en allant à la balle, 343 → 254 m/s² ; à l'instant du contact, 313 → 320, inchangé ; juste après, 257 → 228. Le pire de chaque touche, en
