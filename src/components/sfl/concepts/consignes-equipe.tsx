@@ -5,6 +5,7 @@
 // Celles d'en face ne se montrent pas.
 
 import { CarteDe } from "@/components/sfl/mini-carte";
+import { Nom } from "@/components/sfl/nom";
 import { consignesDe } from "@/lib/sfl/consignes";
 import { campDe, placeDe, type Places } from "@/lib/sfl/onze";
 import { cn } from "@/lib/utils";
@@ -19,9 +20,9 @@ export function ConsignesEquipe({ places, moi, className }: { places: Places; mo
       <ul className="mt-3 flex flex-col gap-1.5">
         {liste.map(({ cle, nom, mots }) => (
           <li key={cle} className={cn("flex items-center gap-3 rounded-[18px] p-2 pr-3.5", nom === moi ? "bg-foreground text-background" : "bg-secondary")}>
-            <CarteDe name={nom} size={40 / 254} inerte />
+            <CarteDe name={nom} size={40 / 254} inerte className="rounded-[10px] bg-card" />
             <span className="min-w-0">
-              <span className="block truncate text-ligne font-semibold">{nom === moi ? "Toi" : nom}</span>
+              <span className="block truncate text-ligne font-semibold">{nom === moi ? "Toi" : <Nom n={nom} />}</span>
               <span className="block text-corps opacity-70">{mots.join(" · ")}</span>
             </span>
           </li>

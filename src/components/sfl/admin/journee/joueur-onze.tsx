@@ -20,7 +20,7 @@ export interface GestesDuChoisi {
   onCapitaine?: () => void;
   /** Combien il a de consignes. */
   consignes: number;
-  /** Absent : il n'est pas sur le terrain. */
+  /** Absent : il n'a pas de numéro. */
   onConsignes?: () => void;
   /** Absent : il n'a pas de place. */
   onSortir?: () => void;

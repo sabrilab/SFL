@@ -30,16 +30,19 @@
 .te__nom { max-width: 21cqw; margin-top: 2px; padding: 0 4px; border-radius: 5px; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(11px, 3cqw, 14px); font-weight: 700; line-height: 1.27; }
 .te__brassard { position: absolute; top: 12px; left: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
 
+/* La carte fait 14,8 % du terrain (terrain-equipe.tsx) : un long nom élargit la place, pas elle. */
+.te__place .te__brassard { left: calc(50% - 7.4cqw - 7px); }
 /* « Je viens » : la pastille des feuilles de match, sur le coin haut de la carte. */
-.te__vient { position: absolute; top: 5px; right: 0; width: 0; height: 0; }
+.te__vient { position: absolute; top: 5px; right: calc(50% - 7.4cqw); width: 0; height: 0; }
 /* Ses consignes, au bord gauche, sous le brassard. */
-.te__consignes { position: absolute; left: -8px; bottom: 24px; display: grid; gap: 2px; }
+.te__consignes { position: absolute; left: calc(50% - 7.4cqw - 8px); bottom: 24px; display: grid; gap: 2px; }
 .te__consignes svg { width: 19px; height: 19px; padding: 3px; border: 1.5px solid #0b0b0c; border-radius: 50%; background: #fff; color: #0b0b0c; }
 
 /* Choisie, ou sous la carte tenue. */
 .te__place::before, .te__assise::before { content: ""; position: absolute; inset: -5px -5px 11px; border: 3px solid currentColor; border-radius: 12px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
 /* Une place libre n'a pas de nom dessous. */
 .te__place:not([data-nom])::before { bottom: -5px; }
+.te__place::before { left: calc(50% - 7.4cqw - 5px); right: calc(50% - 7.4cqw - 5px); }
 .te__assise::before { inset: -4px 0 14px; border-radius: 15px; border-width: 2.5px; }
 .te__place[data-choisie]::before, .te__place[data-survol]::before, .te__assise[data-choisie]::before, .te__assise[data-survol]::before { opacity: 1; }
 .te__place[data-choisie], .te__place[data-survol] { z-index: 3; transform: translate(-50%, -50%) scale(calc(var(--loin, 1) * 1.08)); }
@@ -50,9 +53,27 @@
 .te__place[data-cible] { z-index: 2; }
 
 /* La note de l'équipe et celle de ses lignes, dans les coins libres à côté du but. */
-.te__force { position: absolute; left: 12px; bottom: 8px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
-.te__lignes { position: absolute; right: 13px; bottom: 11px; display: grid; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; }
+.te__force { position: absolute; left: 22px; bottom: 50px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
+.te__lignes { position: absolute; right: 24px; bottom: 26px; display: grid; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; }
 .te__lignes b { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Les liens entre voisins : rouge, orange ou vert, cernés de noir pour tenir sur le jaune. */
+[data-ton="vert"] { --t: #16a34a; }
+[data-ton="orange"] { --t: #ff8a1f; }
+[data-ton="rouge"] { --t: #e5352b; }
+.te__liens { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.te__liens path { stroke: #0b0b0c; stroke-width: 7px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.te__liens path + path { stroke: var(--t); stroke-width: 4px; }
+.te__liens g { transition: opacity 0.15s; }
+.te__liens[data-choix] g:not([data-sien]) { opacity: 0.18; }
+.lien-note { display: inline-grid; flex: none; place-items: center; min-width: 34px; height: 26px; padding: 0 7px; border-radius: 99px; background: var(--t); color: #fff; font-size: 13px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.lien-note[data-ton="orange"] { color: #0b0b0c; }
+.lien-note--grande { height: 32px; padding: 0 11px; font-size: 17px; }
+.te__lien-note { position: absolute; z-index: 4; min-width: 0; height: 21px; padding: 0 6px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
+.te__lien { position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 99px; background: var(--trait); color: var(--fond); font-size: 12px; font-weight: 700; line-height: 1; }
+.te__lien::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--t); }
+.te__lien::after { content: ""; position: absolute; inset: -9px -8px; }
+.te__lien b { font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Le coach, le banc, l'arbitre. */
 .te__banc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 8px; padding-top: 12px; }
@@ -68,6 +89,7 @@
 /* Les deux terrains côte à côte : les notes se comparent entre eux, et l'arbitre y a sa place. */
 @media (min-width: 1280px) {
   .te__force, .te__lignes, .te__assise--arbitre { display: none; }
+  .te__lien { height: 30px; padding: 0 12px 0 10px; font-size: 13px; }
   .te__banc { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 

@@ -9,7 +9,7 @@
 // dans la feuille, chez onze.ts.
 
 import { roleDe } from "@/lib/sfl/formations";
-import { campDe, cleDe, formationDe, PRESSINGS, ROLES_EQUIPE, tenantDe, type PLACEMENTS, type Places, type RoleEquipe } from "@/lib/sfl/onze";
+import { campDe, cleDe, formationDe, placesPrises, PRESSINGS, ROLES_EQUIPE, tenantDe, type PLACEMENTS, type Places, type RoleEquipe } from "@/lib/sfl/onze";
 import type { Camp } from "@/lib/sfl/maillots";
 
 export type Pressing = (typeof PRESSINGS)[number];
@@ -43,10 +43,14 @@ function basculer(places: Places, cle: string, valeur: string): Places {
 export const donnerPressing = (places: Places, cle: string, valeur: Pressing | (string & {})) => basculer(places, cleDuPressing(cle), valeur);
 export const donnerPlacement = (places: Places, cle: string, valeur: Placement) => basculer(places, cleDuPlacement(cle), valeur);
 
-/** « Selim », ou son poste tant que la place est libre : « l'AD », « le MC ». */
+/** « Selim » ; son nom et son poste s'ils sont deux en face ; le poste seul tant que la place est libre : « l'AD ». */
 export function direAdversaire(places: Places, cle: string): string {
   const role = roleDe(formationDe(places, campDe(cle)!), Number(cle.slice(1)));
-  return places[cle]?.split(" ")[0] ?? `${role[0] === "A" ? "l'" : "le "}${role}`;
+  const nom = places[cle];
+  if (!nom) return `${role[0] === "A" ? "l'" : "le "}${role}`;
+  const prenom = nom.split(" ")[0];
+  const homonyme = placesPrises(places).some(([la, n]) => la[0] === cle[0] && n !== nom && n.split(" ")[0] === prenom);
+  return homonyme ? `${nom} (${role})` : prenom;
 }
 
 /** Les rôles de celui qui tient cette place. */
@@ -66,7 +70,7 @@ export function direConsignes(places: Places, cle: string): string[] {
   const pressing = pressingDe(places, cle);
   const placement = placementDe(places, cle);
   return [
-    cible ? `Pressing individuel sur ${direAdversaire(places, cible)}` : pressing === "haut" ? "Pressing haut" : pressing === "zone" ? "Défend en zone" : null,
+    cible ? `Pressing individuel sur ${direAdversaire(places, cible)}` : pressing === "haut" ? "Pressing haut" : pressing === "zone" ? "Défense en zone" : null,
     placement && DIRE_PLACEMENT[placement],
     ...rolesDuPoste(places, cle).map((role) => DIRE_ROLE[role]),
   ].filter((mot): mot is string => !!mot);

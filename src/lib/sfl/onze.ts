@@ -150,11 +150,18 @@ export function rejouer(places: Places, { avant, apres }: Geste): Places {
   let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => !estPlace(cle) || avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
   for (const [cle, nom] of placesPrises(apres)) {
     const la = suite[cle];
-    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = deplacer(suite, nom, cle);
+    if (avant[cle] === nom) continue;
+    if (!la || la === nom || la === avant[cle]) suite = deplacer(suite, nom, cle);
+    // Deux admins sur la même place du banc : le second s'assoit à côté.
+    else if (Number(cle.slice(1)) > 11 && !placeDe(suite, nom)) suite = deplacer(suite, nom, assiseLibre(suite, campDe(cle)!));
   }
   for (const cle of new Set([...Object.keys(avant), ...Object.keys(apres)].filter((cle) => !estPlace(cle)))) {
     if (avant[cle] === apres[cle] || (suite[cle] && suite[cle] !== avant[cle])) continue;
-    if (!apres[cle]) delete suite[cle];
+    if (!apres[cle]) {
+      // Un rôle tombé parce que son tenant sortait : il joue encore, chez un autre admin, il le garde.
+      const sorti = ROLE_DE.test(cle) && !joue(apres, campDe(cle.slice(-1))!, avant[cle]);
+      if (!sorti || !suite[cle] || !joue(suite, campDe(cle.slice(-1))!, suite[cle])) delete suite[cle];
+    }
     // Le nouveau capitaine vient de partir : l'ancien garde le brassard.
     else if (!ROLE_DE.test(cle) || joue(suite, campDe(cle.slice(-1))!, apres[cle])) suite[cle] = apres[cle];
   }
@@ -166,8 +173,14 @@ const numeros = (places: Places, camp: Camp) =>
 
 /** Le banc d'une équipe, à l'écran : cinq places, plus s'il le faut ; `libre` en garde toujours une. */
 export function tailleDuBanc(places: Places, camp: Camp, libre = false): number {
-  const banc = numeros(places, camp).filter((n) => n > 11);
-  return Math.max(BANC, ...banc.map((n) => n - 11), libre ? banc.length + 1 : 0);
+  return Math.max(BANC, ...numeros(places, camp).map((n) => n - 11 + Number(libre)));
+}
+
+/** La première place libre du banc. */
+export function assiseLibre(places: Places, camp: Camp): string {
+  let n = 12;
+  while (places[cleDe(camp, n)]) n += 1;
+  return cleDe(camp, n);
 }
 
 /** La dernière place du banc, toujours libre quand on compose. */
@@ -241,27 +254,24 @@ export function completer(places: Places, venus: AVenirSurLaFeuille[], noteDe: (
     const onze = arrives.get(camp)!.slice(0, places11.length);
     for (const [n, nom] of repartir(onze.slice(0, champ.length), champ, formationDe(places, camp))) suite[cleDe(camp, n)] = nom;
     if (onze.length > champ.length) suite[cleDe(camp, 1)] = onze[champ.length].nom;
-    for (const j of arrives.get(camp)!.slice(onze.length)) {
-      let n = 12;
-      while (suite[cleDe(camp, n)]) n += 1;
-      suite[cleDe(camp, n)] = j.nom;
-    }
+    for (const j of arrives.get(camp)!.slice(onze.length)) suite[assiseLibre(suite, camp)] = j.nom;
   }
   return suite;
 }
 
 /**
- * Quelqu'un qu'on ajoute à la main : sans place à lui sur le terrain, il va au
- * banc, jamais dans le but, sauf si c'est un gardien.
+ * Quelqu'un qu'on ajoute à la main : s'il ne reste que le but dans son équipe,
+ * une place du champ en face, sinon le banc ; dans le but, un gardien seulement.
  */
 export function ajouter(places: Places, j: AVenirSurLaFeuille, noteDe?: (nom: string) => number | undefined): Places {
   const suite = completer(places, [j], noteDe);
   const cle = placeDe(suite, j.nom);
   const camp = campDe(cle ?? "");
   if (!cle || !camp || cle.slice(1) !== "1" || estGardien(j)) return suite;
-  let n = 12;
-  while (places[cleDe(camp, n)]) n += 1;
-  return poser(places, j.nom, cleDe(camp, n));
+  const autre = CAMPS.find((x) => x !== camp)!;
+  const champ = CHAMP.filter((n) => !places[cleDe(autre, n)]);
+  const n = champ.length ? [...repartir([j], champ, formationDe(places, autre)).keys()][0] : null;
+  return poser(places, j.nom, n ? cleDe(autre, n) : assiseLibre(places, camp));
 }
 
 /** La force d'une équipe : la moyenne des notes de ceux qui jouent, et celle de chaque ligne ; null sans personne. */

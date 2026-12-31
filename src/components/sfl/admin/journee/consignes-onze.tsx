@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { cibleDe, DIRE_PLACEMENT, DIRE_PRESSING, DIRE_ROLE, donnerPlacement, donnerPressing, placementDe, pressingDe, type Placement, type Pressing } from "@/lib/sfl/consignes";
 import { placesDe } from "@/lib/sfl/formations";
 import { haptique } from "@/lib/sfl/haptique";
-import { basculerRole, campDe, CAMPS, cleDe, direPlace, formationDe, PLACEMENTS, PRESSINGS, tenantDe, type Places, type RoleEquipe } from "@/lib/sfl/onze";
+import { basculerRole, campDe, CAMPS, cleDe, direPlace, formationDe, PLACEMENTS, PRESSINGS, recoitDesConsignes, tenantDe, type Places, type RoleEquipe } from "@/lib/sfl/onze";
 import { cn } from "@/lib/utils";
 import "./terrain-equipe.css";
 
@@ -81,54 +81,60 @@ export function ConsignesOnze({
           </span>
         </SheetHeader>
         <div className="flex flex-col gap-4 overflow-y-auto px-5 pt-3 pb-2">
-          <section>
-            <h3 className="mono-label mb-2 text-encre-3">Pressing</h3>
-            <div className="grid grid-cols-3 gap-2">
-              {touche(
-                pressing === "individuel",
-                "Individuel",
-                () => {
-                  if (cible) return ecrire(donnerPressing(places, cle, cible));
-                  haptique.choix();
-                  setViser(!viser);
-                },
-                SIGNE_PRESSING.individuel,
-              )}
-              {PRESSINGS.map((p) => touche(pressing === p, DIRE_PRESSING[p], () => ecrire(donnerPressing(places, cle, p)), SIGNE_PRESSING[p]))}
-            </div>
-            {pressing === "individuel" && (
-              <div role="listbox" aria-label={`Adversaire à presser, chez les ${enFace}`} className="viseur mt-2" data-camp={enFace}>
-                <svg aria-hidden viewBox="0 0 100 92" preserveAspectRatio="none">
-                  <path d="M28 92V79H72V92M50 0A17 10 0 0 0 67 0M33 0A17 10 0 0 0 50 10A17 10 0 0 0 67 0" />
-                </svg>
-                {placesDe(formationDe(places, enFace)).map(({ numero, role, u, v }) => {
-                  const la = cleDe(enFace, numero);
-                  const lui = places[la];
-                  return (
-                    <button
-                      key={numero}
-                      type="button"
-                      role="option"
-                      aria-selected={cible === la}
-                      aria-label={[role, lui ?? "libre"].join(", ")}
-                      onClick={() => ecrire(donnerPressing(places, cle, la))}
-                      className="viseur__place"
-                      style={{ left: `${7 + u * 86}%`, top: `${(1 - v) * 98 + 1}%` }}
-                    >
-                      {lui ? <CarteDe name={lui} size={42 / 254} inerte /> : <span className="viseur__libre">{role}</span>}
-                      <span className="viseur__nom">{lui ? lui.split(" ")[0] : role}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-          <section>
-            <h3 className="mono-label mb-2 text-encre-3">Avec le ballon</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {PLACEMENTS.map((p) => touche(placementDe(places, cle) === p, DIRE_PLACEMENT[p], () => ecrire(donnerPlacement(places, cle, p)), SIGNE_PLACEMENT[p]))}
-            </div>
-          </section>
+          {/* Au but et sur le banc, il peut seulement être tireur. */}
+          {recoitDesConsignes(cle) && (
+            <>
+              <section>
+                <h3 className="mono-label mb-2 text-encre-3">Pressing</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {touche(
+                    pressing === "individuel",
+                    "Individuel",
+                    () => {
+                      if (cible) return ecrire(donnerPressing(places, cle, cible));
+                      haptique.choix();
+                      setViser(!viser);
+                    },
+                    SIGNE_PRESSING.individuel,
+                  )}
+                  {/* « Individuel » touché puis abandonné : revenir sur le pressing en cours le garde. */}
+                  {PRESSINGS.map((p) => touche(pressing === p, DIRE_PRESSING[p], () => ecrire(viser && pressingDe(places, cle) === p ? places : donnerPressing(places, cle, p)), SIGNE_PRESSING[p]))}
+                </div>
+                {pressing === "individuel" && (
+                  <div role="listbox" aria-label={`Adversaire à presser, chez les ${enFace}`} className="viseur mt-2" data-camp={enFace}>
+                    <svg aria-hidden viewBox="0 0 100 92" preserveAspectRatio="none">
+                      <path d="M28 92V79H72V92M50 0A17 10 0 0 0 67 0M33 0A17 10 0 0 0 50 10A17 10 0 0 0 67 0" />
+                    </svg>
+                    {placesDe(formationDe(places, enFace)).map(({ numero, role, u, v }) => {
+                      const la = cleDe(enFace, numero);
+                      const lui = places[la];
+                      return (
+                        <button
+                          key={numero}
+                          type="button"
+                          role="option"
+                          aria-selected={cible === la}
+                          aria-label={[role, lui ?? "libre"].join(", ")}
+                          onClick={() => ecrire(donnerPressing(places, cle, la))}
+                          className="viseur__place"
+                          style={{ left: `${7 + u * 86}%`, top: `${(1 - v) * 98 + 1}%` }}
+                        >
+                          {lui ? <CarteDe name={lui} size={42 / 254} inerte /> : <span className="viseur__libre">{role}</span>}
+                          <span className="viseur__nom">{lui ? lui.split(" ")[0] : role}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+              <section>
+                <h3 className="mono-label mb-2 text-encre-3">Avec le ballon</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {PLACEMENTS.map((p) => touche(placementDe(places, cle) === p, DIRE_PLACEMENT[p], () => ecrire(donnerPlacement(places, cle, p)), SIGNE_PLACEMENT[p]))}
+                </div>
+              </section>
+            </>
+          )}
           <section>
             <h3 className="mono-label mb-2 text-encre-3">Tireur</h3>
             <div className="grid grid-cols-3 gap-2">

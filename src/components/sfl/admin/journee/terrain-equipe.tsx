@@ -12,7 +12,8 @@
 // Sur la carte : la pastille verte cochée de ceux qui ont dit « Je viens », la
 // même que sur les feuilles de match (Bola, 31/12), le brassard, et le signe
 // des consignes (consignes-onze.tsx). L'adversaire que presse le joueur choisi
-// est dans le viseur, sur son terrain.
+// est dans le viseur, sur son terrain. Sous les cartes, les liens entre voisins
+// (lib/sfl/liens.ts) ; un joueur choisi, les siens portent leur note.
 //
 // Tout se touche (composer-onze.tsx) : data-place reçoit, data-nom se prend
 // (use-carte-tenue.ts).
@@ -22,10 +23,11 @@ import { PlayerCard } from "@/components/sfl/player-card";
 import { CarteDe } from "@/components/sfl/mini-carte";
 import { PastilleVient } from "@/components/sfl/matchs/terrain-places";
 import { useSeason } from "@/components/sfl/season-provider";
-import { DIRE_PLACEMENT, DIRE_PRESSING, placementDe, pressingDe } from "@/lib/sfl/consignes";
+import { direConsignes, DIRE_PLACEMENT, DIRE_PRESSING, placementDe, pressingDe } from "@/lib/sfl/consignes";
 import { accord, placesDe, type Ligne, type Role } from "@/lib/sfl/formations";
-import { ARBITRE, capitaineDe, cleDe, direPlace, forceDe, formationDe, ONGLET, tailleDuBanc, type Places } from "@/lib/sfl/onze";
+import { ARBITRE, auBoutDuBanc, capitaineDe, cleDe, direPlace, forceDe, formationDe, ONGLET, tailleDuBanc, type Places } from "@/lib/sfl/onze";
 import type { Camp } from "@/lib/sfl/maillots";
+import { noteDeLien, tonDe, type Trait } from "@/lib/sfl/liens";
 import { SIGNE_PLACEMENT, SIGNE_PRESSING } from "./consignes-onze";
 import "./terrain-equipe.css";
 
@@ -62,9 +64,10 @@ const BANDES = [0, 2, 4, 6, 8].map((i) => {
 });
 
 /** Où se pose une carte : les places des formations sont déjà à l'écran, seule la largeur se resserre. */
+const point = (u: number, v: number) => ({ x: 50 + (u * 2 - 1) * (BAS.demi + (FOND.demi - BAS.demi) * v), y: (1 - v) * 100 });
 function ou(u: number, v: number) {
-  const demi = BAS.demi + (FOND.demi - BAS.demi) * v;
-  return { left: `${50 + (u * 2 - 1) * demi}%`, top: `${(1 - v) * 100}%`, "--loin": (1.03 - 0.1 * v).toFixed(3) } as CSSProperties;
+  const { x, y } = point(u, v);
+  return { left: `${x}%`, top: `${y}%`, "--loin": (1.03 - 0.1 * v).toFixed(3) } as CSSProperties;
 }
 
 const DIRE_ACCORD = { 2: "à son poste", 1: "poste voisin", 0: "hors poste" } as const;
@@ -103,9 +106,11 @@ export function TerrainEquipe({
   pour,
   tenu,
   cible,
+  traits,
   vient,
   note,
   onToucher,
+  onLiens,
 }: {
   places: Places;
   camp: Camp;
@@ -119,10 +124,14 @@ export function TerrainEquipe({
   tenu: string | null;
   /** La place que presse le joueur choisi. */
   cible: string | null;
+  /** Les liens de l'équipe, entre places voisines. */
+  traits: Trait[];
   /** A-t-il lui-même dit « Je viens » ? */
   vient: (nom: string) => boolean;
   note: (nom: string) => number | undefined;
   onToucher: (cle: string) => void;
+  /** Toucher la note de lien : le détail. */
+  onLiens: () => void;
 }) {
   const { allPlayers } = useSeason();
   const [ref, largeur] = useLargeur(340);
@@ -146,7 +155,7 @@ export function TerrainEquipe({
         "data-tenu": (!!nom && tenu === nom) || undefined,
         "data-cible": cible === cle || undefined,
         "aria-pressed": choisie === cle,
-        "aria-label": [direPlace(places, cle), nom ?? "libre", nom && nom === capitaine && "capitaine", nom && vient(nom) && "a dit Je viens", nom && a !== null && DIRE_ACCORD[a]].filter(Boolean).join(", "),
+        "aria-label": [direPlace(places, cle), nom ?? (auBoutDuBanc(places, cle) ? "Ajouter" : "libre"), ...(nom ? direConsignes(places, cle) : []), cible === cle && "pressé", nom && vient(nom) && "a dit Je viens", nom && a !== null && DIRE_ACCORD[a]].filter(Boolean).join(", "),
         onClick: () => onToucher(cle),
       },
     };
@@ -188,6 +197,10 @@ export function TerrainEquipe({
   };
 
   const banc = tailleDuBanc(places, camp, true);
+  const champ = placesDe(formationDe(places, camp));
+  const points = new Map(champ.map(({ numero, u, v }) => [cleDe(camp, numero), point(u, v)]));
+  const lien = noteDeLien(traits);
+  const siens = traits.filter((t) => t.a === choisie || t.b === choisie);
   return (
     <>
       <div ref={ref} className="te" data-camp={camp}>
@@ -196,6 +209,18 @@ export function TerrainEquipe({
             <rect key={b.y} y={b.y} width={100} height={b.haut} className="te__bande" />
           ))}
           <path d={TRACE} />
+        </svg>
+        <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="te__liens" data-choix={siens.length > 0 || undefined}>
+          {traits.map((t) => {
+            const [p, q] = [points.get(t.a)!, points.get(t.b)!];
+            const d = `M${p.x} ${p.y}L${q.x} ${q.y}`;
+            return (
+              <g key={t.a + t.b} data-ton={tonDe(t.lien.note)} data-sien={siens.includes(t) || undefined}>
+                <path d={d} />
+                <path d={d} />
+              </g>
+            );
+          })}
         </svg>
         <span className="te__force" aria-label={`Note des ${camp} : ${force.note ?? "aucune"}`}>
           {force.note ?? "–"}
@@ -207,7 +232,20 @@ export function TerrainEquipe({
             </span>
           ))}
         </span>
-        {placesDe(formationDe(places, camp)).map(({ numero, role, u, v }) => {
+        {lien !== null && (
+          <button type="button" className="te__lien" data-ton={tonDe(lien)} aria-label={`Liens des ${camp} : ${lien} sur 99`} onClick={onLiens}>
+            Liens <b>{lien}</b>
+          </button>
+        )}
+        {siens.map((t) => {
+          const [p, q] = [points.get(t.a)!, points.get(t.b)!];
+          return (
+            <span key={t.a + t.b} className="lien-note te__lien-note" data-ton={tonDe(t.lien.note)} style={{ left: `${(p.x + q.x) / 2}%`, top: `${(p.y + q.y) / 2}%` }}>
+              {t.lien.note}
+            </span>
+          );
+        })}
+        {champ.map(({ numero, role, u, v }) => {
           const { nom, accord: a, props } = bouton(cleDe(camp, numero), role);
           return (
             <button key={numero} {...props} className="te__place" style={ou(u, v)}>
