@@ -5,16 +5,16 @@ import * as THREE from 'three';
 import { creerGestuelle } from './rendu/gestuelle.js';
 import { creerDoigts } from './rendu/doigts.js';
 import { creerPose } from './rendu/pose.js';
-import { CONTACT } from './joueur-sculpte.js';
+import { CONTACT, BRAS_POSES } from './joueur-sculpte.js';
 
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 /** [os, axe du monde (le joueur regarde vers +z), degrés], dans l'ordre de la chaîne. */
 const POSE_D = [
   ['hips', Z, -6.4], ['hips', Y, -6],
   ['spine', Z, 5.4], ['spine1', Z, 4.6], ['spine2', Z, 1.6], ['spine2', Y, 5], ['neck', Z, -4.4], ['head', Y, 4],
-  // la jambe d'appui (droite) rentre sous le bassin, l'autre se relâche, genou plié
+  // la jambe d'appui (droite) rentre sous le bassin, l'autre se relâche, genou plié ; (31/12, le jury : « le pied flotte ») les deux semelles à la même hauteur
   ['rightupleg', Y, 14], ['rightupleg', Z, 12.5], ['rightfoot', Z, -6.5], ['rightfoot', Y, 12],
-  ['leftupleg', Y, 30], ['leftupleg', Z, 8], ['leftupleg', X, -12], ['leftleg', X, 18], ['leftfoot', X, -6], ['leftfoot', Z, -2],
+  ['leftupleg', Y, 30], ['leftupleg', Z, 8], ['leftupleg', X, -10], ['leftleg', X, 13], ['leftfoot', X, -1], ['leftfoot', Z, -3],
   // les bras : l'un le long du corps, l'autre un peu en avant
   ['leftarm', Z, -6.5], ['leftarm', X, -5], ['leftforearm', X, -17], ['leftforearm', Y, 4], ['leftforearm', Z, -2],
   ['rightarm', Z, 4.5], ['rightarm', X, 5], ['rightforearm', X, -13], ['rightforearm', Y, -4], ['rightforearm', Z, 1],
@@ -48,11 +48,11 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.088, -0.182, 0.176], d: [0.66, 0.10, -0.74], N: [-0.74, 0.02, -0.67], coude: [-0.80, -0.58, 0.20] },
-  { M: [0.070, -0.206, 0.196], d: [0.93, 0.12, -0.34], N: [-0.33, 0.02, -0.94], coude: [-0.82, -0.55, 0.18] },
+  { M: [0.040, -0.158, 0.176], d: [0.94, 0.16, -0.30], N: [-0.30, 0.02, -0.95], coude: [-0.96, -0.24, 0.02] },
+  { M: [0.108, -0.142, 0.216], d: [0.88, 0.22, -0.42], N: [-0.44, 0.02, -0.90], coude: [-0.96, -0.24, 0.06] },
 ];
 /** (26/12, le jury : « la main sur la hanche flotte ») Elle tient la taille, au-dessus de l'ourlet, les doigts devant et le pouce derrière. Du bassin, x vers dehors. */
-const TAILLE = { M: [0.196, 0.130, -0.036], d: [-0.22, -0.42, 0.88], N: [-0.93, -0.06, -0.36], coude: [0.90, 0.05, -0.50] };
+const TAILLE = { M: [0.192, 0.130, -0.030], d: [-0.10, -0.42, 0.90], N: [-0.93, -0.06, -0.36], coude: [0.90, 0.05, -0.50] };
 function tenirTaille(T, cotes) {
   T.relire(); T.lieu('hips', O);
   for (const i of cotes) { const x = i ? -1 : 1, mis = (v, c) => v.set(x * c[0], c[1], c[2]); mis(M, TAILLE.M).add(O); T.mainVers(i, mis(d, TAILLE.d).normalize(), mis(N, TAILLE.N).normalize(), qM); T.main(i, M, mis(E, TAILLE.coude), qM, 1); }
@@ -94,6 +94,7 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
         q.setFromAxisAngle(a.set(...axe).applyQuaternion(r).applyQuaternion(w), THREE.MathUtils.degToRad(deg));
         b.quaternion.premultiply(q);
       }
+      BRAS_POSES.forEach((C) => { C.de.value.w = 0; });
       if (!G) { CONTACT.forEach((C) => { C.de.value.w = 0; }); redresser(); return; }
       perso.racine.updateMatrixWorld(true);
       const S = G.maj({ humeur: { nom: attitude, age: 3, t0: 1, c: miroir ? -1 : 1, autre: null }, vx: 0, vz: 0, phase: 0, saut: false }, 1, { tete: { lacet: 0, tangage: 0 }, libre: 1, pieds: null });
@@ -105,6 +106,8 @@ export function creerPoseRepos(perso, miroir = false, attitude = null) {
       perso.racine.updateMatrixWorld(true);
       [0, 1].forEach((i) => { // l'ombre sous la main posée
         const c = i ? 'right' : 'left', x = perso.os[`${c}handmiddle1`], y = perso.os[`${c}handmiddle3`], C = CONTACT[i]; if (!x || !y) return;
+        const av = perso.os[`${c}forearm`], po = perso.os[`${c}hand`], B = BRAS_POSES[i]; // l'ombre de l'avant-bras croisé sur le ventre
+        if (croises && av && po) { av.getWorldPosition(M); po.getWorldPosition(E); B.de.value.set(M.x, M.y, M.z, 1); B.a.value.set(E.x, E.y, E.z, 0); }
         x.getWorldPosition(M); y.getWorldPosition(E); C.de.value.set(M.x, M.y, M.z, croises || touche(i) ? 1 : 0); C.a.value.set(E.x, E.y, E.z, 0);
       });
       redresser();
