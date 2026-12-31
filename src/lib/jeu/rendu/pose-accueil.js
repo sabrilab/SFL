@@ -30,7 +30,7 @@ const HANCHES = [-.0016, .9244, .0262];
 const PROPORTIONS = { leftleg: 1.10, rightleg: 1.10, spine: 0.895, spine1: 0.895, spine2: 0.895, head: 1.2 }, BASSIN = 0.05, SOUS_LE_PIED = { x: 0.01, z: -0.05 };
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 1.03, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
 // (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
 const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
@@ -40,6 +40,8 @@ const AGRANDIS = [...new Set([...Object.keys(TAILLES), ...DE_LA_TETE])];
 const SOL = { herbe: 0.026, haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.12;
+// (31/12, pied contre pied avec l'image) le pied sur le ballon : tourné un peu plus vers nous, la pointe relevée, le talon qui descend derrière le ballon (rad)
+const PIED = { lacet: -0.25, pointe: 0.21, x: 0.035, z: 0.090 }; // x, z : le centre du ballon, derrière la jointure des orteils (m)
 // (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
 const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
@@ -179,8 +181,10 @@ export function creerPoseAccueil() {
       for (const [n, axe, angle] of MAIN) plier(O[n], { x: X, y: Y, z: Z }[axe], angle);
       // le pied sur le ballon : à la hauteur du ballon, quelle que soit la taille du joueur, et il le fait rouler de deux centimètres
       const A = O.leftupleg, B = O.leftleg, C = O.leftfoot, T = O.lefttoebase; if (!A || !B || !C || !T) return;
-      roule = 0.011 * Math.sin((2 * Math.PI * t) / 5.3); C.getWorldQuaternion(pied); C.getWorldPosition(c); T.getWorldPosition(g);
-      perso.racine.worldToLocal(but.copy(g)); const monte = 2 * rayon + 0.008 - but.y;
+      roule = 0.011 * Math.sin((2 * Math.PI * t) / 5.3); plier(C, Y, PIED.lacet); T.getWorldPosition(g).sub(C.getWorldPosition(c)).applyQuaternion(w.copy(qr).invert()).setY(0).normalize(); const [tx, tz] = [g.x, g.z]; plier(C, g.set(-tz, 0, tx), PIED.pointe);
+      C.getWorldQuaternion(pied); C.getWorldPosition(c); T.getWorldPosition(g);
+      // la semelle, plan incliné, touche le ballon : son centre (`balle`) est à un rayon de ce plan
+      const si = Math.sin(PIED.pointe), monte = rayon + (rayon + 0.008 + si * (PIED.x * tx + PIED.z * tz)) / Math.cos(PIED.pointe) - perso.racine.worldToLocal(but.copy(g)).y;
       but.set(SOUS_LE_PIED.x, monte, 2 * roule + SOUS_LE_PIED.z).applyQuaternion(qr).add(c);
       deplacer(perso, O); A.getWorldPosition(a); B.getWorldPosition(b); C.getWorldPosition(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
@@ -203,7 +207,7 @@ export function creerPoseAccueil() {
       }
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
-    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },
+    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - PIED.x, rayon, sortie.z - PIED.z - roule); return roule / rayon; },
     /** L'ombre du pied sur le ballon affiché (son repère : celui du joueur, roulé de très peu). */
     ombrer(balle, rayon) {
       const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;
