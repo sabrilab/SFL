@@ -38,6 +38,14 @@ const NOMS = Object.keys(AIR);
 /** Au plus tôt, au plus tard, et à partir de quand le geste part (s) : la jambe a plus de chemin à faire qu'au sol. */
 export const TEMPS_AIR = { tot: 0.16, tard: 0.46, part: 0.36 };
 
+/**
+ * (31/12) En courant, la jambe qui va la cueillir vient de derrière : il lui faut ce temps-là (s), d'autant plus qu'il va vite. Elle restait plantée
+ * jusqu'à sept centièmes du contact, puis montait d'un mètre vingt en quatre images.
+ */
+const elanPour = (s) => 0.13 + 0.014 * Math.min(s, 6);
+/** Dans combien de temps ce pied-là peut partir vers elle, x sa phase : au bout de son appui ; tout de suite s'il est déjà en l'air ; ou après s'être posé. */
+const quitte = (x, app, cad) => (x < app ? (app - x) / cad : x < 0.5 + app ? 0 : (1 - x) / cad + 0.06);
+
 const B = { x: 0, z: 0 }, B2 = { x: 0, z: 0 }, E = { x: 0, z: 0, cap: 0 };
 const mieux = { type: '', pied: 0, c: 1, T: 0, hc: 0, qx: 0, qz: 0, bx: 0, bz: 0, y: 0, tp: 0, garde: false, pose: 1, marche: false, v1x: 0, v1z: 0, vr: 0, lance: false, cout: Infinity };
 
@@ -95,6 +103,7 @@ export function choisirAir(j, b, V, gout = 0) {
             const fx = av0 * sin(hv) - c * 0.04 * cos(j.cap), fz = av0 * cos(hv) + c * 0.04 * sin(j.cap), bx = 0.5 * (j.v.x + v1x) * T, bz = 0.5 * (j.v.z + v1z) * T;
             const S = appuiPour(xO, cad, app, v2, T, hypot(fx - bx + c * 0.09 * ch, fz - bz - c * 0.09 * sh));
             tp = S.tp; garde = S.garde; k += 0.3 * S.cout;
+            if (NOMS[n] !== 'poitrine') { const m = Math.max(0, elanPour(s0) - T + quitte(phasePied(j.phase, p), app, cad)); k += 0.8 * (m / 0.07) * (m / 0.07); }
           }
           if (k >= mieux.cout) continue;
           mieux.cout = k; mieux.type = NOMS[n]; mieux.pied = p; mieux.c = c; mieux.T = T; mieux.hc = hc; mieux.qx = qx; mieux.qz = qz; mieux.bx = B.x; mieux.bz = B.z; mieux.y = y;
@@ -114,7 +123,9 @@ export function tracerAir(j, C, V) {
   auPlan(D.plan, T, E); let { tp, garde } = C;
   if (!C.marche && hypot(E.x, E.z) > 0.09 && T > 0.24) { garde = false; tp = Math.max(0.1, T - (C.type === 'poitrine' ? 0.13 : 0.18)); }
   const poitrine = C.type === 'poitrine', cuisse = C.type === 'cuisse', d = poitrine || cuisse ? 0.2 : 0.15, duree = T + tient + d + (V.stop ? 0.06 : 0.02);
-  const xS = phasePied(j.phase, C.pied), leve = poitrine ? T + tient + 0.02 : Math.max(garde ? 0 : tp - 0.02, cuisse ? T - 0.25 : T - 0.24);
+  const xS = phasePied(j.phase, C.pied), app = appuiFoulee(D.s0), court = C.marche && !poitrine;
+  let leve = poitrine ? T + tient + 0.02 : Math.max(garde ? 0 : tp - 0.02, cuisse ? T - 0.25 : T - 0.24);
+  if (court) leve = xS >= app && xS < 0.5 + app ? 0 : Math.min(leve, T - elanPour(D.s0)); // (déjà en l'air, il y va ; posé, il part à temps)
   // la poitrine : un pied devant, l'autre derrière, les deux au sol ; il repart du pied de derrière, ou il y reste s'il s'arrête (leve). La
   // cuisse et la volée : debout sur l'autre jambe. La suite, comme au sol (controles.js, ecrirePas)
   const oz = clamp((poitrine ? 0.15 : 0.03) + 0.05 * vT, -0.2, 0.26);

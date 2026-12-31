@@ -295,6 +295,8 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     const f = oui && serre.type ? serre : { type: options.type, format: THREE.RGBAFormat }; if (scene.texture.type === f.type) return;
     scene.dispose(); Object.assign(scene.texture, f);
   }
+  /** (31/12, tous les juges : « un contour à facettes ») À l'accueil, un joueur ou deux et rien qui court : quatre échantillons par pixel, les bords des bras, de la main et du short sont lisses. Le match garde les siens. */
+  function affiner(oui) { const n = oui ? 4 : msaa; if (scene.samples === n) return; scene.dispose(); scene.samples = n; }
   /** Le halo de la cible de scène, dans tailles[0]. */
   function passerHalo() {
     mClair.uniforms.tSource.value = scene.texture; mClair.uniforms.uPas.value.set(1 / scene.width, 1 / scene.height);
@@ -320,7 +322,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   }
   regler(); setSize(largeur, hauteur);
   return {
-    regler, reglages, halo, lissage: lisse, flou, setSize, rendre, compacter,
+    regler, reglages, halo, lissage: lisse, flou, setSize, rendre, compacter, affiner,
     /** La chauffe : les programmes des passages, liés hors du premier match ; (25/12) ceux du flou d'arrière-plan aussi. */
     chauffer() {
       const auto = renderer.autoClear, bout = tailles[tailles.length - 1]; preparerFlou(); profondeur(true);
