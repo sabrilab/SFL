@@ -1061,6 +1061,7 @@ const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044, JOUE_ETROITE = 0.0050, BARBE_FINE = 0.11;
+const NU_COURT = 0.12; // (31/12, mesuré sur quatre de ses images) sans barbe, de l'œil au menton le visage prenait 0,58 de la tête ; 0,50 sur les images
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0.0065, MACHOIRE_RONDE = 0.0060;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
@@ -1099,6 +1100,7 @@ function traitsStudio(A, globe = false) {
     if (touffe) { const k = lisse(0.004 - p[1], 0, 0.040) * lisse(p[1], -0.090, -0.045) * lisse(p[2], 0.015, 0.055); p[1] += BARBE_COURTE * k; } // (31/12, les juges : « un menton de barbe trop long de 15 % »)
     if (!globe) { const X = Math.abs(p[0]), k = lisse(0.012 - p[1], 0, 0.040) * lisse(p[1], -0.100, -0.045) * lisse(p[2], -0.010, 0.050) * lisse(X, 0.004, 0.026); if (k) { const r = touffe ? 0.5 : 1; p[0] *= 1 - MENTON_ROND[0] * r * k; p[1] += MENTON_ROND[1] * r * k * lisse(X, 0.012, 0.034); } } // (30/12, les trois juges : « un menton trop large, plat et carré ») les coins du menton remontent et rentrent : il finit en arrondi
     mien?.(p);
+    if (!globe && !poilu && p[1] < 0.0900) p[1] += NU_COURT * Math.min(0.130, 0.0900 - p[1]) * lisse(p[1], -0.084, -0.040) * lisse(p[2], -0.025, 0.030);
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = serre * k * X; p[2] += SUIVRE * d * lisse(X, 0.012, 0.058); } p[0] *= 1 - serre * k; p[1] += k * ((COIN_BOUCHE - 0.0022 * poilu) * u * u * (1 - 0.35 * u) - (0.13 + 0.09 * poilu) * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
     { const X = Math.abs(p[0]), k = Math.exp(-(((X - 0.044) / 0.016) ** 2) - (((p[1] - 0.046) / 0.022) ** 2)) * lisse(p[2], 0.020, 0.050); if (k > 0.01) { p[2] += JOUE_PLEINE * k; p[0] += Math.sign(p[0]) * 0.55 * JOUE_PLEINE * k; } } // (29/12, les trois juges : « des taches brunes de chaque côté du nez ») ce n'était pas de la peinture mais un creux de la joue : il est rempli
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
