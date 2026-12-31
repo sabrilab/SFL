@@ -40,6 +40,8 @@ const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
 // repliés devant, le petit doigt sur le short. Sa place : le long de la cuisse, au-dessus d'elle et vers le dehors (parts de sa longueur) ; la main tournée autour de chaque axe du joueur, et le coude (rad)
 const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', 0.2]], coude: -0.75 };
+// (31/12, tous les juges : « l'index fait un bec ») l'index se referme avec les autres, autour de l'axe des jointures (x)
+const DOIGTS = [['lefthandindex1', 'x', 0.55], ['lefthandindex2', 'x', 0.35]];
 // (31/12, les trois juges : « une main en pince ») la main droite pend comme sur l'image : le pouce le long de la paume, les doigts ensemble
 const MAIN = [['righthand', 'y', -0.1], ['righthandthumb1', 'z', -0.4], ['righthandthumb1', 'x', -0.3]];
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -106,6 +108,7 @@ export function creerPoseAccueil() {
       const E = O.leftarm, V = O.leftforearm, M = O.lefthand, J = O.lefthandmiddle2;
       if (E && V && M && J) {
         for (const [axe, angle] of POING.main) plier(M, { x: X, y: Y, z: Z }[axe], angle);
+        for (const [n, axe, angle] of DOIGTS) O[n]?.quaternion.premultiply(q.setFromAxisAngle({ x: X, y: Y, z: Z }[axe], angle)); M.updateWorldMatrix(false, true);
         const main = M.getWorldQuaternion(new THREE.Quaternion()), e = E.getWorldPosition(new THREE.Vector3()), f = V.getWorldPosition(new THREE.Vector3()), m = M.getWorldPosition(new THREE.Vector3()), cuisse = genou.clone().sub(A.getWorldPosition(a));
         const haut = Y.clone().applyQuaternion(qr); haut.addScaledVector(cuisse, -haut.dot(cuisse) / cuisse.lengthSq()).normalize();
         const vers = a.clone().addScaledVector(cuisse, POING.long).addScaledVector(haut, L1 * POING.haut).addScaledVector(X.clone().applyQuaternion(qr), L1 * POING.dehors).sub(J.getWorldPosition(b).sub(m)).sub(e);
