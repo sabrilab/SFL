@@ -86,16 +86,25 @@ def milieu(t, P, ecart=.0046, pas=.0088, fond=-.052):
         for p in sorted((q for q in B if repere(q)[0] * c > 0), key=lambda q: -repere(q)[2]):
             if all(np.linalg.norm(p - q) > pas for q in R if repere(q)[0] * c > 0): R.append(p)
     return np.array(R + [p for p in P if all(np.linalg.norm(p - q) > pas * .62 for q in R)])
-def lame(v, T, plat=.62):
+ROND = ((-1.08, -.95), (-.93, .02), (-.50, .72), (.02, 1.08), (.54, .72), (.95, .02), (1.08, -.95)); BRINR = (0., .16, .33, .5, .67, .84, 1.)
+def lisser(C, R, n):
+    """Le même chemin avec n points, sur une courbe qui passe par tous (Catmull-Rom) : plus de coins au contour."""
+    P = np.vstack([2 * C[0] - C[1], C, 2 * C[-1] - C[-2]]); X, Y = [], []
+    for t in np.linspace(0, len(C) - 1, n):
+        i = min(int(t), len(C) - 2); u = t - i; a, b, c, d = P[i:i + 4]; X.append(.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u ** 2 + (3 * b - a - 3 * c + d) * u ** 3)); Y.append(R[i] * (1 - u) + R[i + 1] * u)
+    return np.array(X), np.array(Y)
+def lame(v, T, plat=.62, rond=0):
     """Une mèche de modélisateur : une lame bombée, posée à plat sur le crâne, l'arête au milieu et les bords fins."""
     W = np.array([tuple(p) for p in v]).reshape(-1, 8, 3); C = W.mean(1); R = np.linalg.norm(W - C[:, None], axis=2).mean(1); D = np.gradient(C, axis=0); D /= np.linalg.norm(D, axis=1)[:, None] + 1e-12; V, F = [], []; g = None
-    k = [(c - np.array(s)) @ np.array(n) for c in C for s, n, _, _ in [T.find_nearest(Vector(c))]]; d0 = next((i for i in range(len(C) - 2) if k[i + 1] > .0005), 0); C, R, D = C[d0:], R[d0:], D[d0:]; m = len(C)
+    k = [(c - np.array(s)) @ np.array(n) for c in C for s, n, _, _ in [T.find_nearest(Vector(c))]]; d0 = next((i for i in range(len(C) - 2) if k[i + 1] > .0005), 0); C, R, D = C[d0:], R[d0:], D[d0:]; pr = ROND if rond else ((-1.25, -.55), (-.72, .52), (.06, 1.), (.76, .46), (1.25, -.55)); q = len(pr)
+    if rond: C, R = lisser(C, R, rond); D = np.gradient(C, axis=0); D /= np.linalg.norm(D, axis=1)[:, None] + 1e-12
+    m = len(C)
     for c, r, d in zip(C, R, D):
         n = np.array(T.find_nearest(Vector(c))[1]); w = np.cross(d, n); w /= np.linalg.norm(w) + 1e-9; w = w if g is None or w @ g > 0 else -w; g = w if g is None else g * .4 + w * .6; g = g / np.linalg.norm(g); h = np.cross(g, d); h = h if h @ n > 0 else -h
-        V += [c + r * (x * g + plat * y * h) for x, y in ((-1.25, -.55), (-.72, .52), (.06, 1.), (.76, .46), (1.25, -.55))]
+        V += [c + r * (x * g + plat * y * h) for x, y in pr]
     for i in range(m - 1):
-        for k in range(5): a, b = i * 5 + k, i * 5 + (k + 1) % 5; F.append((a, b, b + 5, a + 5))
-    return V, F + [tuple(range(5))[::-1], tuple((m - 1) * 5 + k for k in range(5))]
+        for k in range(q): a, b = i * q + k, i * q + (k + 1) % q; F.append((a, b, b + q, a + q))
+    return V, F + [tuple(range(q))[::-1], tuple((m - 1) * q + k for k in range(q))]
 BRIN = (0., .26, .53, .80, 1.)
 def cacher(o, t, rayons=56, portee=.10):
     """Retirer ce que personne ne voit : le dessous des lames, les racines sous les pointes d'à côté. (Les normales sont prises avant.)"""
@@ -107,12 +116,12 @@ def cacher(o, t, rayons=56, portee=.10):
         if face.calc_area() > 1.2e-5: S += [c + ((V[i] + V[i - 1]) / 2 - c) * h for i in range(len(V)) for h in (.45, .9)] + [c + (v - c) * .45 for v in V]  # les grandes faces de la calotte : un coin peut se voir entre deux mèches
         if not any(vu(k, q) for k in S): jeter.append(face)
     bmesh.ops.delete(m, geom=jeter, context='FACES'); bmesh.ops.delete(m, geom=[v for v in m.verts if not v.link_faces], context='VERTS'); m.to_mesh(o.data); m.free(); o.data.update()
-def lames(nom, t, socle, L, plat=.62, fond=0.):
+def lames(nom, t, socle, L, plat=.62, fond=0., rond=0):
     """Des mèches qui restent séparées, l'une sur l'autre comme des tuiles, au-dessus d'une calotte : rien n'est fondu, chaque bord se lit."""
     T = arbre(t); o = masse(nom, t, [socle], 700, .0020, 3); V = [tuple(p) for p in points(o)]; F = [tuple(p.vertices) for p in o.data.polygons]; b = [fond] * len(V); bpy.data.objects.remove(o)
     for v, _, *A in L:                                                      # (A : la boule sur laquelle la lame se pose, à la place du crâne)
-        k = len(V); v, f = lame(v, A[0] if A else T, plat); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRIN) * (len(v) // 5)
-    o = objet(nom, V, F); a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.array(b, 'f')); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.recalc_face_normals(m, faces=m.faces); m.to_mesh(o.data); m.free(); cacher(o, t); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
+        k = len(V); v, f = lame(v, A[0] if A else T, plat, rond); V += [tuple(p) for p in v]; F += [tuple(i + k for i in g) for g in f]; b += list(BRINR) * (len(v) // 7) if rond else list(BRIN) * (len(v) // 5)
+    o = objet(nom, V, F); a = o.data.attributes.new('brin', 'FLOAT', 'POINT'); a.data.foreach_set('value', np.array(b, 'f')); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.recalc_face_normals(m, faces=m.faces); m.to_mesh(o.data); m.free(); cacher(o, t, 150 if rond else 56); o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons))
     o.data.materials.append(bpy.data.materials.get('x') or matiere('x', '#101010')); return o
 def pelote(nom, t, socle, L, n, grain=.0016, poli=3):
     """Des boucles qui se touchent : fondues en une masse pleine, le creux entre deux boucles reste, plus aucun morceau séparé."""
@@ -245,7 +254,7 @@ def houle(nom, t, f, garde, graine, bas, leve=0., plein=0.):
         q = float(lisse(abs(J[0]), .028, .042)); d = r.uniform(.0010, .0085) * q   # (chacune s'arrête à sa hauteur : pas un arc au compas)
         L.append(coiffer(T, p, sens, r.uniform(.026, .038) * (1 - .35 * q), lambda u, k=r.uniform(.8, 1.3) * (1 - .45 * q): .0030 + .0042 * k * math.sin(math.pi * min(1, .14 + .70 * u)), 13, rayon=r.uniform(.0042, .0060) * (1 - .22 * q), bout=.20, bas=bas(J) if q < .05 else float(ligne(J[0], J[2])) - d))
     socle = f if leve else lambda x, y, z: f(x, y, z) * (1 - .45 * lisse(np.hypot(x, .86 * (z + .012)), .044, .074))   # (vu de dos : les boucles amincies s'enfonçaient dans le socle)
-    return lames(nom, t, calotte(t, socle), [(*m, T) if leve else m for m in L if len(m[0]) >= 8 * 7], .74, .5)
+    return lames(nom, t, calotte(t, socle), [(*m, T) if leve else m for m in L if len(m[0]) >= 8 * 7], .74, .5, 18 if plein else 0 if nom == 'afro' else 16)   # (l'afro : des lames plus étroites laissaient voir la calotte)
 def vagues(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(2.6, 4.0), serre=.62):
     """De larges mèches en virgule : elles partent de l'épi, suivent ensemble le même mouvement et finissent en crochet pointu ; peu nombreuses, chacune se lit."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
