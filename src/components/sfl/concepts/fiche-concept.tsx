@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { QuiVient } from "@/components/sfl/qui-vient";
+import { ConsignesEquipe } from "@/components/sfl/concepts/consignes-equipe";
 import { TerrainOnze } from "@/components/sfl/concepts/terrain-onze";
 import { dureeDuConcept, equipesDe, quandDuConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
 
@@ -53,6 +54,7 @@ export function FicheConcept({
       {c.face === "11c11" && equipes && (
         <div className="mt-5">
           <TerrainOnze places={equipes} moi={moi} />
+          <ConsignesEquipe places={equipes} moi={moi} className="mt-6" />
         </div>
       )}
       {((c.ouvert && c.reponses) || venus.length > 0) && (

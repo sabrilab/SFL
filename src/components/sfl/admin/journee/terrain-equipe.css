@@ -28,7 +28,13 @@
 .te[data-camp="Blancs"] .te__role[data-accord="1"] { --a: #c25700; }
 .te[data-camp="Blancs"] .te__role[data-accord="0"] { --a: #c81e14; }
 .te__nom { max-width: 21cqw; margin-top: 2px; padding: 0 4px; border-radius: 5px; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(11px, 3cqw, 14px); font-weight: 700; line-height: 1.27; }
-.te__brassard { position: absolute; top: 12px; right: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
+.te__brassard { position: absolute; top: 12px; left: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
+
+/* « Je viens » : la pastille des feuilles de match, sur le coin haut de la carte. */
+.te__vient { position: absolute; top: 5px; right: 0; width: 0; height: 0; }
+/* Ses consignes, au bord gauche, sous le brassard. */
+.te__consignes { position: absolute; left: -8px; bottom: 24px; display: grid; gap: 2px; }
+.te__consignes svg { width: 19px; height: 19px; padding: 3px; border: 1.5px solid #0b0b0c; border-radius: 50%; background: #fff; color: #0b0b0c; }
 
 /* Choisie, ou sous la carte tenue. */
 .te__place::before, .te__assise::before { content: ""; position: absolute; inset: -5px -5px 11px; border: 3px solid currentColor; border-radius: 12px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
@@ -38,6 +44,10 @@
 .te__place[data-choisie]::before, .te__place[data-survol]::before, .te__assise[data-choisie]::before, .te__assise[data-survol]::before { opacity: 1; }
 .te__place[data-choisie], .te__place[data-survol] { z-index: 3; transform: translate(-50%, -50%) scale(calc(var(--loin, 1) * 1.08)); }
 .te__place[data-tenu] > :first-child, .te__assise[data-tenu] > :first-child { opacity: 0.25; }
+
+/* L'adversaire que presse le joueur choisi : quatre coins, comme un viseur. */
+.te__place[data-cible]::after, .viseur__place[aria-selected="true"]::after { content: ""; position: absolute; inset: -9px -9px 7px; --v: var(--viseur, currentColor); background: linear-gradient(var(--v) 0 0) 0 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 0 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 100% / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 100% / 3.5px 14px; background-repeat: no-repeat; pointer-events: none; }
+.te__place[data-cible] { z-index: 2; }
 
 /* La note de l'équipe et celle de ses lignes, dans les coins libres à côté du but. */
 .te__force { position: absolute; left: 12px; bottom: 8px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
@@ -50,7 +60,9 @@
 .te__assise .te__nom { max-width: 100%; margin: 0; padding: 0 1px; background: none; color: var(--muted-foreground); font-size: 10.5px; }
 .te__assise[data-nom] .te__nom { color: var(--foreground); }
 .te__assise .te__libre { display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px dashed rgba(128, 128, 120, 0.7); border-radius: 24%; font: 400 20px/1 var(--font-anton); }
-.te__assise .te__brassard { top: -6px; right: -2px; }
+.te__assise .te__brassard { top: -6px; left: -2px; }
+.te__assise--ajouter .te__libre { border: 0; background: var(--foreground); color: var(--background); font: 500 26px/1 var(--font-inter), sans-serif; }
+.te__assise--ajouter .te__nom { color: var(--foreground); }
 .te__assise--arbitre .te__libre { border: 0; background: var(--foreground); color: var(--background); }
 
 /* Les deux terrains côte à côte : les notes se comparent entre eux, et l'arbitre y a sa place. */
@@ -62,6 +74,18 @@
 /* Sur ordinateur, l'arbitre entre les deux équipes (composer-onze.tsx). */
 .te__arbitre { touch-action: manipulation; -webkit-touch-callout: none; border-radius: 14px; outline: 2.5px solid transparent; outline-offset: 4px; }
 .te__arbitre[data-choisie], .te__arbitre[data-survol] { outline-color: currentColor; }
+
+/* Choisir l'adversaire à presser (consignes-onze.tsx) : son équipe, sur son terrain. */
+.viseur { position: relative; width: 100%; height: clamp(290px, 42dvh, 348px); border-radius: 22px; background: #ffe13a; color: #0b0b0c; user-select: none; -webkit-user-select: none; }
+.viseur[data-camp="Blancs"] { background: #0b0b0c; color: #ffe13a; }
+.viseur > svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; opacity: 0.35; }
+.viseur > svg path { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.viseur__place { position: absolute; display: grid; justify-items: center; gap: 1px; transform: translate(-50%, -50%); touch-action: manipulation; }
+.viseur__place img { pointer-events: none; }
+.viseur__place[aria-selected="true"] { z-index: 1; }
+.viseur__place[aria-selected="true"]::after { inset: -6px -6px 10px; }
+.viseur__libre { display: grid; place-items: center; width: 42px; height: 42px; border: 1.5px dashed currentColor; border-radius: 24%; font-size: 12px; font-weight: 800; }
+.viseur__nom { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; line-height: 14px; }
 
 /* Le terrain d'une formation, en petit : onze points. */
 .mini-terrain { display: block; width: 100%; aspect-ratio: 100 / 118; border-radius: 14px; background: var(--j); color: var(--n); }
