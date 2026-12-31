@@ -448,6 +448,8 @@ const balleA = (M: Any, x: number, z: number, vz: number, poss: number | null) =
  * course et au sprint, vers la droite et presque droit devant. Au contact, le pied est ramené à l'instant exact (l'image tombe
  * jusqu'à 8 ms à côté, et la balle part à 10 ou 28 m/s).
  */
+/** (31/12, lot 64) De combien (degrés, au milieu des essais) les bras et les épaules accompagnent au moins une passe, une frappe. */
+const PORTE = { passe: [85, 80, 35], frappe: [95, 90, 55] };
 function mesurerTirs() {
   const RC = 0.14, R0 = 0.11, dt = 1 / 60, TIBIA = 0.05;
   const SPEC: Any = {
@@ -459,6 +461,16 @@ function mesurerTirs() {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), g = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
   const auSegment = (p: Any, u: Any, v: Any) => { g.copy(v).sub(u); const k = Math.max(0, Math.min(1, w.copy(p).sub(u).dot(g) / g.lengthSq())); return w.copy(u).addScaledVector(g, k).distanceTo(p); };
   const pire = (cle: string, x: number, ou: string) => { if (x > T[cle]) { T[cle] = x; T.ou[cle] = ou; } };
+  // (31/12, lot 64) le haut du corps pendant le geste : chaque bras vu du thorax (degrés, + : devant lui), et les épaules vues du bassin. Une vraie passe
+  // et une vraie frappe filmées : le bras du côté qui frappe recule de 119 et 60 degrés, l'autre avance de 112 et 106 ; juste après, cette épaule-là
+  // reste 45 et 71 degrés derrière la hanche du même côté.
+  const Hb: Record<string, number[][]> = { passe: [], frappe: [] }, lieu = (P: Any, o: string) => new THREE.Vector3().setFromMatrixPosition(P.os[o].matrixWorld);
+  const buste = (P: Any): number[] => {
+    const X = lieu(P, 'leftarm').sub(lieu(P, 'rightarm')).normalize(), Y1 = lieu(P, 'neck').sub(lieu(P, 'hips')); Y1.addScaledVector(X, -X.dot(Y1)).normalize();
+    const Z = new THREE.Vector3().crossVectors(X, Y1), B = lieu(P, 'leftupleg').sub(lieu(P, 'rightupleg'));
+    const bras = (o: string) => { const u = lieu(P, o + 'forearm').sub(lieu(P, o + 'arm')); return (Math.atan2(u.dot(Z), -u.dot(Y1)) * 180) / Math.PI; };
+    const to = Math.atan2(X.x, X.z) - Math.atan2(B.x, B.z); return [bras('left'), bras('right'), (Math.atan2(Math.sin(to), Math.cos(to)) * 180) / Math.PI];
+  };
   const filtre = process.env.BANC_FIGURE;
   for (const nom of Object.keys(SPEC)) for (const v of [0, 3.5, 6]) for (const ang of [-50, 10]) {
     if (filtre && !filtre.split(',').includes(nom)) continue;
@@ -471,7 +483,7 @@ function mesurerTirs() {
     M.controleFixe = [4, null];
     const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
     const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 }, qPrec = new Map<string, THREE.Quaternion>();
-    let vu = false, touche = false, n = 0, manque = Infinity;
+    let vu = false, touche = false, n = 0, manque = Infinity, tps = 0, tc = -1, cote = 0; const H1: number[][] = [];
     T.essais++;
     for (let k = 0; k < 70; k++) {
       // (l'image du contact tombe pile dessus : le pied va à 15 m/s, un centième de seconde, c'est quinze centimètres)
@@ -487,6 +499,7 @@ function mesurerTirs() {
         const qp = qPrec.get(kb); q.copy(ob.obj.quaternion);
         if (qp) { const an = 2 * Math.acos(Math.min(1, Math.abs(qp.dot(q)))); if (an > x0) { x0 = an; os = kb; } qp.copy(q); } else qPrec.set(kb, q.clone());
       }
+      tps += di; H1.push([tps, ...buste(P)]);
       if (!vu && j.ct?.vif) { T.essais--; T.vives++; break; } // (la cible est passée sur son côté : du tac au tac, mesuré par jeu-banc-contacts.ts --vives)
       const D = e.fig?.D; if (!D?.tir) { if (vu && k > 2) pire('saut', x0, `${nom} v=${v} ${ang}° ${os}, après`); continue; }
       // (30/12, lot 52 : un pointu dont la balle n'est pas encore à sa portée laisse partir la frappe à ras de terre, prête avant lui ; gestes.js, frapperAuSol)
@@ -497,7 +510,7 @@ function mesurerTirs() {
       for (let i = 0; i < 2; i++) {
         const F = P.semelles[i]; F.os.getWorldPosition(a); F.os.getWorldQuaternion(q).multiply(F.inv);
         if (i === f && !touche && Math.abs(h) < 1e-3 && j.ct) {
-          touche = true; T.vus++; if (A.diag.tenus[1 - f]) T.appui++; else if (process.env.BANC_DETAIL) console.log('  sans appui', ici);
+          touche = true; tc = tps; cote = f; T.vus++; if (A.diag.tenus[1 - f]) T.appui++; else if (process.env.BANC_DETAIL) console.log('  sans appui', ici);
           const ec = auSoulier({ x: j.ct.x, y: j.ct.y + RC - R0, z: j.ct.z }, F, i, a, q, RC); T.contact.push(Math.abs(ec)); if (Math.abs(ec) > 0.03 && process.env.BANC_DETAIL) console.log('  écart', ici, D.F.touches[0].surface, (ec * 100).toFixed(1));
         }
         const d = -auSoulier(c, F, i, a, q, RC);
@@ -505,12 +518,21 @@ function mesurerTirs() {
         if (Math.abs(h) > 0.012) pire('tibia', RC + TIBIA - auSegment(c, a, P.os[i ? 'rightleg' : 'leftleg'].getWorldPosition(b).clone()), ici + (i ? ' droit' : ' gauche'));
       }
     }
+    const quoi = /^(passe|passePuissante|profondeur)$/.test(nom) ? 'passe' : /^(frappe|ras)$/.test(nom) ? 'frappe' : null;
+    if (quoi && tc > 0) {
+      const av = H1.filter((x) => x[0] > tc - 0.16 && x[0] <= tc + 0.02), ap = H1.filter((x) => x[0] >= tc && x[0] < tc + 0.3), s = cote ? -1 : 1, J = 1 + cote, O = 2 - cote;
+      Hb[quoi].push([Math.max(...av.map((x) => x[J])) - Math.min(...ap.map((x) => x[J])), Math.max(...ap.map((x) => x[O])) - Math.min(...av.map((x) => x[O])), Math.max(...ap.map((x) => s * x[3]))]);
+    }
   }
   const cm = (x: number) => (x * 100).toFixed(1), M2 = quantile(T.contact, 0.5), M9 = quantile(T.contact, 0.9);
   verifier('Passes et frappes dessinées jouées', T.joue === T.essais && T.vus === T.essais, `${T.joue} sur ${T.essais}, ${T.vus} jusqu'au contact (et ${T.vives} du tac au tac)`);
   verifier('Passes et frappes : le pied sur le ballon', M2 < 0.015 && M9 < 0.04, `écart médian ${cm(M2)} cm, 90e centile ${cm(M9)} cm`);
   verifier("Passes et frappes : le pied d'appui posé au contact", T.appui >= T.vus * 0.95, `${T.appui} sur ${T.vus}`);
   verifier('Passes et frappes : rien dans le ballon', Math.max(T.avant, T.apres, T.tibia) < 0.045, `avant ${cm(T.avant)} cm (${T.ou.avant}), après ${cm(T.apres)} cm (${T.ou.apres}), tibia ${cm(T.tibia)} cm (${T.ou.tibia})`);
+  if (!filtre) {
+    const mi = (q: string, i: number) => quantile(Hb[q].map((x) => x[i]), 0.5), dit = (q: string) => `${Hb[q].length} : ${[0, 1, 2].map((i) => mi(q, i).toFixed(0) + '°').join(', ')}`;
+    verifier('Passes et frappes : les bras et les épaules avec la jambe', [0, 1, 2].every((i) => mi('passe', i) >= PORTE.passe[i] && mi('frappe', i) >= PORTE.frappe[i]), `le bras du côté qui frappe recule, l'autre avance, cette épaule reste derrière la hanche, au milieu : passes ${dit('passe')} (attendu ${PORTE.passe.join(', ')} au moins) ; frappes ${dit('frappe')} (${PORTE.frappe.join(', ')})`);
+  }
   verifier('Passes et frappes : aucun os qui saute', T.saut < 48 * Math.PI / 180, `au plus ${(T.saut * 180 / Math.PI).toFixed(0)}° en 1/60 s (${T.ou.saut})`);
 }
 
