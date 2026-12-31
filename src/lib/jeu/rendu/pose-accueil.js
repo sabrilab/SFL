@@ -30,7 +30,7 @@ const HANCHES = [-.0016, .9244, .0262];
 const PROPORTIONS = { leftleg: 1.10, rightleg: 1.10, spine: 0.895, spine1: 0.895, spine2: 0.895, head: 1.2 }, BASSIN = 0.05, SOUS_LE_PIED = { x: 0.01, z: -0.05 };
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 1.03, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
 // (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
 const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
@@ -41,7 +41,7 @@ const SOL = { herbe: 0.026, haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.12;
 // (31/12, pied contre pied avec l'image) le pied sur le ballon : tourné un peu plus vers nous, la pointe relevée, le talon qui descend derrière le ballon (rad)
-const PIED = { lacet: -0.25, pointe: 0.24, x: 0.035, z: 0.105 }; // x, z : le centre du ballon, derrière la jointure des orteils (m)
+const PIED = { lacet: -0.25, pointe: 0.21, x: 0.035, z: 0.090 }; // x, z : le centre du ballon, derrière la jointure des orteils (m)
 // (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
 const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
