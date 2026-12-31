@@ -9,7 +9,7 @@ import { ReponseScellee } from "@/components/sfl/reponse-scellee";
 import { JeVeuxJouer } from "@/components/sfl/compte/je-veux-jouer";
 import { QuiVient } from "@/components/sfl/qui-vient";
 import { TerrainOnze } from "@/components/sfl/concepts/terrain-onze";
-import { equipesDe, quandDuConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
+import { dureeDuConcept, equipesDe, quandDuConcept, titreDuConcept, venusDe, type ConceptLu, type ReponseConcept } from "@/lib/sfl/concepts";
 
 export function FicheConcept({
   c,
@@ -35,11 +35,13 @@ export function FicheConcept({
     if (!mine) setTour(tour + 1);
   }
   const equipes = equipesDe(c);
+  const duree = dureeDuConcept(c);
   const inconnu = [!c.heure && "heure", !c.lieu && "lieu"].filter(Boolean).join(" et ");
   return (
     <section className="glass rounded-3xl p-5">
       <p className="mono-label text-primary">{titreDuConcept(c) === c.nom ? "Sunday Five League" : c.nom}</p>
       <h2 className="mt-1 text-xl font-bold tracking-tight">{quandDuConcept(c)}</h2>
+      {duree && <p className="mt-1 text-corps text-encre-3">{[duree.temps, duree.pause, duree.fin && `fin vers ${duree.fin}`].filter(Boolean).join(" · ")}</p>}
       {c.lieu && <p className="mt-1 text-corps text-encre-3">{c.lieu}</p>}
       {inconnu && <p className="mt-1 text-corps text-encre-3 first-letter:uppercase">{inconnu} à venir</p>}
       {!c.ouvert || !c.reponses ? null : horsSfl ? (

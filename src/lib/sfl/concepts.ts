@@ -88,6 +88,18 @@ export function quandDuConcept(c: Pick<Concept, "jour" | "heure">, court = false
   return [`${court ? "" : `${nom[0].toUpperCase()}${nom.slice(1)} `}${j} ${MOIS[m - 1]}`, c.heure && heureLisible(c.heure)].filter(Boolean).join(" · ");
 }
 
+/** Deux mi-temps et la pause, en minutes (Bola, 31/12/2026 : « le match, ça dure 1 h 30, [mi-]temps de 45 minutes, une pause de 10 minutes »). */
+const DUREES: Partial<Record<Face, { miTemps: number; pause: number }>> = { "11c11": { miTemps: 45, pause: 10 } };
+
+/** « 2 × 45 min », la pause, et la fin si l'heure est fixée ; null sans durée connue. */
+export function dureeDuConcept(c: Pick<Concept, "face" | "heure">): { temps: string; pause: string; fin: string | null } | null {
+  const d = DUREES[c.face];
+  if (!d) return null;
+  const [h, m] = (c.heure ?? "").split("h").map(Number);
+  const fin = c.heure ? h * 60 + m + 2 * d.miTemps + d.pause : null;
+  return { temps: `2 × ${d.miTemps} min`, pause: `pause de ${d.pause} min`, fin: fin === null ? null : heureLisible(`${Math.floor(fin / 60) % 24}h${String(fin % 60).padStart(2, "0")}`) };
+}
+
 /**
  * Qui se fait face sur la carte : moi à gauche si je viens, contre le dernier
  * arrivé ; sinon les deux derniers. Un côté sans joueur montre son « 1 ».
