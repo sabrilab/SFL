@@ -1138,6 +1138,19 @@ function traitsStudio(A, globe = false) {
  * qui, eux, ne bougent pas : chaque point cherche la courbure la plus régulière (et non le plat, qui creuserait la joue).
  */
 const TENDRE = 400, GONFLE = 0.002; // (m) la joue est poussée vers le dehors pendant qu'elle se lisse : pleine, sans bosse
+/** (31/12, les quatre juges : « une ligne de cheveux découpée ») La lisière : 1 sous les mèches, 0 à `LISIERE` m de la plus proche. La peau y fonce, comme sur l'image de Bola (joueur-sculpte.js). */
+const LISIERE = 0.024;
+function lisiere(tete, coupe) {
+  const P = tete.attributes.position, Q = tete.attributes.aRepos, C = coupe.attributes.position, L = new Float32Array(P.count), cases = new Map(), T = LISIERE, cle = (x, y, z) => (Math.floor(x / T) + 512) * 1048576 + (Math.floor(y / T) + 512) * 1024 + Math.floor(z / T) + 512;
+  for (let i = 0; i < C.count; i++) { const k = cle(C.getX(i), C.getY(i), C.getZ(i)), c = cases.get(k); if (c) c.push(i); else cases.set(k, [i]); }
+  for (let i = 0; i < P.count; i++) {
+    if (Math.abs(Q.getX(i)) > 0.070 || Q.getY(i) < 0.095 || Q.getZ(i) < 0.014) continue; // le front seul, là où la peau s'en sert
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let m = T * T;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const j of cases.get(cle(x + a * T, y + b * T, z + c * T)) ?? []) { const d = (C.getX(j) - x) ** 2 + (C.getY(j) - y) ** 2 + (C.getZ(j) - z) ** 2; if (d < m) m = d; }
+    L[i] = 1 - Math.sqrt(m) / T;
+  }
+  tete.setAttribute('aLis', new THREE.BufferAttribute(L, 1)); return tete;
+}
 function tendreJoue(g) {
   const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
   for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
@@ -1178,9 +1191,10 @@ export function teteStudio(base, A) {
     })();
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0, A.cheveux === 'boucle' ? 0 : 0.62 /* (30/12, le jury) ses boucles descendent jusqu'à l'oreille */)); };
+    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => (meches ? lisiere(g, meches) : g);
     return {
-      tete: tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); })), yeux, // (29/12) des oreilles plus petites, plus près du crâne
-      poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(base[A.cheveux] && A.cheveux !== 'rase' ? [coupe()] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
+      tete: bord(tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); }))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
+      poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(meches ? [meches] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes], monture(t)), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
   });
