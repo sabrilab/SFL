@@ -26,9 +26,11 @@
 //   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties).
 //   · (25/12, à côté de FC Mobile) debout sur ses jambes : la hauteur du bassin et le genou qui porte de ceux qui trottinent, de ceux qui
 //     sont en garde et de ceux qui se replacent en marchant, en matchs IA (mesurerPort).
+//   · (31/12) la balle qui tape un corps, 32 coups : debout et en course, de quatre côtés, à quatre hauteurs (mesurerCoups).
 //   npx tsx tools/jeu-banc-anim.ts              tout (≈ 1 min)
 //   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
 //   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
+//   npx tsx tools/jeu-banc-anim.ts --coups      la balle qui tape un corps seulement (BANC_DETAIL=1 : un par un ; BANC_DETAIL='visage, 90°, 5 m/s' : image par image)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -41,6 +43,7 @@ import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Gst from '../src/lib/jeu/sim/gestes.js';
 import * as Ani from '../src/lib/jeu/rendu/animateur.js';
 import * as Eta from '../src/lib/jeu/rendu/etat.js';
+import * as Dem from '../src/lib/jeu/rendu/demarche.js';
 import * as Bcl from '../src/lib/jeu/sim/boucle.js';
 import * as Crp0 from '../src/lib/jeu/sim/corps.js';
 import * as Cst0 from '../src/lib/jeu/sim/constantes.js';
@@ -61,7 +64,7 @@ const { creerBoucle, avancer, joueurInterpole, balleInterpolee }: Any = Bcl;
 const Crp: Any = Crp0, Cst: Any = Cst0, Fig: Any = Fig0;
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures');
+const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures'), coupsSeuls = process.argv.includes('--coups');
 chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 
@@ -537,7 +540,51 @@ function mesurerSorties() {
   verifier("Contrôles : la semelle sur l'herbe, le pied qui passe levé", quantile(T.sous, 0.995) < 0.016 && T.bas <= T.passages * 0.06, `${T.sous.length} images de pied posé, ${(quantile(T.sous, 0.995) * 100).toFixed(1)} cm sous l'herbe au pire (99,5e centile) ; ${T.bas} pas au ras de l'herbe sur ${T.passages}`);
 }
 
-if (!figuresSeules) {
+/**
+ * (31/12) La balle le tape (sim/corps.js, taper ; rendu/encaisse.js) : debout et en pleine course, des quatre côtés, dans une jambe, au ventre, aux épaules, au
+ * visage. À côté du même moment sans elle : il réagit, il ne regarde pas le ciel, aucun os ne saute, et une seconde après il n'en reste rien.
+ */
+function mesurerCoups() {
+  const dt = 1 / 60, D = 180 / Math.PI, T: Any = { essais: 0, moins: 9, ouMoins: '', ciel: -90, ouCiel: '', saut: 0, ouSaut: '', reste: 0, ouReste: '' };
+  const NOMS = { 0.3: 'jambe', 0.95: 'ventre', 1.35: 'épaules', 1.6: 'visage' } as Any, vu: Any = {};
+  /** La scène, avec un coup (d'où il vient, à quelle hauteur) ou sans : à chaque image, ce qu'on compare. */
+  const jouer = (v: number, coup: Any) => {
+    const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [1, 0], presents: [4, 5] }); demarrer(M, { intro: false }); M.controleFixe = [4, null];
+    const j = M.joueurs[4], B = M.balle; poser(j, 0, 6, Math.PI, -v); poser(M.joueurs[5], 0, -14.4, 0); B.p.x = 7; B.p.y = 0.11; B.p.z = -9; B.v.x = B.v.y = B.v.z = 0; rouler(B); B.possesseur = null;
+    const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, demarche: (Dem as Any).demarcheDe({ graine: 5 }), versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) }), cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, R: Any[] = [];
+    for (let i = 0; i < 100; i++) {
+      avancer(bc, dt, () => [v ? { dx: 0, dz: -1, allure: 1, sprint: 0, stickHumain: 1 } : { dx: 0, dz: 0, allure: 0, sprint: 0 }, null], 1, () => { M.evts.length = 0; });
+      if (coup && i === 30) { const a = j.cap + coup.d / D, x = Math.sin(a), z = Math.cos(a); Crp.taper(M, j, -18 * x, 0, -18 * z, { p: { x: j.p.x + 0.25 * x, y: coup.y, z: j.p.z + 0.25 * z } }); }
+      balleInterpolee(bc, bI); joueurInterpole(bc, 4, I); P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+      A.maj(etatAnim(M, j, I, porteur(M), bI, cache, 0.11, 0), dt); P.racine.updateMatrixWorld(true);
+      if (i < 29) continue;
+      const h = P.os.hips.getWorldPosition(new THREE.Vector3()), n = P.os.neck.getWorldPosition(new THREE.Vector3()).sub(h).normalize(), E = P.os.head.matrixWorld.elements;
+      R.push({ tronc: n, tete: P.os.head.getWorldQuaternion(new THREE.Quaternion()), haut: Math.asin(E[9] / Math.hypot(E[8], E[9], E[10])) * D, bas: h.y, q: ['spine', 'spine1', 'neck', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm', 'leftupleg', 'rightupleg', 'leftleg', 'rightleg'].map((x) => P.os[x].quaternion.clone()) });
+    }
+    return R;
+  };
+  for (const v of [0, 5]) {
+    const sans = jouer(v, null);
+    for (const y of [0.3, 0.95, 1.35, 1.6]) for (const d of [0, 90, 180, 270]) {
+      const avec = jouer(v, { y, d }), ici = `${NOMS[y]}, ${d}°, ${v} m/s`; T.essais++; let fort = 0;
+      avec.forEach((X: Any, i: number) => {
+        const Y = sans[i], t = X.tronc.angleTo(Y.tronc) * D, c = X.tete.angleTo(Y.tete) * D, b = Math.abs(X.bas - Y.bas) * 100;
+        fort = Math.max(fort, y > 1.5 ? c / 12 : y < 0.6 ? Math.max(t / 5, b / 2.5) : t / 5);
+        if (X.haut > T.ciel) { T.ciel = X.haut; T.ouCiel = ici; }
+        if (i > 60 && Math.max(t, c) > T.reste) { T.reste = Math.max(t, c); T.ouReste = ici; }
+        if (i) X.q.forEach((q: Any, k: number) => { const a = q.angleTo(avec[i - 1].q[k]) * D; if (a > T.saut) { T.saut = a; T.ouSaut = ici; } });
+        if (process.env.BANC_DETAIL === ici) console.log((i / 60).toFixed(2), 'buste', t.toFixed(1), 'tête', c.toFixed(1), 'bassin', b.toFixed(1));
+        const V = (vu[NOMS[y]] ??= [0, 0, 0]); V[0] = Math.max(V[0], t); V[1] = Math.max(V[1], c); V[2] = Math.max(V[2], b);
+      });
+      if (fort < T.moins) { T.moins = fort; T.ouMoins = ici; }
+      if (process.env.BANC_DETAIL) console.log('  coup', ici, 'réaction', fort.toFixed(2));
+    }
+  }
+  verifier('La balle le tape : il réagit', T.moins >= 1 && T.ciel < 35, `${T.essais} coups ; ${Object.entries(vu).map(([n, V]: Any) => `${n} : buste ${V[0].toFixed(0)}°, tête ${V[1].toFixed(0)}°, bassin ${V[2].toFixed(0)} cm`).join(' ; ')} ; le moins ${T.moins.toFixed(2)} (${T.ouMoins}) ; le regard à ${T.ciel.toFixed(0)}° au plus haut (${T.ouCiel})`);
+  verifier("La balle le tape : aucun os qui saute, et il n'en reste rien", T.saut < 40 && T.reste < 6, `au plus ${T.saut.toFixed(0)}° en 1/60 s (${T.ouSaut}) ; une seconde après, ${T.reste.toFixed(1)}° d'écart (${T.ouReste})`);
+}
+
+if (!figuresSeules && !coupsSeuls) {
 // 1) des matchs IA contre IA (24/12 : quatre, et d'autres tant qu'aucun buteur n'a fêté le sien ; tout tenait au hasard d'un but en une minute)
 for (let g = 1; g <= (vite ? 2 : 4) || (g <= 10 && !vus.has('fete')); g++) {
   const M: Any = creerMonde({ graine: 30 + g, duree: 60, humains: [false, false], aides: [0, 0] });
@@ -663,9 +710,8 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
 verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.15, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (15 au plus ; ${bassinOu})`);
 
 }
-mesurerFigures();
-mesurerTirs();
-mesurerSorties();
+if (!coupsSeuls) { mesurerFigures(); mesurerTirs(); mesurerSorties(); }
+mesurerCoups();
 
 console.log(`\n${echecs ? `${echecs} critère(s) manqué(s)` : "banc d'animation : tout est vert"} (${resume.length} contrôles)`);
 process.exit(echecs ? 1 : 0);

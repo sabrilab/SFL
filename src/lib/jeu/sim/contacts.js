@@ -20,7 +20,7 @@
 //     l'arbitre laisse l'avantage (monde.js, pasAvantage) : si l'équipe fautée garde ou reprend la balle dans les 2,5 s, le jeu continue,
 //     sinon coup franc au point de la faute.
 import { CORPS as C, BALLON, BALLE_CORPS as BC, BX, BZ, JEU, DUELS, PAS } from './constantes.js';
-import { tomber, trebucher, genreChute, clamp, duree, libre, hancheDe } from './corps.js';
+import { tomber, trebucher, genreChute, clamp, duree, libre, hancheDe, taper } from './corps.js';
 import { enPrise, pasControle, aimantee, rencontre, vaJouer } from './gestes.js';
 import { annoncer, arrivee } from './foulee.js';
 import { pasEpaules } from './epaule.js';
@@ -625,6 +625,7 @@ export function balleCorps(m) {
     const tn = ox * nx + oy * ny + oz * nz;
     const tx = ox - tn * nx, ty = oy - tn * ny, tz = oz - tn * nz, tl = hypot(tx, ty, tz);
     if (tl > 1e-6) { const k = Math.max(0, 1 - (BC.mu * jn) / tl); ox = tn * nx + tx * k; oy = tn * ny + ty * k; oz = tn * nz + tz * k; }
+    const wx = b.v.x, wy = b.v.y, wz = b.v.z;
     b.v.x = ox + j.v.x; b.v.y = oy; b.v.z = oz + j.v.z;
     b.w.x *= 0.4; b.w.y *= 0.4; b.w.z *= 0.4;
     const vin = -vn;
@@ -644,7 +645,7 @@ export function balleCorps(m) {
     b.dernier = j.i; b.dernierT = m.t;
     if (b.p.y < 0.45 && j.mode !== 'sol' && j.mode !== 'releve') annoncer(j, m.t, j.ct && Math.abs(j.ct.t - m.t) < 0.06 ? j.ct.pied : dx0 * cos(j.cap) - dz0 * sin(j.cap) > 0 ? 0 : 1, 'interieur', b.p.x, b.p.y, b.p.z, nx, nz, b.v.x, b.v.z);
     m.stats.contres = (m.stats.contres ?? 0) + 1;
-    if (vin > 6) m.ev('balleCorps', { j: j.i, v: vin });
+    if (vin > 6) { m.ev('balleCorps', { j: j.i, v: vin }); if (j.g?.type !== 'contre') taper(m, j, wx - b.v.x, wy - b.v.y, wz - b.v.z, b); }
     return j.i;
   }
   return -1;

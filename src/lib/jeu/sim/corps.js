@@ -451,6 +451,17 @@ export function relever(j, apres, rapide = 1) {
 }
 
 /**
+ * (31/12) La balle vient de le taper : vers où elle le pousse (le changement de sa vitesse, dvx, dvy, dvz), à quelle hauteur, de quelle
+ * force (0 à 1). Rien que pour le dessin (rendu/encaisse.js) : ni la balle, ni sa course n'en savent rien.
+ */
+export const TAPE = { des: 2, plein: 22, repos: 0.6 }; // m/s : en dessous, il ne sent rien ; au-dessus, tout ce qu'il a ; deux coups de suite n'en font qu'un (s)
+export function taper(m, j, dvx, dvy, dvz, b) {
+  const L = hypot(dvx, dvz), v = hypot(L, dvy);
+  if (v < TAPE.des || !(L > 0.5) || (j.tape && m.t - j.tape.t < TAPE.repos)) return;
+  // (vr : de quel côté de son axe elle tape, m : elle le fait tourner ; + vers sa gauche)
+  j.tape = { t: m.t, x: dvx / L, z: dvz / L, y: b.p.y, vr: ((b.p.z - j.p.z) * dvx - (b.p.x - j.p.x) * dvz) / L, f: Math.min(1, (v - TAPE.des) / (TAPE.plein - TAPE.des)) };
+}
+/**
  * Trébucher (déséquilibre sans chute) : le déséquilibre en course de shove_reaction (le corps part en avant, se
  * rattrape sur ses appuis, reste debout), à la vitesse d'avant le contact au plus, puis la course reprend.
  */
