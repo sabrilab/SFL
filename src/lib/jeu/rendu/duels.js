@@ -9,7 +9,8 @@
 //   · des pas glissés : le pied du côté où il va s'écarte, l'autre pousse puis revient sans le rejoindre (sim/garde.js pour le
 //     rythme, rendu/jambes.js pour les pas : ctx.garde) ; le bassin descend quand les pieds s'écartent et remonte quand ils se
 //     rapprochent ;
-//   · le buste penche vers où il pousse ; les bras, bas et ouverts, l'équilibrent, celui du pied avant devant ;
+//   · le buste penche vers où il pousse ; les bras, ouverts, l'équilibrent, celui du pied avant devant, et balancent avec ses pas
+//     comme dans de vraies captures de pas chassés (31/12, GARDE_CORPS.bras) ;
 //   · (26/12) celui qui protège sa balle : l'autre collé à lui, sa main descend de la poitrine à la hanche, sans tordre l'épaule.
 //
 // Le poids de la garde (k) monte en un sixième de seconde ; la pose s'écrit par-dessus celle de la course et s'y mélange, os par os.
@@ -66,6 +67,9 @@ export const GARDE_CORPS = {
   pied: 17, piedOuv: 21,            // les pieds ouverts ; celui de derrière regarde où il va
   talon: 19,                        // le pied sur l'avant (jambes.js en retire 7°)
   appui: 0.1,                       // et de combien il va plus loin que sa place pour prendre un freinage
+  // (31/12) ses bras (degrés) : ouverts (de loin, puis en plus de tout près), devant, pliés, l'avant-bras vers le dedans ; ce que ses pas y mettent (balancés
+  // d'avant en arrière, écartés, pliés, le buste avec eux), en entier à `vite` m/s, `retard` s après le pied ; jetés du côté d'où il part (de côté, d'avant en arrière) ; et jamais plus ouverts que `max`
+  bras: { ouvert: [32, 18], devant: 8, coude: [64, 20], dedans: -4, balance: 15, ecarte: 7, plie: 10, buste: 9, vite: 2.4, retard: 0.05, jette: [18, 9], max: 78 },
   main: { haut: 1.16, torse: 0.13, part: 0.66, bras: [0.44, 0.7] }, // dans le dos d'un porteur qui protège : sa main sur lui, à cette hauteur, à tant de son axe ; et la portée du bras
   // un petit pont (sim/pont.js) : ses pieds s'écartent de tant, il tombe sur ses jambes, se plie et la cherche entre ses pieds, les bras écartés
   pont: { large: 0.17, bas: 0.055, buste: 27, tete: 46, bras: 34, ferme: 0.1 },
@@ -158,13 +162,21 @@ export function creerCorpsGarde(perso) {
       P.h -= K.pont.bas * ouvre; P.tt += K.pont.buste * DEG * plie; P.bt += 6 * DEG * plie;
       P.ht += (K.pont.tete * DEG - P.ht) * plie; P.hl += (Po.l * 24 * DEG * lisse((Po.age - tp) / 0.3) - P.hl) * Math.max(plie, lisse((Po.age - tp + 0.05) / 0.1) * wP);
     }
+    // (31/12) Ses bras vivent avec ses pas (K.bras). À côté de vraies captures de pas chassés, les siens bougeaient deux fois moins : la main, vue de
+    // l'épaule, 0,5 m/s au lieu de 1, le bras balancé de 18° au lieu de 40 à 68 (le balancement passait par le ressort qui les tient, qui en mangeait
+    // plus de la moitié). De côté, comme dans les captures : les pieds écartés, le bras du côté où il va est devant et l'autre derrière ; les pieds
+    // rapprochés, l'inverse ; le coude se plie quand le bras passe devant. Droit devant ou en arrière, chaque bras balance avec le pied d'en face.
+    const B = K.bras, vite = lisse(s / B.vite), phB = ph - B.retard * Math.max(0.6, cadenceGarde(s)), serre = Math.cos(TAU * (phB - (lat > 0 ? r : 0)));
     for (let i = 0; i < 2; i++) {
       const A = P.bras[i], c = i ? -1 : 1, av = -c * ouv; // (+1 : le bras du pied avant)
-      const ecarte = 24 + 16 * T + 5 * va * Math.cos(TAU * (ph - (lat > 0 ? r : 0)) + Math.PI) * l2 + 12 * clamp((-c * P.tr) / (14 * DEG), -0.4, 1);
-      const pas = 9 * va * (1 - l2) * Math.sin(TAU * (ph - (i ? 0 : 0.5)));
-      A.ouvert = suivre(R, `o${i}`, (ecarte + K.pont.bras * ouvre + K.haute.bras * U) * DEG, dt, 15); A.devant = suivre(R, `d${i}`, (1 + 13 * av + pas) * DEG, dt, 12);
-      A.coude = suivre(R, `c${i}`, (54 + 8 * T - 7 * av + K.haute.coude * U) * DEG, dt, 12); A.dedans = suivre(R, `e${i}`, (12 + 8 * av) * DEG, dt, 12);
+      const bal = -c * lat * serre + (1 - l2) * Math.sin(TAU * (phB - (i ? 0 : 0.5))); // (de -1, derrière, à 1, devant)
+      const ecarte = B.ouvert[0] + B.ouvert[1] * T + B.jette[0] * clamp((-c * P.tr) / (14 * DEG), -0.4, 1);
+      A.ouvert = suivre(R, `o${i}`, Math.min(B.max, ecarte + K.pont.bras * ouvre + K.haute.bras * U) * DEG, dt, 15) - B.ecarte * vite * l2 * serre * DEG;
+      A.devant = suivre(R, `d${i}`, (B.devant + 13 * av - B.jette[1] * clamp(I.al / 8, -1, 1)) * DEG, dt, 12) + B.balance * vite * bal * DEG;
+      A.coude = suivre(R, `c${i}`, (B.coude[0] + B.coude[1] * T - 7 * av + K.haute.coude * U) * DEG, dt, 12) + B.plie * vite * bal * DEG;
+      A.dedans = suivre(R, `e${i}`, (B.dedans + 8 * av) * DEG, dt, 12);
     }
+    P.tl += 0.5 * B.buste * vite * lat * serre * DEG; // (l'épaule suit son bras)
 
     // la pose de la course, puis la sienne, mélangées
     for (let i = 0; i < os.length; i++) q0[i].copy(os[i].quaternion);
