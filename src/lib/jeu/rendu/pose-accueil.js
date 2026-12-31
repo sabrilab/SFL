@@ -41,13 +41,14 @@ const SOL = { herbe: 0.026, haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.12;
 // (31/12, pied contre pied avec l'image) le pied sur le ballon : tourné un peu plus vers nous, la pointe relevée, le talon qui descend derrière le ballon (rad)
+const SUR_L_HERBE = 0.005; // (31/12, un juge : « le dessous du ballon aplati ») l'herbe est un peu au-dessus de zéro : le ballon s'y enfonçait (m)
 const PIED = { lacet: -0.25, pointe: 0.21, x: 0.035, z: 0.090 }; // x, z : le centre du ballon, derrière la jointure des orteils (m)
 // (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
 const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
 // repliés devant, le petit doigt sur le short. Sa place : le long de la cuisse, au-dessus d'elle et vers le dehors (parts de sa longueur) ; la main tournée autour de chaque axe du joueur, et le coude (rad)
 // (31/12, face à l'image, le même morceau à la même échelle) le poignet se casse : la main part vers le dedans et vers nous, l'index à gauche, le petit doigt à droite, les quatre doigts repliés vers le bas sur le short, le coude ouvert
-const POING = { long: 0.40, haut: 0.24, dehors: -0.20, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', -0.4], ['y', 0.5], ['z', 0.55]], coude: -1.65 };
+const POING = { long: 0.40, haut: 0.24, dehors: -0.20, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', -0.4], ['y', 0.5], ['z', 0.55]], coude: -1.68 };
 // (31/12, tous les juges : « l'index fait un bec ») l'index se referme avec les autres, autour de l'axe des jointures (x)
 const DOIGTS = [['lefthandindex1', 'x', 0.55], ['lefthandindex2', 'x', 0.35]];
 // (31/12, les trois juges : « une main en pince ») la main droite pend comme sur l'image : le pouce le long de la paume, les doigts ensemble
@@ -78,7 +79,7 @@ function calotte(rayon, talon, bout) {
   const G = new THREE.SphereGeometry(rayon * 1.006, 64, 36, 0, 2 * Math.PI, 0, 1.5), P = G.attributes.position, C = new Float32Array(P.count * 4), l = new THREE.Vector2().subVectors(bout, talon), k = new THREE.Vector2();
   for (let i = 0; i < P.count; i++) {
     k.set(P.getX(i), P.getZ(i)).sub(talon); const d = k.addScaledVector(l, -THREE.MathUtils.clamp(k.dot(l) / l.lengthSq(), 0, 1)).length(), jour = Math.max(rayon - P.getY(i), 0);
-    C[4 * i + 3] = 1 - (1 - (1 - (0.02 + 0.98 * THREE.MathUtils.smoothstep(d, 0.044, 0.108)) ** 1.4) * Math.exp(-((jour / 0.066) ** 2.4)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40)) ** 1.5; // (le cuir blanc est bien au-dessus du blanc de l'écran : à 60 %, l'ombre ne s'y voyait pas)
+    C[4 * i + 3] = 1 - (1 - (1 - (0.02 + 0.98 * THREE.MathUtils.smoothstep(d, 0.044, 0.108)) ** 1.4) * Math.exp(-((jour / 0.066) ** 2.4)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40)) ** 1.25; // (le cuir blanc est bien au-dessus du blanc de l'écran : à 60 %, l'ombre ne s'y voyait pas)
   }
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
 }
@@ -184,7 +185,7 @@ export function creerPoseAccueil() {
       roule = 0.011 * Math.sin((2 * Math.PI * t) / 5.3); plier(C, Y, PIED.lacet); T.getWorldPosition(g).sub(C.getWorldPosition(c)).applyQuaternion(w.copy(qr).invert()).setY(0).normalize(); const [tx, tz] = [g.x, g.z]; plier(C, g.set(-tz, 0, tx), PIED.pointe);
       C.getWorldQuaternion(pied); C.getWorldPosition(c); T.getWorldPosition(g);
       // la semelle, plan incliné, touche le ballon : son centre (`balle`) est à un rayon de ce plan
-      const si = Math.sin(PIED.pointe), monte = rayon + (rayon + 0.008 + si * (PIED.x * tx + PIED.z * tz)) / Math.cos(PIED.pointe) - perso.racine.worldToLocal(but.copy(g)).y;
+      const si = Math.sin(PIED.pointe), monte = SUR_L_HERBE + rayon + (rayon + 0.011 + si * (PIED.x * tx + PIED.z * tz)) / Math.cos(PIED.pointe) - perso.racine.worldToLocal(but.copy(g)).y;
       but.set(SOUS_LE_PIED.x, monte, 2 * roule + SOUS_LE_PIED.z).applyQuaternion(qr).add(c);
       deplacer(perso, O); A.getWorldPosition(a); B.getWorldPosition(b); C.getWorldPosition(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
@@ -207,7 +208,7 @@ export function creerPoseAccueil() {
       }
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
-    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - PIED.x, rayon, sortie.z - PIED.z - roule); return roule / rayon; },
+    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - PIED.x, rayon + SUR_L_HERBE, sortie.z - PIED.z - roule); return roule / rayon; },
     /** L'ombre du pied sur le ballon affiché (son repère : celui du joueur, roulé de très peu). */
     ombrer(balle, rayon) {
       const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;

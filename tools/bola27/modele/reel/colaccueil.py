@@ -36,7 +36,7 @@ w = np.exp(-((np.arange(len(I)) - coin) / 4.) ** 2)[:, None]; I = I * (1 - w) + 
 l = np.linalg.norm(O - I, axis=1); but = np.interp(np.arange(len(I)), [coin, coin + 8, len(I)], [l[coin], .0138, .0138]); m = np.arange(len(I)) > coin; O[m] = I[m] + (O - I)[m] * (but / l)[m, None]
 # ── la tranche : une bande plate de 2,6 mm, aux deux bords ronds ; au dehors, elle descend chercher le tissu
 PROFIL = np.array([(.03, -1.0), (-.030, .2), (-.018, 1.5), (.035, 2.4), (.14, 2.8), (.5, 3.2), (.84, 3.3), (.955, 3.0), (1.010, 2.1), (1.022, .2), (1.000, -3.4), (.5, -1.3)]) * [1, .001]
-OMBRE = np.array([3, 6, 8, 9, 9, 9, 9, 9, 8, 6, 2, 2]); M = len(PROFIL)
+OMBRE = np.array([3, 6, 8, 9, 9, 9, 9, 9, 8, 6, 90, 90]); M = len(PROFIL)
 C = (I + O) / 2; S2 = np.concatenate([I, I[-2:0:-1] * [-1, 1, 1]]); E2 = np.concatenate([O, O[-2:0:-1] * [-1, 1, 1]]); N = len(S2)   # tout le tour
 c = (S2 + E2) / 2; t = unite(np.roll(c, -1, 0) - np.roll(c, 1, 0)); n = unite(np.cross(t, E2 - S2)); n *= np.sign((n * (c - [0, c[:, 1].mean(), -.02])).sum(1))[:, None]
 n = unite(flou(n, 2.5, axis=0, mode='wrap'))
