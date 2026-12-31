@@ -653,6 +653,8 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
       float ouL = smoothstep( 0.064, 0.050, abs( vRepos.x ) ) * smoothstep( 0.020, 0.040, vRepos.z ) * smoothstep( 0.100, 0.118, vRepos.y ) * ( 1.0 - smoothstep( 0.55, 1.0, max( poilu, poilP ) ) ); /* (les quatre juges : au front seulement, un halo aux tempes faisait maquillage) */
       float li = smoothstep( 0.22, 0.90, vLis ) * ouL;
       neuf *= mix( vec3( 1.0 ), vec3( 0.29, 0.262, 0.256 ), li * ( 0.35 + 0.65 * li ) ); }
+    { /* (31/12, mesuré sur son image : la paupiere du haut a 80 pour cent de la clarte du front, et moins orange que la joue) */ float Xp = abs( vRepos.x ), lp = smoothstep( 0.0170, 0.0230, Xp ) * smoothstep( 0.0530, 0.0470, Xp ) * smoothstep( 0.0985, 0.1010, vRepos.y ) * smoothstep( 0.1150, 0.1090, vRepos.y ) * smoothstep( 0.040, 0.054, vRepos.z ) * ( 1.0 - clamp( max( poilu, poilP ), 0.0, 1.0 ) );
+      neuf *= mix( vec3( 1.0 ), vec3( 0.70, 0.80, 0.88 ), lp ); }
     outgoingLight = mix( outgoingLight, neuf, pv ); } }\n#include <opaque_fragment>`);
     if (jeu && (genre === 'short' || genre === 'maillot' || genre === 'bas')) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 pl = vec3( 0.30, 0.59, 0.11 ); float ld = dot( diffuseColor.rgb, pl ), ln = max( dot( outgoingLight, pl ), 0.00001 ), pivot = mix( 0.0075, 0.0140, uStade ), lk = ln < pivot ? mix( pivot, ln, 0.45 ) : pivot + ( ln - pivot ) * mix( 0.45, 0.70, uStade ); outgoingLight = mix( outgoingLight, mix( outgoingLight * lk / ln, vec3( 1.04, 0.995, 0.94 ) * lk, smoothstep( 0.6, 0.0, ln / pivot ) ), smoothstep( 0.060, 0.020, ld ) ); }\n#include <opaque_fragment>`);
     // (30/12, mesuré sur l'image de Bola : cuir blanc de 125 à 186, cuir noir de 10 à 66 ; les nôtres en match, 210 à 235 et 38 à 82 : « un bloc crème sans détail », « un cuir argenté ») le blanc des chaussures et des chaussettes garde son modelé, le cuir noir reste noir
@@ -728,7 +730,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     // (31/12, l'image de Bola, jambe contre jambe à la même échelle) un fil clair court sur les deux bords de la chaussette noire ; chez nous, le noir se fondait dans le fond
     if (jeu && NOIR[genre] && genre === 'bas') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if ( uSalon > 0.0 ) { float nf = 1.0 - saturate( dot( normalize( vNormal ), normalize( vViewPosition ) ) ); outgoingLight += vec3( 0.120, 0.111, 0.100 ) * uSalon * smoothstep( 0.68, 0.94, nf ) * smoothstep( 0.20, 0.06, diffuseColor.g ) * smoothstep( - 0.45, 0.0, normal.y + 0.25 ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v1123:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v1125:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
