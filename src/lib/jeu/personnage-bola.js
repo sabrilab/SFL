@@ -1158,7 +1158,7 @@ function creuserOreille(tete) {
   const P = tete.attributes.position, Q = tete.attributes.aRepos, N = tete.attributes.normal, L = tete.attributes.aLis?.array ?? new Float32Array(P.count), cotes = [[], []];
   for (let i = 0; i < P.count; i++) { const X = Math.abs(Q.getX(i)); if (X > 0.0665 && Q.getY(i) > 0.030 && Q.getY(i) < 0.135 && Math.abs(Q.getZ(i)) < 0.046) cotes[Q.getX(i) < 0 ? 0 : 1].push(i); }
   cotes.forEach((I, k) => { const s = k ? 1 : -1, h = I.map((i) => 0.88 * s * P.getX(i) + 0.47 * P.getZ(i)), t = I.map((i) => 0.88 * P.getZ(i) - 0.47 * s * P.getX(i)), y = I.map((i) => P.getY(i));
-    I.forEach((i, a) => { let m = 0; for (let b = 0; b < I.length; b++) { const d = Math.hypot(t[b] - t[a], y[b] - y[a]); if (d < 0.015) m = Math.max(m, (h[b] - h[a]) * (1 - (d / 0.015) ** 4)); } L[i] = lisse(m, 0.0010, 0.0075) * lisse(0.88 * s * N.getX(i) + 0.47 * N.getZ(i), -0.35, 0.15); }); });
+    I.forEach((i, a) => { let m = 0; for (let b = 0; b < I.length; b++) { const e = h[b] - h[a]; if (e <= m) continue; const q = ((t[b] - t[a]) ** 2 + (y[b] - y[a]) ** 2) / 0.000225; if (q < 1) m = Math.max(m, e * (1 - q * q)); } L[i] = lisse(m, 0.0010, 0.0075) * lisse(0.88 * s * N.getX(i) + 0.47 * N.getZ(i), -0.35, 0.15); }); });
   tete.setAttribute('aLis', new THREE.BufferAttribute(L, 1)); return tete;
 }
 /** (31/12, à côté de l'image : « un nez mou ») Le pli de l'aile, la narine, le dessous du nez : à quel point chaque point voit la peau d'en face plutôt que le ciel (0 à découvert, 1 au fond du pli). Rangé dans aLis. */
