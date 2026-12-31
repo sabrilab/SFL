@@ -15,6 +15,10 @@
 // est dans le viseur, sur son terrain. Sous les cartes, les liens entre voisins
 // (lib/sfl/liens.ts) ; un joueur choisi, ses voisins portent la leur.
 //
+// Pendant une période des rotations (rotations-onze.tsx), le même terrain :
+// une flèche verte sur ceux qui viennent d'entrer, rouge au banc sur ceux qui
+// viennent de sortir, et les minutes de chacun à côté de son nom.
+//
 // Tout se touche (composer-onze.tsx) : data-place reçoit, data-nom se prend
 // (use-carte-tenue.ts).
 
@@ -25,10 +29,11 @@ import { PastilleVient } from "@/components/sfl/matchs/terrain-places";
 import { useSeason } from "@/components/sfl/season-provider";
 import { direConsignes, DIRE_PLACEMENT, DIRE_PRESSING, placementDe, pressingDe } from "@/lib/sfl/consignes";
 import { accord, placesDe, type Ligne, type Role } from "@/lib/sfl/formations";
-import { ARBITRE, auBoutDuBanc, capitaineDe, cleDe, direPlace, forceDe, formationDe, ONGLET, tailleDuBanc, type Places } from "@/lib/sfl/onze";
+import { ARBITRE, auBoutDuBanc, capitaineDe, cleDe, direPlace, forceDe, formationDe, joueursDe, ONGLET, placeDe, tailleDuBanc, type Places } from "@/lib/sfl/onze";
 import type { Camp } from "@/lib/sfl/maillots";
 import { noteDeLien, tonDe, type Trait } from "@/lib/sfl/liens";
 import { SIGNE_PLACEMENT, SIGNE_PRESSING } from "./consignes-onze";
+import { FlecheEntre, FlecheSort } from "./fleches-onze";
 import "./terrain-equipe.css";
 
 /** Le terrain dessiné : 100 de large, ses touches qui se rapprochent vers le fond. */
@@ -72,6 +77,13 @@ function ou(u: number, v: number) {
 
 const DIRE_ACCORD = { 2: "à son poste", 1: "poste voisin", 0: "hors poste" } as const;
 
+/** Une période des rotations : qui vient d'entrer, de sortir, et combien chacun joue en tout. */
+export interface PendantLeTour {
+  entrent: Set<string>;
+  sortent: Set<string>;
+  minutes: Map<string, number>;
+}
+
 /** La largeur du terrain à l'écran : les cartes en font toujours la même part. */
 function useLargeur(depart: number) {
   const ref = useRef<HTMLDivElement>(null);
@@ -109,6 +121,7 @@ export function TerrainEquipe({
   traits,
   vient,
   note,
+  rotation,
   onToucher,
   onLiens,
 }: {
@@ -129,6 +142,8 @@ export function TerrainEquipe({
   /** A-t-il lui-même dit « Je viens » ? */
   vient: (nom: string) => boolean;
   note: (nom: string) => number | undefined;
+  /** Pendant une période : ni coach, ni arbitre, ni « + », on ne fait que tourner. */
+  rotation?: PendantLeTour;
   onToucher: (cle: string) => void;
   /** Toucher la note de lien : le détail. */
   onLiens: () => void;
@@ -155,11 +170,24 @@ export function TerrainEquipe({
         "data-tenu": (!!nom && tenu === nom) || undefined,
         "data-cible": cible === cle || undefined,
         "aria-pressed": choisie === cle,
-        "aria-label": [direPlace(places, cle), nom ?? (auBoutDuBanc(places, cle) ? "Ajouter" : "libre"), ...(nom ? direConsignes(places, cle) : []), cible === cle && "pressé", nom && vient(nom) && "a dit Je viens", nom && a !== null && DIRE_ACCORD[a]].filter(Boolean).join(", "),
+        "aria-label": [direPlace(places, cle), nom ?? (auBoutDuBanc(places, cle) ? "Ajouter" : "libre"), ...(nom ? direConsignes(places, cle) : []), cible === cle && "pressé", nom && vient(nom) && "a dit Je viens", nom && rotation?.entrent.has(nom) && "entre", nom && rotation?.sortent.has(nom) && "sort", nom && rotation && `${rotation.minutes.get(nom) ?? 0} minutes`, nom && a !== null && DIRE_ACCORD[a]].filter(Boolean).join(", "),
         onClick: () => onToucher(cle),
       },
     };
   };
+
+  /** Son prénom, et ses minutes pendant les rotations. */
+  const etiquette = (nom: string) => (
+    <span className="te__nom">
+      {rotation ? (
+        <>
+          <span className="truncate">{nom.split(" ")[0]}</span> <i>{rotation.minutes.get(nom) ?? 0}′</i>
+        </>
+      ) : (
+        nom.split(" ")[0]
+      )}
+    </span>
+  );
 
   /** Le signe de ses consignes, au bord de sa carte. */
   const signes = (cle: string) => {
@@ -186,17 +214,18 @@ export function TerrainEquipe({
           <span className="relative flex">
             <CarteDe name={nom} size={44 / 254} inerte />
             {vient(nom) && <PastilleVient echelle={1} />}
+            {rotation?.sortent.has(nom) && <FlecheSort className="absolute -top-1.5 -right-1.5" />}
           </span>
         ) : (
           <span className="te__libre">{signe}</span>
         )}
         {nom && nom === capitaine && <b className="te__brassard">C</b>}
-        <span className="te__nom">{nom ? nom.split(" ")[0] : role}</span>
+        {nom ? etiquette(nom) : <span className="te__nom">{role}</span>}
       </button>
     );
   };
 
-  const banc = tailleDuBanc(places, camp, true);
+  const banc = rotation ? joueursDe(places, camp).filter((nom) => Number(placeDe(places, nom)!.slice(1)) > 11).length : tailleDuBanc(places, camp, true);
   const champ = placesDe(formationDe(places, camp));
   const points = new Map(champ.map(({ numero, u, v }) => [cleDe(camp, numero), point(u, v)]));
   const lien = noteDeLien(traits);
@@ -253,6 +282,11 @@ export function TerrainEquipe({
                   <PastilleVient echelle={1} />
                 </span>
               )}
+              {nom && rotation?.entrent.has(nom) && (
+                <span className="te__vient">
+                  <FlecheEntre className="absolute -top-2.5 -left-2.5" />
+                </span>
+              )}
               {nom && nom === capitaine && <b className="te__brassard">C</b>}
               {nom && signes(cleDe(camp, numero))}
               {lie !== undefined && (
@@ -260,15 +294,15 @@ export function TerrainEquipe({
                   {lie}
                 </span>
               )}
-              {nom && <span className="te__nom">{nom.split(" ")[0]}</span>}
+              {nom && etiquette(nom)}
             </button>
           );
         })}
       </div>
       <div className="te__banc" data-camp={camp}>
-        {assise(cleDe(camp, "C"), "C", "Coach")}
-        {Array.from({ length: banc }, (_, i) => (i === banc - 1 ? assise(cleDe(camp, 12 + i), "+", "Ajouter", "te__assise--ajouter") : assise(cleDe(camp, 12 + i), String(12 + i), "Banc")))}
-        {assise(ARBITRE, "A", "Arbitre", "te__assise--arbitre")}
+        {!rotation && assise(cleDe(camp, "C"), "C", "Coach")}
+        {Array.from({ length: banc }, (_, i) => (i === banc - 1 && !rotation ? assise(cleDe(camp, 12 + i), "+", "Ajouter", "te__assise--ajouter") : assise(cleDe(camp, 12 + i), String(12 + i), "Banc")))}
+        {!rotation && assise(ARBITRE, "A", "Arbitre", "te__assise--arbitre")}
       </div>
     </>
   );

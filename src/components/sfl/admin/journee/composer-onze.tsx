@@ -22,6 +22,10 @@
 // Entre voisins, des liens rouges, orange ou verts (lib/sfl/liens.ts) ; leur
 // note, au coin du terrain, ouvre le détail (liens-onze.tsx).
 //
+// « Rotations » montre le même terrain à un autre moment du match (lib/sfl/
+// rotations-onze.ts, rotations-onze.tsx) : on touche une période, on échange
+// deux joueurs comme dans la compo, et les minutes de chacun suivent.
+//
 // Tout s'enregistre au geste. Brouillon tant qu'on ne publie pas : la base ne
 // le rend qu'aux admins ; ensuite, chaque geste se voit chez les joueurs, dès
 // que la carte elle-même est sur la Map.
@@ -35,7 +39,7 @@ import { ChoisirJoueurs } from "@/components/sfl/admin/choisir-joueurs";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { useSeason } from "@/components/sfl/season-provider";
 import { cibleDe, nombreDeConsignes } from "@/lib/sfl/consignes";
-import { changerFeuille, dureeDuConcept, publierFeuille, quandDuConcept, reglerConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
+import { changerFeuille, dureeDuConcept, publierFeuille, quandDuConcept, reglerConcept, miTempsDuConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
 import { ovr } from "@/lib/sfl/engine";
 import { nomDe, roleDe } from "@/lib/sfl/formations";
 import { haptique } from "@/lib/sfl/haptique";
@@ -55,6 +59,7 @@ import {
   direPlace,
   forceDe,
   formationDe,
+  joueursDe,
   memesPlaces,
   placeDe,
   placesPrises,
@@ -64,6 +69,7 @@ import {
   type Geste,
   type Places,
 } from "@/lib/sfl/onze";
+import { changementsDe, choisirDecoupe, decoupeDe, feuilleDuTour, garderTour, memeEquipe, planDe, rendreAuto, tempsDeJeu, type Plan } from "@/lib/sfl/rotations-onze";
 import { effectifJouable } from "@/lib/sfl/saisie/effectif";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
@@ -72,7 +78,8 @@ import { ConsignesOnze } from "./consignes-onze";
 import { DeuxEquipes, FicheDuChoisi, LigneDuChoisi } from "./joueur-onze";
 import { LiensOnze } from "./liens-onze";
 import { ReserveOnze, type EnReserve } from "./reserve-onze";
-import { TerrainEquipe } from "./terrain-equipe";
+import { BoutonRythme, ChoisirRythme, DerouleRotations, FriseTours, TempsDeJeuOnze, type Rotations } from "./rotations-onze";
+import { TerrainEquipe, type PendantLeTour } from "./terrain-equipe";
 import { PastilleEtat } from "./ui";
 import { useCarteTenue } from "./use-carte-tenue";
 
@@ -143,6 +150,10 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   /** L'équipe dont on lit les liens. */
   const [liens, setLiens] = useState<{ camp: Camp; ouvert: boolean }>({ camp: "Noirs", ouvert: false });
   const [envoi, setEnvoi] = useState(false);
+  /** La compo, ou ses rotations, à la période `tour`. */
+  const [mode, setMode] = useState<"compo" | "rotations">("compo");
+  const [tourVoulu, setTourVoulu] = useState(1);
+  const [rythme, setRythme] = useState(false);
   // La place s'est vidée sous le panneau : il se ferme pour de bon.
   if (consignes.ouvert && !places[consignes.cle]) {
     setConsignes({ ...consignes, ouvert: false });
@@ -156,12 +167,25 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     changer(suite);
   };
   const placer = (nom: string, cle: string) => {
+    if (r) return tourner(r, nom, cle);
     haptique.ajout();
     // Le « + » au bout du banc : à la première place libre.
     faire(poser(places, nom, auBoutDuBanc(places, cle) ? assiseLibre(places, campDe(cle)!) : cle));
   };
+  /** Pendant une période, deux joueurs de la même équipe s'échangent ; au départ, c'est la compo qui change. */
+  const tourner = ({ plans, tour }: Rotations, nom: string, cle: string) => {
+    const la = placeDe(vue, nom);
+    const camp = la && memeEquipe(la, cle);
+    if (!camp || la === cle) return haptique.refus();
+    haptique.ajout();
+    const autre = vue[cle];
+    if (!tour) return faire(poser(places, nom, (autre && placeDe(places, autre)) || cle));
+    // Deux remplaçants l'un sur l'autre : rien ne change.
+    const bancs = [la, cle].every((x) => Number(x.slice(1)) > 11);
+    faire(bancs ? places : garderTour(places, camp, plans[camp], tour, poser(vue, nom, cle)));
+  };
   const sortir = (nom: string) => {
-    if (!placeDe(places, nom)) return;
+    if (r || !placeDe(places, nom)) return;
     haptique.retrait();
     faire(retirer(places, nom));
   };
@@ -172,18 +196,56 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     annuler();
   };
 
+  const parNom = useMemo(() => new Map(allPlayers.map((p) => [p.name, { poste: p.poste, note: ovr(p.stats), matchs: p.matchs }])), [allPlayers]);
+  const note = (nom: string) => parNom.get(nom)?.note;
+
+  // Quelqu'un au banc : les rotations ont un sens.
+  const tournent = CAMPS.some((camp) => joueursDe(places, camp).some((nom) => Number(placeDe(places, nom)!.slice(1)) > 11));
+  const enRotation = mode === "rotations" && tournent;
+  const miTemps = miTempsDuConcept(c);
+  const calcul = useMemo(() => {
+    if (!enRotation) return null;
+    const poste = (nom: string) => parNom.get(nom)?.poste;
+    const decoupe = decoupeDe(places, poste, miTemps);
+    const plans = Object.fromEntries(CAMPS.map((camp) => [camp, planDe(places, camp, decoupe, poste)])) as Record<Camp, Plan>;
+    return { places, plans, decoupe, miTemps, poste };
+  }, [enRotation, places, parNom, miTemps]);
+  const r: Rotations | null = calcul && { ...calcul, tour: Math.min(tourVoulu, calcul.decoupe - 1) };
+  /** La feuille à l'écran : la compo, ou le onze de la période. */
+  const vue = r ? feuilleDuTour(places, r.plans, r.tour) : places;
+  const pendant = (camp: Camp): PendantLeTour | undefined => {
+    if (!r) return undefined;
+    const { changements } = changementsDe(r.plans[camp], r.tour);
+    return {
+      entrent: new Set(changements.flatMap((x) => x.entre ?? [])),
+      sortent: new Set(changements.flatMap((x) => x.sort ?? [])),
+      minutes: new Map(tempsDeJeu(places, camp, r.plans[camp], miTemps).map((x) => [x.nom, x.minutes])),
+    };
+  };
+  const allerAu = (t: number) => {
+    haptique.choix();
+    setTourVoulu(t);
+    if (choix && "place" in choix) setChoix(null);
+  };
+  const changerDeMode = (m: "compo" | "rotations") => {
+    if (m === mode) return;
+    haptique.choix();
+    setMode(m);
+    setChoix(null);
+  };
+
   const tenue = useCarteTenue(racine, { onLacher: (nom, cle) => (cle ? placer(nom, cle) : sortir(nom)), onEquipe: setEquipe });
 
   const nomChoisi = choix && "nom" in choix ? choix.nom : null;
-  const placeChoisie = choix && "place" in choix ? choix.place : nomChoisi && placeDe(places, nomChoisi);
+  const placeChoisie = choix && "place" in choix ? choix.place : nomChoisi && placeDe(vue, nomChoisi);
 
   const toucherPlace = (cle: string) => {
-    const nom = places[cle];
+    const nom = vue[cle];
     if (nomChoisi && nomChoisi !== nom) return placer(nomChoisi, cle);
     if (nom && placeChoisie && placeChoisie !== cle) return placer(nom, placeChoisie);
     haptique.choix();
     // Le « + » au bout du banc : personne à y poser, on va le chercher.
-    const chercherLa = !nom && auBoutDuBanc(places, cle);
+    const chercherLa = !r && !nom && auBoutDuBanc(places, cle);
     if (chercherLa) setChercher(true);
     setChoix(placeChoisie === cle && !chercherLa ? null : nom ? { nom } : { place: cle });
   };
@@ -193,8 +255,6 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     setChoix(nomChoisi === nom ? null : { nom });
   };
 
-  const parNom = useMemo(() => new Map(allPlayers.map((p) => [p.name, { poste: p.poste, note: ovr(p.stats), matchs: p.matchs }])), [allPlayers]);
-  const note = (nom: string) => parNom.get(nom)?.note;
   const lire = useMemo(() => liensDe(saison), [saison]);
   const auto = (l: Places, noms: string[]) => completer(l, noms.map((nom) => ({ nom, ...parNom.get(nom) })), note);
 
@@ -263,7 +323,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   }, []);
 
   // Un toucher dans le vide lâche le choix ; pas dans un panneau, il est pour lui.
-  const panneau = chercher || consignes.ouvert || liens.ouvert;
+  const panneau = chercher || consignes.ouvert || liens.ouvert || rythme;
   useEffect(() => {
     if (!choix || panneau) return;
     const ailleurs = (e: PointerEvent) => !racine.current?.contains(e.target as Node) && setChoix(null);
@@ -271,7 +331,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     return () => document.removeEventListener("pointerdown", ailleurs);
   }, [choix, panneau]);
 
-  const choisi = nomChoisi && {
+  const choisi = !r && nomChoisi && {
     nom: nomChoisi,
     capitaine: CAMPS.some((camp) => capitaineDe(places, camp) === nomChoisi),
     onCapitaine:
@@ -316,6 +376,42 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     );
   };
 
+  const ouvrirRythme = () => {
+    haptique.choix();
+    setRythme(true);
+  };
+  const modes = (classe: string) => (
+    <div role="tablist" aria-label="Composition" className={cn("flex h-11 shrink-0 gap-1 rounded-full bg-secondary p-1", classe)}>
+      {(["compo", "rotations"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="tab"
+          aria-selected={m === (r ? "rotations" : "compo")}
+          disabled={m === "rotations" && !tournent}
+          onClick={() => changerDeMode(m)}
+          className={cn("h-9 flex-1 rounded-full text-ligne font-semibold disabled:opacity-40", m === (r ? "rotations" : "compo") ? "bouton-principal" : "text-encre-3")}
+        >
+          {m === "compo" ? "Compo" : "Rotations"}
+        </button>
+      ))}
+    </div>
+  );
+  /** Rendre à une équipe ses rotations calculées, une fois qu'il y a touché. */
+  const boutonAuto = (camp: Camp, classe: string) =>
+    r?.plans[camp].manuel && (
+      <button
+        type="button"
+        onClick={() => {
+          haptique.ajout();
+          faire(rendreAuto(places, camp));
+        }}
+        className={cn("bouton-secondaire shrink-0 font-semibold", classe)}
+      >
+        Rotation auto
+      </button>
+    );
+
   return (
     // Pas de verre ici : la réserve y est posée au bas de l'écran (fixed), un filtre l'y retiendrait.
     <section
@@ -323,11 +419,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
       className={cn(
         "rounded-[28px] border-[1.5px] p-2.5 pb-4 select-none lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-6 lg:p-5 xl:grid-cols-[minmax(0,1fr)_236px_minmax(0,1fr)]",
         // Au téléphone, ce que la réserve posée en bas de l'écran recouvre, plus haute avec un joueur choisi.
-        choisi ? "max-lg:mb-16" : "max-lg:mb-7",
+        choisi ? "max-lg:mb-16" : r ? "max-lg:mb-0" : "max-lg:mb-7",
         enLigne ? "border-transparent bg-card" : "border-dashed border-foreground/30",
       )}
     >
-      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0">
+      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0 xl:col-start-1 xl:col-end-2 xl:pr-0">
         <span className="flex min-w-0 flex-col max-lg:flex-1">
           <span className="flex items-center justify-between gap-3 lg:justify-start">
             <span className="truncate text-lecture font-semibold">{titreDuConcept(c)}</span>
@@ -343,6 +439,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           </Link>
         </span>
       </div>
+
+      {modes("mb-2.5 lg:max-xl:hidden xl:col-start-2 xl:row-start-1 xl:mb-3")}
 
       {/* Une équipe à la fois : ses onglets, sa formation. */}
       <div className="mb-2.5 flex gap-2 lg:col-start-1 lg:row-start-2 xl:hidden">
@@ -363,11 +461,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
               }}
               className={cn("flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-ligne font-semibold", equipe === camp ? "bouton-principal" : "text-encre-3")}
             >
-              {camp} <span className="tabular-nums opacity-70">{forceDe(places, camp, note).note}</span>
+              {camp} <span className="tabular-nums opacity-70">{forceDe(vue, camp, note).note}</span>
             </button>
           ))}
         </div>
-        {boutonFormation(equipe, "flex h-11")}
+        {r ? <BoutonRythme r={r} onClick={ouvrirRythme} className="flex h-11" /> : boutonFormation(equipe, "flex h-11")}
       </div>
 
       {CAMPS.map((camp) => (
@@ -382,22 +480,23 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           <div className="mb-2.5 hidden h-9 items-center justify-between xl:flex">
             <span className="flex items-center gap-2.5 text-titre-m font-bold tracking-tight">
               {camp}
-              <span aria-label={`Note générale : ${forceDe(places, camp, note).note ?? "aucune"}`} className="font-display text-[34px] leading-none font-normal tracking-normal tabular-nums">
-                {forceDe(places, camp, note).note ?? "–"}
+              <span aria-label={`Note générale : ${forceDe(vue, camp, note).note ?? "aucune"}`} className="font-display text-[34px] leading-none font-normal tracking-normal tabular-nums">
+                {forceDe(vue, camp, note).note ?? "–"}
               </span>
             </span>
-            {boutonFormation(camp, "flex h-9 text-ligne")}
+            {r ? boutonAuto(camp, "h-9 px-4 text-corps") : boutonFormation(camp, "flex h-9 text-ligne")}
           </div>
           <TerrainEquipe
-            places={places}
+            places={vue}
+            rotation={pendant(camp)}
             camp={camp}
             choisie={placeChoisie}
             survol={tenue?.place || null}
             pour={tenue?.nom ?? nomChoisi}
             tenu={tenue?.nom ?? null}
-            cible={nomChoisi && placeChoisie ? cibleDe(places, placeChoisie) : null}
-            traits={traitsDe(places, camp, lire)}
-            vient={(nom) => venus.includes(nom)}
+            cible={!r && nomChoisi && placeChoisie ? cibleDe(places, placeChoisie) : null}
+            traits={r ? [] : traitsDe(places, camp, lire)}
+            vient={(nom) => !r && venus.includes(nom)}
             note={note}
             onToucher={toucherPlace}
             onLiens={() => {
@@ -405,13 +504,31 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
               setLiens({ camp, ouvert: true });
             }}
           />
+          {r && <TempsDeJeuOnze r={r} camp={camp} choisi={nomChoisi} className="mt-5 hidden lg:block" />}
         </div>
       ))}
 
-      <div className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:h-0 lg:min-h-full xl:row-span-1">
-        <div className="hidden h-[212px] shrink-0 flex-col justify-center lg:flex">{choisi ? <FicheDuChoisi {...choisi} /> : <DeuxEquipes places={places} note={note} />}</div>
+      <div className={cn("flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-2 xl:row-span-1", !r && "lg:h-0 lg:min-h-full")}>
+        {modes("hidden lg:max-xl:flex")}
 
-        {perdus.length > 0 && (
+        {r && (
+          <>
+            <BoutonRythme r={r} onClick={ouvrirRythme} className="hidden h-12 shrink-0 xl:flex" />
+            <DerouleRotations r={r} camps={CAMPS} onTour={allerAu} className="hidden xl:flex" />
+            <DerouleRotations r={r} camps={[equipe]} onTour={allerAu} className="max-lg:mt-5 xl:hidden" />
+            <TempsDeJeuOnze r={r} camp={equipe} choisi={nomChoisi} className="lg:hidden" />
+            <div
+              className="publier-admin z-[35] rounded-[24px] border border-border bg-card p-2 shadow-[0_10px_30px_rgba(0,0,0,0.18)] max-lg:fixed max-lg:inset-x-3 max-lg:mx-auto max-lg:max-w-[600px] lg:hidden"
+              style={{ bottom: "calc(var(--admin-barre, 0px) + 8px)" }}
+            >
+              <FriseTours r={r} onTour={allerAu} />
+            </div>
+          </>
+        )}
+
+        <div className={cn("hidden h-[212px] shrink-0 flex-col justify-center lg:flex", r && "lg:hidden")}>{choisi ? <FicheDuChoisi {...choisi} /> : <DeuxEquipes places={places} note={note} />}</div>
+
+        {!r && perdus.length > 0 && (
           <div className="flex shrink-0 flex-wrap gap-1.5 max-lg:pt-4">
             {perdus.map((nom) => (
               <button key={nom} type="button" aria-label={`Retirer ${nom}, pas dispo`} onClick={() => sortir(nom)} className="bouton-secondaire flex h-8 items-center gap-1.5 px-3.5 text-corps font-semibold">
@@ -421,7 +538,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           </div>
         )}
 
-        <div
+        {!r && <div
           data-reserve
           className="publier-admin z-[35] flex flex-col gap-2 max-lg:fixed max-lg:inset-x-3 max-lg:mx-auto max-lg:max-w-[600px] max-lg:rounded-[24px] max-lg:border max-lg:border-border max-lg:bg-card max-lg:p-2.5 max-lg:shadow-[0_10px_30px_rgba(0,0,0,0.18)] lg:min-h-0 lg:flex-1"
           style={{ bottom: "calc(var(--admin-barre, 0px) + 8px)" }}
@@ -434,7 +551,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           <div className={cn("contents", choisi && "max-lg:[&>[data-filtres]]:hidden")}>
             <ReserveOnze joueurs={reserve} role={role} choisi={nomChoisi} tenu={tenue?.nom ?? null} onToucher={toucherJoueur} onAjouter={() => setChercher(true)} />
           </div>
-        </div>
+        </div>}
 
         <button
           type="button"
@@ -444,7 +561,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           data-survol={tenue?.place === ARBITRE || undefined}
           aria-label={["Arbitre", places[ARBITRE] ?? "libre"].join(", ")}
           onClick={() => toucherPlace(ARBITRE)}
-          className="te__arbitre hidden shrink-0 items-center gap-3 xl:flex"
+          className={cn("te__arbitre hidden shrink-0 items-center gap-3", !r && "xl:flex")}
         >
           {places[ARBITRE] ? <CarteDe name={places[ARBITRE]} size={44 / 254} inerte /> : <span className="font-display grid size-11 place-items-center rounded-[11px] bg-foreground text-titre-m text-background">A</span>}
           <span className="min-w-0 text-left">
@@ -455,7 +572,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
       </div>
 
       <div className="mt-4 flex items-center gap-1.5 lg:col-span-full lg:row-start-1 lg:mt-0 lg:mb-3 lg:justify-self-end">
-        {resteAuto && (
+        {r && boutonAuto(equipe, "h-12 px-5 text-lecture lg:order-1 lg:h-11 xl:hidden")}
+        {!r && resteAuto && (
           <button
             type="button"
             onClick={() => {
@@ -493,6 +611,18 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
         actuelle={formationDe(places, formation.camp)}
         onChoisir={(f) => faire(choisirFormation(places, formation.camp, f))}
       />
+
+      {r && (
+        <ChoisirRythme
+          open={rythme}
+          onOpenChange={setRythme}
+          r={r}
+          onChoisir={(d) => {
+            setTourVoulu(1);
+            faire(choisirDecoupe(places, d));
+          }}
+        />
+      )}
 
       <ConsignesOnze
         open={consignes.ouvert}

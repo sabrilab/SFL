@@ -91,6 +91,8 @@ export function quandDuConcept(c: Pick<Concept, "jour" | "heure">, court = false
 /** Deux mi-temps et la pause, en minutes (Bola, 31/12/2026 : « le match, ça dure 1 h 30, [mi-]temps de 45 minutes, une pause de 10 minutes »). */
 const DUREES: Partial<Record<Face, { miTemps: number; pause: number }>> = { "11c11": { miTemps: 45, pause: 10 } };
 
+export const miTempsDuConcept = (c: Pick<Concept, "face">) => DUREES[c.face]?.miTemps ?? 45;
+
 /** « 2 × 45 min », la pause, et la fin si l'heure est fixée ; null sans durée connue. */
 export function dureeDuConcept(c: Pick<Concept, "face" | "heure">): { temps: string; pause: string; fin: string | null } | null {
   const d = DUREES[c.face];

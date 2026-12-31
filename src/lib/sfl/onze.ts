@@ -9,7 +9,8 @@
 // coachs, « A » l'arbitre. Personne n'y est deux fois. Elle porte aussi les
 // réglages de chaque équipe : sa formation (« FN » : « 4-4-2 », formations.ts),
 // le nom de son capitaine (« KN ») et de ses tireurs (« TPN », « TFN »,
-// « TCN »), et les consignes de ses postes (« PN3 », « MN3 », consignes.ts).
+// « TCN »), les consignes de ses postes (« PN3 », « MN3 », consignes.ts), et ses
+// rotations quand l'admin y a touché (« R3N9 », rotations-onze.ts).
 
 import { accord, estFormation, FORMATION, ligneDe, roleDe, rolesDe, type Formation, type Ligne } from "@/lib/sfl/formations";
 import type { Camp } from "@/lib/sfl/maillots";
@@ -47,6 +48,8 @@ function consigneValide(cle: string, valeur: string) {
 }
 /** Un joueur du champ, sur le terrain : ni le but, ni le banc. */
 export const recoitDesConsignes = (cle: string) => CONSIGNE_DE.test(`P${cle}`);
+/** Les rotations (rotations-onze.ts) : le nombre de périodes, et qui tient une place du onze pendant l'une d'elles. */
+const ROTATION_DE = /^R([2-8][NB]([1-9]|1[01]))?$/;
 /** Un numéro d'une équipe : du champ, du but ou du banc ; ni le coach ni l'arbitre. */
 const NUMERO = /^[NB]\d/;
 
@@ -63,7 +66,7 @@ const CHAMP = [9, 10, 8, 6, 11, 7, 5, 4, 3, 2];
 export function lirePlaces(brut: unknown): Places {
   if (!brut || typeof brut !== "object") return {};
   const lues = Object.entries(brut).filter((x): x is [string, string] => typeof x[1] === "string" && !!x[1]);
-  const connue = ([cle, valeur]: [string, string]) => estPlace(cle) || ROLE_DE.test(cle) || (FORMATION_DE.test(cle) ? estFormation(valeur) : consigneValide(cle, valeur));
+  const connue = ([cle, valeur]: [string, string]) => estPlace(cle) || ROLE_DE.test(cle) || ROTATION_DE.test(cle) || (FORMATION_DE.test(cle) ? estFormation(valeur) : consigneValide(cle, valeur));
   return sansFauxRoles(Object.fromEntries(lues.filter(connue)));
 }
 
@@ -184,6 +187,9 @@ export function rejouer(places: Places, { avant, apres }: Geste): Places {
 
 const numeros = (places: Places, camp: Camp) =>
   Object.keys(places).filter((cle) => cle[0] === LETTRE[camp] && NUMERO.test(cle)).map((cle) => Number(cle.slice(1)));
+
+/** Les joueurs d'une équipe, du but au bout du banc. */
+export const joueursDe = (places: Places, camp: Camp) => numeros(places, camp).sort((a, b) => a - b).map((n) => places[cleDe(camp, n)]);
 
 /** Le banc d'une équipe, à l'écran : cinq places, plus s'il le faut ; `libre` en garde toujours une. */
 export function tailleDuBanc(places: Places, camp: Camp, libre = false): number {

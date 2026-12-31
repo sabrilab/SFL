@@ -28,6 +28,10 @@
 .te[data-camp="Blancs"] .te__role[data-accord="1"] { --a: #c25700; }
 .te[data-camp="Blancs"] .te__role[data-accord="0"] { --a: #c81e14; }
 .te__nom { max-width: 21cqw; margin-top: 2px; padding: 0 4px; border-radius: 5px; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(11px, 3cqw, 14px); font-weight: 700; line-height: 1.27; }
+/* Pendant les rotations, ses minutes : elles ne se coupent jamais, le prénom si. */
+.te__nom:has(i) { display: flex; gap: 3px; max-width: 25cqw; }
+.te__assise .te__nom:has(i) { display: grid; gap: 0; justify-items: center; }
+.te__nom i { flex: none; font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
 .te__brassard { position: absolute; top: 12px; left: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
 
 /* La carte fait 14,8 % du terrain (terrain-equipe.tsx) : un long nom élargit la place, pas elle. */
