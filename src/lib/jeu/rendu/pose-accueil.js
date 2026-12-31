@@ -3,15 +3,16 @@
 // l'attente du match, faite pour repartir : les bras écartés, les genoux pliés, on y lisait un gardien de but. Par-dessus, il respire, son poids va d'un côté à l'autre et le pied fait
 // à peine rouler le ballon. Seulement à l'accueil, seulement pour ton joueur ; rien ne touche la simulation.
 import * as THREE from 'three';
+import { CONTACT } from '../joueur-sculpte.js';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
   hips: [.0342, -.0856, -.0401, .9949], spine: [-.0566, -.124, .0104, .9906], spine1: [.0091, .0043, .0285, .9995], spine2: [.0062, .0398, -.0006, .9992],
-  neck: [-.0591, -.0097, -.0006, .9982], head: [.1324, .1807, -.0015, .9746], leftshoulder: [.654, .3486, -.552, .3821], leftarm: [-.365, -.0523, -.1475, -.9178],
-  leftforearm: [.1538, .0795, .224, .9591], lefthand: [.0598, -.492, -.1734, -.8511], lefthandthumb1: [.1845, .0914, .008, .9785], lefthandthumb2: [.2214, .0317, -.3441, .9119],
-  lefthandthumb3: [.0945, -.0501, -.4454, .8889], lefthandindex1: [.6073, -.0051, .0583, .7923], lefthandindex2: [.769, -.0037, .0733, .635], lefthandindex3: [.3675, .0007, .0329, .9294],
-  lefthandmiddle1: [.6303, -.0188, .0498, .7745], lefthandmiddle2: [.774, -.0047, .0796, .6281], lefthandmiddle3: [.2474, .0009, .0286, .9685], lefthandring1: [.6953, -.0268, .0537, .7162],
-  lefthandring2: [.7154, -.0001, .0811, .694], lefthandring3: [.1851, .0009, .0273, .9823], lefthandpinky1: [.6933, -.0304, .0537, .718], lefthandpinky2: [.761, -.0043, .0847, .6432],
+  neck: [-.0591, -.0097, -.0006, .9982], head: [.1324, .1807, -.0015, .9746], leftshoulder: [.654, .3486, -.552, .3821], leftarm: [-.3471, -.0559, -.1324, -.9268],
+  leftforearm: [.2093, .0887, .2394, .944], lefthand: [.0306, .393, .1707, .903], lefthandthumb1: [-.1613, .0832, .0388, .9826], lefthandthumb2: [.2214, .0317, -.3441, .9119],
+  lefthandthumb3: [.0945, -.0501, -.4454, .8889], lefthandindex1: [.6993, .002, .0585, .7124], lefthandindex2: [.769, -.0037, .0733, .635], lefthandindex3: [.3675, .0007, .0329, .9294],
+  lefthandmiddle1: [.67, -.0162, .0507, .7405], lefthandmiddle2: [.774, -.0047, .0796, .6281], lefthandmiddle3: [.2474, .0009, .0286, .9685], lefthandring1: [.6953, -.0268, .0537, .7162],
+  lefthandring2: [.7154, -.0001, .0811, .694], lefthandring3: [.1851, .0009, .0273, .9823], lefthandpinky1: [.6775, -.1503, .1776, .6978], lefthandpinky2: [.761, -.0043, .0847, .6432],
   lefthandpinky3: [.316, .0006, .0366, .948], rightshoulder: [.6775, -.331, .5359, .3796], rightarm: [-.4719, .0313, -.0593, -.8791], rightforearm: [-.0257, .0443, -.3237, .9448],
   righthand: [.0836, -.2053, .2085, .9526], righthandthumb1: [.1772, .0013, .0845, .9805], righthandthumb2: [.1311, -.008, .149, .9801], righthandthumb3: [.0549, .0071, .1714, .9836],
   righthandindex1: [.0965, -.0013, -.0124, .9953], righthandindex2: [.2563, .0005, -.017, .9665], righthandindex3: [.085, -.0002, -.0085, .9963],
@@ -23,9 +24,14 @@ const POSE = {
 };
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.13, righthand: 1.06 };
+// (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, head: 1.15, neck: 1.05 };
+// (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
+const DE_LA_TETE = ['head', 'neck'];
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
 const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
+// (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
+const GENOU = -0.28;
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
@@ -37,12 +43,17 @@ function viser(A, B, cible) {
 
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, t = 0, roule = 0;
+  let qui = null, ami = null, t = 0, roule = 0;
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
-    retirer(perso = qui) { if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); qui = null; },
+    retirer(perso = qui) {
+      if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; qui = null;
+    },
+    /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
+    accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) { tailles[`ami ${n}`] = o.scale.x; o.scale.setScalar(o.scale.x * TAILLES[n]); } } perso.racine.updateMatrixWorld(true); },
     /** Après l'animateur, avant le tissu. rayon : celui du ballon affiché (m). */
     poser(perso, dt, rayon) {
       this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
@@ -67,8 +78,12 @@ export function creerPoseAccueil() {
       but.set(0, monte, 2 * roule).applyQuaternion(qr).add(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
       const x = (L1 * L1 - L2 * L2 + D * D) / (2 * D), h = Math.sqrt(Math.max(L1 * L1 - x * x, 0)), p = b.clone().sub(a); p.addScaledVector(dir, -p.dot(dir)).normalize();
+      p.applyAxisAngle(dir, GENOU);
       const genou = a.clone().addScaledVector(dir, x).addScaledVector(p, h), fin = a.clone().addScaledVector(dir, D);
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
+      // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt
+      const I = O.lefthandindex2, P = O.lefthandpinky2;
+      if (I && P) { I.getWorldPosition(u); P.getWorldPosition(v); CONTACT[0].de.value.set(u.x, u.y, u.z, 0.9); CONTACT[0].a.value.set(v.x, v.y, v.z, 0); }
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
     balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },

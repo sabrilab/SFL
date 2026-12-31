@@ -1316,6 +1316,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       v.anim.maj(e, h); if (v.cache.saut) seTenir(v.anim, e);
       if (perdu(v, M.t)) { sautes[i] = 1; v.cadence.oublier(); v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
       if (salon && i === placeDe(vitrine.equipe)) poseSalon.poser(v.perso, dt, R);
+      else if (salon && vitrine.pote && i === placeDe(1 - vitrine.equipe)) poseSalon.accompagner(v.perso);
     }
     mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
     for (let i = 0; i < vus.length; i++) vus[i].cadence.montrer(dt, sautent(i)); // (23/12) le maillot et le short suivent le corps, une fois ses os posés (personnage.js)
