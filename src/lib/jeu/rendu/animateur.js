@@ -700,26 +700,31 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // affichée juste avant (hanches comprises, dans le monde) se résorbe en 0,15 s. Le fondu mélangeait deux corps tournés dos
   // à dos (le retourné commence dos au but, la course face à lui) : une image avec les jambes à l'envers
   const INERTIE = 0.15;
-  const tous = jambes ? [...perso.rig.bones].filter(([n]) => n !== 'root').map(([n, b]) => ({ o: b.obj, n, p: new THREE.Quaternion(), e: new THREE.Quaternion() })) : [];
-  const elanP = { age: Infinity, neuf: false, corpsQ: new THREE.Quaternion(), corpsP: new THREE.Vector3(), hp: new THREE.Vector3(), he: new THREE.Vector3() };
+  // (31/12, lot 64) un geste dessiné finit (une passe, une frappe, un contrôle, un dribble) et rien ne le suit : le buste et les bras, lancés, reviennent à la
+  // course à cette vitesse au plus (rad/s), en tant de temps au plus (s). En 0,15 s, un bras finissait loin derrière et repartait d'un coup sec à 700°/s ;
+  // après une vraie passe, il met trois dixièmes de seconde à revenir.
+  const RETOUR = { vite: 320 * DEG, max: 0.42, os: /^spine|shoulder$|arm$|hand$/ };
+  const tous = jambes ? [...perso.rig.bones].filter(([n]) => n !== 'root').map(([n, b]) => ({ o: b.obj, n, p: new THREE.Quaternion(), e: new THREE.Quaternion(), d: INERTIE })) : [];
+  const elanP = { age: Infinity, neuf: false, doux: false, max: INERTIE, corpsQ: new THREE.Quaternion(), corpsP: new THREE.Vector3(), hp: new THREE.Vector3(), he: new THREE.Vector3() };
   const iQ = new THREE.Quaternion(), iQ2 = new THREE.Quaternion(), iQ3 = new THREE.Quaternion(), iV = new THREE.Vector3(), UN = new THREE.Quaternion();
   /** La pose affichée à l'image d'avant (les os la portent encore) ; le corps, tel qu'il était tourné dans le monde. */
   function retenirPose() {
     for (const T of tous) T.p.copy(T.o.quaternion);
     if (os.hips) elanP.hp.copy(os.hips.position);
     elanP.corpsQ.copy(etat.affQ ?? racine.quaternion); elanP.corpsP.copy(etat.affP ?? corps.position);
-    elanP.age = 0; elanP.neuf = true; amorti?.retenir();
+    elanP.age = 0; elanP.neuf = true; elanP.doux = false; amorti?.retenir();
   }
-  /** L'écart entre la pose d'avant et celle du geste, mesuré à sa première image, puis rendu en INERTIE s. */
+  /** L'écart entre la pose d'avant et celle du geste, mesuré à sa première image, puis rendu en INERTIE s (le buste et les bras, après un geste : RETOUR). */
   function resorber(dt) {
-    if (elanP.age > INERTIE) return;
+    if (elanP.age > elanP.max) return;
     if (elanP.neuf) {
-      elanP.neuf = false;
+      elanP.neuf = false; elanP.max = INERTIE;
       iQ.copy(racine.quaternion).multiply(corps.quaternion).invert();
       iQ2.copy(iQ).multiply(elanP.corpsQ); // le corps d'hier, vu de celui d'aujourd'hui
       for (const T of tous) {
         T.e.copy(T.p); if (T.n === 'hips') T.e.premultiply(iQ2);
         T.e.multiply(iQ3.copy(T.o.quaternion).invert()); if (T.e.w < 0) T.e.set(-T.e.x, -T.e.y, -T.e.z, -T.e.w);
+        T.d = elanP.doux && RETOUR.os.test(T.n) ? clamp((3 * Math.acos(Math.min(1, T.e.w))) / RETOUR.vite, INERTIE, RETOUR.max) : INERTIE; elanP.max = Math.max(elanP.max, T.d); // (lisse va, au plus fort, une fois et demie sa vitesse moyenne)
       }
       if (os.hips) {
         const S = corps.scale.x;
@@ -728,10 +733,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       }
     }
     elanP.age += dt;
-    const k = 1 - lisse(clamp(elanP.age / INERTIE, 0, 1));
-    if (k <= 0) return;
-    for (const T of tous) T.o.quaternion.premultiply(iQ.copy(UN).slerp(T.e, k));
-    if (os.hips) os.hips.position.addScaledVector(elanP.he, k);
+    for (const T of tous) { const k = 1 - lisse(clamp(elanP.age / T.d, 0, 1)); if (k > 0) T.o.quaternion.premultiply(iQ.copy(UN).slerp(T.e, k)); }
+    if (os.hips) os.hips.position.addScaledVector(elanP.he, 1 - lisse(clamp(elanP.age / INERTIE, 0, 1)));
   }
   const tanh = Math.tanh, equil = { x: 0, z: 0, k: 0 }, elanE = {}, suiteV = new THREE.Vector3(), heurt = creerChoc();
   // (26/12) d'une façon de bouger à l'autre, le haut du corps ne change plus de vitesse en une image (rendu/amorti.js) ; le gardien a ses gestes à lui
@@ -740,7 +743,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   const corpsDe = (D) => (D.tir ? dessin.tir : D.ctl ? dessin.controle : dessin.corps);
   /** Un dribble dessiné commence, change ou finit : la pose affichée se résorbe dans la nouvelle (retenirPose), sans fondu. */
   function changerDessin(FG) {
-    retenirPose();
+    retenirPose(); elanP.doux = !FG && !gardien && !!etat.dessin && !etat.auSol; etat.auSol = !!FG && (FG === dessin.gl || FG === dessin.kg);
     etat.dessin = FG ? FG.D : null;
     for (const c of couches) { c.poids = c.cible = 0; }
     active = null; etat.ar = etat.arV = 0; ctx.arme = null;

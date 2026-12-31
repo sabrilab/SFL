@@ -2431,7 +2431,7 @@ Deux pièges, trouvés par les bancs :
 
 Regardés à 166 images par seconde de jeu, comme un but revu au ralenti, douze matchs de vingt secondes montraient 44 fois un pied à plus de 22 m/s vu du
 bassin : il partait en l'air ou de côté en deux ou trois images, puis revenait. Aucun vrai pied n'y va, même en frappant. À 60 images par seconde, le saut
-se perd entre deux images : les bancs ne le voyaient pas. Maintenant : 11 fois, dont deux jambes qui finissent une frappe.
+se perd entre deux images : les bancs ne le voyaient pas. Maintenant : 10 fois, dont deux jambes qui finissent une frappe.
 
 La cause principale : **un écart ajouté pour l'œil, compté deux fois.** `amortirGenou` adoucit le pli du genou par un écart (`P.gO`) posé sur l'angle du
 pas. Quand `retenirCuisse` avait freiné la cuisse, il gardait comme angle du pas (`P.genou`) celui de la jambe dessinée, écart compris ; l'image
@@ -2458,6 +2458,46 @@ Le dessin seul change : la simulation, donc le jeu, est la même.
   minute de match au plus, les huit joueurs de champ ensemble ; l'ancien jeu en fait 13,5 et le rate, celui-ci 2,3.
 - **Reste à faire** : une frappe à 25 m/s qui passe dans la jambe d'un copain l'écarte encore d'un coup (il ne la voit pas venir) ; un appui demandé
   trop tôt quand le pied est encore un mètre derrière.
+
+## Une passe avec tout le corps (31/12/2026)
+
+La jambe d'une passe et d'une frappe était dessinée comme un fouet depuis le 22/12 ; le haut du corps, lui, restait poli : les bras le long du corps, les
+épaules tournées avec le bassin. Mesuré contre deux vraies captures (une passe à l'arrêt, une frappe en courant), chaque bras vu du thorax et les épaules
+vues du bassin, de 0,16 s avant le contact à 0,3 s après :
+
+| | le bras du côté qui frappe recule de | l'autre avance de | cette épaule, juste après, derrière la hanche |
+|---|---|---|---|
+| une vraie passe | 119° | 112° | 45° |
+| une vraie frappe | 60° | 106° | 71° |
+| nos passes, avant | 70° | 74° | 19° |
+| nos passes, maintenant | 100° | 90° | 52° |
+| nos frappes, avant | 82° | 82° | 40° |
+| nos frappes, maintenant | 115° | 103° | 76° |
+
+- **Les épaules restent derrière** (`STYLES.*.epaules`, `rendu/frappes.js`) : quatre valeurs, à l'armé, au contact, puis 0,09 et 0,18 s après. Pendant que la
+  hanche passe devant, l'épaule du même côté ne la suit pas : c'est le contrepoids de la jambe. Une balle brossée ou un centre s'enroule : là, les
+  épaules finissent avec la jambe.
+- **Les bras font le geste** (`BRAS`, `SUITE`) : celui d'en face s'ouvre, part derrière, puis passe devant ; celui du côté qui frappe fait l'inverse et finit loin
+  derrière. Une passe en fait la moitié, une frappe tout, selon `STYLES.*.bras`.
+- **Le retour vers la course** (`RETOUR`, `rendu/animateur.js`) : à la fin d'un geste dessiné, le buste et les bras revenaient en 0,15 s, d'où qu'ils partent. Ils
+  reviennent à 320° par seconde au plus, en 0,42 s au plus. Pas pour le gardien, ni pour celui qui se relève.
+- **Le pied n'attend plus la balle après le contact** : la balle affichée a jusqu'à un pas de simulation de retard ; le pied s'arrêtait une image derrière elle,
+  puis sautait. Il suit la balle là où elle est (`creerJambeTir`, `maj`).
+- **Une passe qu'on vise encore quand la jambe descend** ne fait plus sauter la jambe (`raccorder`, `rendu/frappes.js`) : elle rejoint son nouveau chemin peu à
+  peu, à 8 m/s au plus pour la cheville.
+
+- **Une balle qui file** (`FILE`, `voirFiler`, `rendu/jambes.js`) : une frappe qui passe dans la jambe d'un copain, une interception manquée. La balle n'est dans sa
+  chaussure que le temps d'une image ou deux, et son pied partait d'un mètre, ou suivait la balle. La règle d'un pied posé (30/12) vaut maintenant en
+  l'air : au-dessus de 12 m/s vue du pied, et 0,12 s après, il ne s'écarte que de 2 m/s. Essayé avant, pas gardé : la lui faire voir venir. Le pied sautait
+  encore, et il gênait celui qui l'interceptait.
+- **La semelle quitte la balle par le haut** (`G.haut`, `unGeste`) : après une touche de la semelle, le pied, au-dessus de la balle, en faisait le tour d'un bond de
+  21 cm. Il passe par-dessus.
+- **Les mains quittent la tête** (`ATTITUDES.tete`, `rendu/gestuelle.js`) : après une occasion ratée, elles redescendaient bras tendus sur les côtés. Les coudes tombent
+  d'abord, les mains passent à côté du visage, puis les bras se déplient.
+
+Le dessin seul change : la simulation, donc le jeu, est la même. Deux captures seulement servent de modèle : ce sont des ordres de grandeur, pas une norme.
+
+- **Le banc** : « Passes et frappes : les bras et les épaules avec la jambe » (`npx tsx tools/jeu-banc-anim.ts --figures`). L'ancien jeu y échoue.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
