@@ -34,7 +34,7 @@ const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
 const agrandir = (o, n) => { const s = o.scale.x; o.scale.setScalar(n !== 'head' ? s * TAILLES[n] : s > 0.5 ? TETE : s); return s; };
 const AGRANDIS = [...new Set([...Object.keys(TAILLES), ...DE_LA_TETE])];
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
-const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
+const SOL = { herbe: 0.026, haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.28;
 // (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
@@ -64,6 +64,20 @@ function calotte(rayon, talon, bout) {
     C[4 * i + 3] = 0.94 * (1 - THREE.MathUtils.smoothstep(d, 0.030, 0.105)) * Math.exp(-((jour / 0.052) ** 1.5)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40);
   }
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
+}
+
+/**
+ * (31/12, tous les juges : « le pied d'appui semble à peine posé ») l'ombre de sa semelle sur l'herbe : la forme d'une chaussure, pleine dessous, fondue en quatre centimètres autour. Celles du match
+ * (effets.js) sont de grandes taches rondes, faites pour être vues de la télé. Repère : la cheville à l'origine, le bout du pied vers +z ; m, à la taille du pied.
+ */
+const SEMELLE = { talon: [0, -0.008, 0.028], plante: [0, 0.160, 0.044], bord: 0.045, force: 0.94 };
+function creerSemelle() {
+  const G = new THREE.PlaneGeometry(0.22, 0.38, 28, 46).rotateX(-Math.PI / 2).translate(0, 0, 0.078), P = G.attributes.position, C = new Float32Array(P.count * 4), { talon: A, plante: B, bord, force } = SEMELLE;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), z = P.getZ(i), dx = B[0] - A[0], dz = B[1] - A[1], k = THREE.MathUtils.clamp(((x - A[0]) * dx + (z - A[1]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - A[0] - k * dx, z - A[1] - k * dz) - A[2] - k * (B[2] - A[2]);
+    C[4 * i + 3] = force * (1 - THREE.MathUtils.smoothstep(d, -0.006, bord)) ** 1.6;
+  }
+  G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_appui'; o.renderOrder = 3; return o;
 }
 
 /** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
@@ -104,7 +118,7 @@ function creerCol(perso, forme) {
 
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0, ombre = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
+  let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
   /** (31/12, tous les juges : « le bout fait un bec, la cheville se fond dans la chaussure, le talon est un bloc ») les chaussures du match laissent la place à une paire sculptée, à l'accueil seulement. */
   const chausser = (perso, oui) => {
     if (oui && paire && !pieds.has(perso)) { const o = perso.racine.getObjectByName('Bola_crampons'); pieds.set(perso, o && { o, neuve: monter(o, paire, 'chaussures', 'Accueil_') }); }
@@ -119,7 +133,7 @@ export function creerPoseAccueil() {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
     retirer(perso = qui) {
       if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
-      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; montrer(qui, false); qui = null;
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; if (appui) appui.visible = false; montrer(qui, false); qui = null;
     },
     /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
     accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) tailles[`ami ${n}`] = agrandir(o, n); } perso.racine.updateMatrixWorld(true); },
@@ -135,6 +149,9 @@ export function creerPoseAccueil() {
       if (F) {
         plier(F, Y, SOL.lacet); plier(F, X, SOL.pointe); perso.racine.getWorldPosition(u); F.getWorldPosition(v); F.getWorldScale(b); a.copy(v); v.y = u.y + SOL.haut * b.y;
         H.parent.worldToLocal(a); H.parent.worldToLocal(v); H.position.add(v.sub(a)); H.updateWorldMatrix(false, true);
+        // son ombre sur l'herbe : sous lui, dans son sens, juste au-dessus des taches du match
+        appui ??= creerSemelle(); if (appui.parent !== perso.racine) perso.racine.add(appui); appui.visible = true;
+        F.getWorldPosition(u); (O.righttoebase ?? F).getWorldPosition(v); perso.racine.worldToLocal(u); perso.racine.worldToLocal(v); appui.position.set(u.x, SOL.herbe, u.z); appui.rotation.y = Math.atan2(v.x - u.x, v.z - u.z); appui.scale.setScalar(TAILLES.rightfoot);
       }
       const s = Math.sin((2 * Math.PI * t) / 4.3), l = Math.sin((2 * Math.PI * t) / 9.1), d = Math.sin((2 * Math.PI * t) / 6.7 + 1);
       // il respire : le buste s'ouvre, les épaules montent, la nuque compense ; le poids va et vient
