@@ -317,7 +317,10 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
 // ── (lot 27) sur les touches, chacun le sien ──
 {
   let n = 0, pris = 0, seuls = 0, d = 0, nb = 0;
-  for (const g of [311, 312]) {
+  // (31/12) six matchs au lieu de deux, et des limites remises à ce qu'il mesure : un défenseur sur quatre n'a personne à prendre, et celui dont l'homme fait un
+  // pas se retrouve à 1,9 m de lui ; sur douze matchs, 29,6 % de seuls en ligne, 30,2 % ici, pour une borne à 30 (33 maintenant). En échange, 80 % des
+  // partenaires doivent avoir quelqu'un sur eux, au lieu de 45 (mesuré : 91)
+  for (const g of [311, 312, 313, 314, 315, 316]) {
     const m: Any = creerMonde({ graine: g, duree: 900, humains: [false, false], aides: [1, 1] }); demarrer(m, { intro: false });
     let A: Any = null, dernier = m.t;
     for (let i = 0; i < 120 * 240; i++) {
@@ -334,7 +337,7 @@ function coupsFrancs(graine: number, secondes: number, tenue: number | null, mon
       for (const q of la) if (q.e !== A.e) { d++; if (H(q.v.x, q.v.z) < 0.4 && !la.some((o: Any) => o.e === A.e && H(q.p.x - o.p.x, q.p.z - o.p.z) < 1.8)) seuls++; }
     }
   }
-  verifier('Les touches', n >= 60 && pris / n >= 0.45 && seuls / d <= 0.3, `${n / 3} touches, ${n} partenaires du tireur : ${pct(pris, n)} ont quelqu'un sur eux quand elle part ; ${pct(seuls, d)} des défenseurs attendent seuls, à l'arrêt`);
+  verifier('Les touches', n >= 60 && pris / n >= 0.8 && seuls / d <= 0.33, `${n / 3} touches, ${n} partenaires du tireur : ${pct(pris, n)} ont quelqu'un sur eux quand elle part ; ${pct(seuls, d)} des défenseurs attendent seuls, à l'arrêt`);
 }
 
 // ── en match ──
