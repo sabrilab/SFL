@@ -1066,7 +1066,7 @@ const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
 const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
 const CRANE_DES = 0.110, CRANE_BAS = 0.34; // (30/12, mesuré sur son image) du front au sommet, le crâne était presque deux fois trop haut : il s'abaisse, cheveux compris
 const TETE_SOURCIL = 0.0018; // (31/12, les quatre juges : « un regard triste, le sourcil relevé au centre ») la tête du sourcil descend, le pli du front au-dessus se détend
-const QUEUE = 0.0022, VISAGE_COURT = 0.0060, YEUX_SERRES = 0.0024; // (30/12, mesuré sur son image) du regard à la bouche, 9 % plus court ; les yeux un peu plus proches
+const QUEUE = 0.0022, VISAGE_COURT = 0.0060, YEUX_SERRES = 0.0042; // (30/12, mesuré sur son image) du regard à la bouche, 9 % plus court ; les yeux un peu plus proches
 const MACHOIRE_FINE = 0.07; // (29/12) essayé à 0,13 : les trois juges préfèrent sans (menton en pointe, un cran noir au bord du bouc)
 function mouleStudio(M) {
   const z = Object.fromEntries(Object.entries(LIGUE).map(([k, [m, e]]) => [k, Math.tanh(((M[MESURES.indexOf(k)] ?? 0) - m) / e / 1.1)])), borne = (v) => Math.max(-1, Math.min(1, v)), lvr = 0.5 * (z.levreH + z.levreB);
@@ -1153,6 +1153,14 @@ function lisiere(tete, coupe) {
   }
   tete.setAttribute('aLis', new THREE.BufferAttribute(L, 1)); return tete;
 }
+/** (31/12, à côté de l'image de Bola : « des oreilles plates, pâles ») Le creux de l'oreille : à quel point chaque point est au fond, sous l'ourlet et le lobe qui l'entourent (0 au bord, 1 au fond). Rangé dans aLis, libre hors du front ; la peau y fonce. */
+function creuserOreille(tete) {
+  const P = tete.attributes.position, Q = tete.attributes.aRepos, N = tete.attributes.normal, L = tete.attributes.aLis?.array ?? new Float32Array(P.count), cotes = [[], []];
+  for (let i = 0; i < P.count; i++) { const X = Math.abs(Q.getX(i)); if (X > 0.0665 && Q.getY(i) > 0.030 && Q.getY(i) < 0.135 && Math.abs(Q.getZ(i)) < 0.046) cotes[Q.getX(i) < 0 ? 0 : 1].push(i); }
+  cotes.forEach((I, k) => { const s = k ? 1 : -1, h = I.map((i) => 0.88 * s * P.getX(i) + 0.47 * P.getZ(i)), t = I.map((i) => 0.88 * P.getZ(i) - 0.47 * s * P.getX(i)), y = I.map((i) => P.getY(i));
+    I.forEach((i, a) => { let m = 0; for (let b = 0; b < I.length; b++) { const d = Math.hypot(t[b] - t[a], y[b] - y[a]); if (d < 0.015) m = Math.max(m, (h[b] - h[a]) * (1 - (d / 0.015) ** 4)); } L[i] = lisse(m, 0.0010, 0.0075) * lisse(0.88 * s * N.getX(i) + 0.47 * N.getZ(i), -0.35, 0.15); }); });
+  tete.setAttribute('aLis', new THREE.BufferAttribute(L, 1)); return tete;
+}
 function tendreJoue(g) {
   const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
   for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
@@ -1182,7 +1190,7 @@ export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const cDes = A.cheveux === 'rase' ? 0.110 : CRANE_DES, cBas = A.cheveux === 'rase' ? 0.34 : CRANE_BAS; // (31/12, les quatre juges) un crâne rasé montre tout son front : un cran plus court
     const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); if (p[1] > cDes) { const d = p[1] - cDes; p[0] *= 1 - 0.09 * lisse(d, 0.004, 0.050); p[1] -= cBas * d * d / (d + 0.012); } { const X = Math.abs(p[0]); p[1] += QUEUE * lisse(X, 0.036, 0.054) * (1 - lisse(X, 0.064, 0.074)) * lisse(p[1], 0.106, 0.114) * (1 - lisse(p[1], 0.126, 0.144)) * lisse(p[2], 0.020, 0.040); { const X = Math.abs(p[0]), Y = p[1]; p[1] -= TETE_SOURCIL * (1 - lisse(X, 0.018, 0.040)) * lisse(Y, 0.100, 0.110) * (1 - lisse(Y, 0.120, 0.152)) * lisse(p[2], 0.020, 0.040); } } // (30/12, les trois juges : « un regard triste ») la queue du sourcil remonte avec la peau qui la porte
-    { const X = Math.abs(p[0]); p[0] -= Math.sign(p[0]) * YEUX_SERRES * lisse(X, 0.010, 0.022) * (1 - lisse(X, 0.050, 0.068)) * lisse(p[1], 0.066, 0.086) * (1 - lisse(p[1], 0.124, 0.142)) * lisse(p[2], 0.030, 0.050); p[1] -= VISAGE_COURT * Math.max(0, Math.min(1, (p[1] - 0.032) / 0.0665)); } { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
+    { const X = Math.abs(p[0]); p[0] -= Math.sign(p[0]) * YEUX_SERRES * (lisse(X, 0.010, 0.022) + (lisse(X, 0, 0.034) - lisse(X, 0.010, 0.022)) * lisse(p[1], 0.104, 0.122)) * (1 - lisse(X, 0.050, 0.068)) * lisse(p[1], 0.066, 0.086) * (1 - lisse(p[1], 0.116, 0.156)) * lisse(p[2], 0.030, 0.050); p[1] -= VISAGE_COURT * Math.max(0, Math.min(1, (p[1] - 0.032) / 0.0665)); } { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // les dents et la langue sont dans la pièce des yeux : elles suivent la bouche, pas l'œil
     const dent = (p) => { const X = Math.min(Math.abs(p[0]), 0.0245), l = (X / 0.0252) ** 2, m = [Math.sign(p[0]) * X, 0.0235 + 0.0023 * l, 0.1076 - 0.0098 * l], [x, y, z] = m; t(m); p[0] += m[0] - x; p[1] += m[1] - y; p[2] += m[2] - z; p[0] *= 1 - 2.2 * MACHOIRE_FINE * lisse(Math.abs(p[0]), 0.014, 0.030); { const b = lisse(0.012 - p[1], 0, 0.030) * lisse(Math.abs(p[0]), 0.004, 0.020); p[0] *= 1 - 1.8 * MENTON_ROND[0] * b; if (p[1] < 0.012) p[1] += 0.40 * (0.012 - p[1]) * b; } /* (30/12) et sous le menton arrondi : il perçait la mâchoire */ /* (29/12) le fond de la bouche se resserre avec la mâchoire : il perçait la joue, un point noir au bord du bouc */ };
@@ -1193,7 +1201,7 @@ export function teteStudio(base, A) {
     })();
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0, A.cheveux === 'boucle' ? 0 : 0.62 /* (30/12, le jury) ses boucles descendent jusqu'à l'oreille */)); };
-    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => (meches ? lisiere(g, meches) : g);
+    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => creuserOreille(meches ? lisiere(g, meches) : g);
     return {
       tete: bord(tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); }))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
       poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(meches ? [meches] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
