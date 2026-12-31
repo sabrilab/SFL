@@ -18,7 +18,8 @@
 //   npx tsx tools/jeu-banc-contacts.ts --vives         les passes du tac au tac d'un humain (talon, extérieur, intérieur), que les
 //                                                      matchs de l'IA ne montrent pas : à l'arrêt et en course, tout autour (4 s)
 //   npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6    (31/12) le joueur tenu, lui seul, au pouce simulé (tools/jeu-pouce.ts),
-//                                                      sur les quatre terrains : combien de fois un de ses os saute (environ 2 min)
+//                                                      sur les quatre terrains : combien de fois un de ses os saute (environ 2 min) ;
+//                                                      et les coups secs : le pied en l'air qui change de vitesse comme aucun vrai pied
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -59,6 +60,9 @@ const quantile = (t: number[], q: number) => { const s = [...t].sort((a, b) => a
 /** Les scènes de --vives : l'allure (m/s), l'angle de la cible (degrés, + à sa gauche), où en est la foulée. */
 const SCENES_V = { vitesses: [0, 1.5, 3, 4.5], angles: [180, 150, -150, 120, -120, 90, -90, 70, -70], phases: [0.1, 0.35, 0.6, 0.85] };
 const SAUTE = (45 * Math.PI) / 180; // (--pouce : ce que l'œil prend pour un saut)
+// (31/12, comparé à de vraies captures) un coup sec : ce qu'un pied en l'air, vu de sa hanche, change de vitesse d'une image à l'autre (m/s²). Dans les
+// captures de vrais joueurs qui marchent, trottent, tournent, partent, s'arrêtent, sprintent, une image sur cent dépasse 100 à 230 ; plus, il faut une frappe
+const SEC = 230;
 let echecs = 0;
 function verifier(nom: string, ok: boolean, dit: string) { console.log(`${mesurer ? '     ' : ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok && !mesurer) echecs++; }
 
@@ -153,9 +157,11 @@ async function principal() {
   }
   const ecarts: Record<string, number[]> = {}, seuls: Any[] = [];
   let vSeul = 0, vTotal = 0, dedans = 0, dedansMax = 0, traverse = 0, images = 0, secondes = 0, glisse = 0, couru = 0, sousSol = 0, sauts = 0, sautMax = 0, sautOu = '';
+  const secs = [0, 0], vols = [0, 0]; // (--pouce, les coups secs : le joueur tenu, les autres)
   let sienne = 0, siens = 0, arrets = 0; const siensOu: string[] = []; // (--pouce : les images du joueur tenu, celles où un os saute)
   const dedansEtat: Record<string, number> = {}, glisseEtat: Record<string, number> = {}, sautsOs: Record<string, number> = {};
   for (const graine of graines) {
+    const vol: Any = {};
     const M: Any = creerMonde(pouce ? { graine, duree, humains: [true, false], aides: [1, 0], terrain: TERRAINS[graine % 4] } : { graine, duree, humains: [false, false], aides: [0, 0] }), doigt = pouce ? creerPouce(M, graine) : null;
     demarrer(M, { intro: false });
     const persos = M.joueurs.map((j: Any) => creerPerso(j.gardien));
@@ -235,6 +241,12 @@ async function principal() {
         }
         // (balle arrêtée, on remplace, on replace : ce sont des coupes)
         if (pouce && M.controle[0] === i && !saut && !M.arret && M.t - arrets > 0.1) { sienne++; if (pire > SAUTE) { siens++; siensOu.push(`${(pire * 180 / Math.PI).toFixed(0)}° ${os} ${anims[i].diag.etat} ${graine}@${M.t.toFixed(2)}`); } }
+        if (pouce) for (const p of anims[i].jambes.pieds) {
+          const S = (vol[i * 2 + p.i] ??= { n: 0, touche: -9, x1: 0, z1: 0, x2: 0, z2: 0 }), t = M.controle[0] === i ? 0 : 1; if (p.enTouche) S.touche = M.t;
+          if (saut || p.sol || j.g || M.arret || M.t - arrets < 0.1 || M.t - S.touche < 0.2) { S.n = 0; continue; } // (un geste, une touche de balle : ce n'est plus sa foulée)
+          const x = p.out.x - p.H.x, z = p.out.z - p.H.z; if (S.n >= 2) { vols[t]++; if (Math.hypot(x - 2 * S.x1 + S.x2, z - 2 * S.z1 + S.z2) * 3600 > SEC) secs[t]++; }
+          S.x2 = S.x1; S.z2 = S.z1; S.x1 = x; S.z1 = z; S.n++;
+        }
         if (!saut && pire > (40 * Math.PI) / 180) { sauts++; sautsOs[os] = (sautsOs[os] ?? 0) + 1; if (pire > sautMax) { sautMax = pire; sautOu = `graine ${graine}, joueur ${i}, ${os}, ${anims[i].diag.etat}/${anims[i].geste ?? '-'} à ${M.t.toFixed(2)} s`; } if (detail) console.log('  saut', (pire * 180 / Math.PI).toFixed(0), os, `g${graine} j${i}`, anims[i].diag.etat, anims[i].geste ?? '-', M.t.toFixed(2)); }
       }
       // les impulsions : le pied le plus proche de la balle au contact, à cette image et à celles d'à côté
@@ -262,6 +274,8 @@ async function principal() {
     // (31/12) mesuré sur douze matchs : 3,1 fois par minute avant, 1,0 après ; un joueur que l'ordinateur tient : 0,3
     const n = siens / (sienne / 3600);
     verifier('Ton joueur, aucune pose ne saute', sienne > 5000 && n < 2, `tenu ${(sienne / 3600).toFixed(1)} min par un pouce simulé : ${n.toFixed(1)} fois par minute, un os tourne de plus de 45° en une image (2 au plus ; 3,1 avant)${siensOu.length ? ` : ${siensOu.join(' ; ')}` : ''}`);
+    const [a, b] = [0, 1].map((t) => (100 * secs[t]) / Math.max(1, vols[t]));
+    verifier('Des pieds sans coup sec', vols[0] > 2000 && a < 6 && b < 3, `en l'air, hors d'un geste et de la balle, le pied de ton joueur change de vitesse de plus de ${SEC} m/s² sur ${a.toFixed(1)} % de ses ${vols[0]} images (6 au plus ; 9,5 avant), ceux des autres sur ${b.toFixed(1)} % de ${vols[1]} (3 au plus ; 3,9 avant)`);
     return;
   }
   const cm = (x: number) => (x * 100).toFixed(1).replace('.', ',') + ' cm', tous = Object.values(ecarts).flat();
