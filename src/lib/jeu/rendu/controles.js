@@ -26,10 +26,10 @@ const bosse = (x, a, b, c, d) => lisse((x - a) / (b - a)) * (1 - lisse((x - c) /
  * celui du même côté ; haut : la hauteur du bassin (m).
  */
 const STYLES = {
-  interieur: { ouvre: 17, couche: 7, penche: 9, cede: 0.032, bras: [34, 22], haut: -0.035 },
-  exterieur: { ouvre: -11, couche: -4, penche: 10, cede: 0.026, bras: [26, 26], haut: -0.042 },
+  interieur: { ouvre: 17, couche: 7, penche: 9, cede: 0.032, bras: [24, 13], haut: -0.035 },
+  exterieur: { ouvre: -11, couche: -4, penche: 10, cede: 0.026, bras: [22, 16], haut: -0.042 },
   dessus: { ouvre: -3, couche: 3, penche: 6, cede: 0.016, bras: [20, 16], haut: -0.036 },
-  semelle: { ouvre: 5, couche: 5, penche: 6, cede: 0.012, bras: [30, 24], haut: -0.018 },
+  semelle: { ouvre: 5, couche: 5, penche: 6, cede: 0.012, bras: [24, 16], haut: -0.018 },
 };
 
 /**
@@ -68,6 +68,9 @@ function lire(K, x) {
   const h = K[i][0] - K[i - 1][0], u = (x - K[i - 1][0]) / h, u2 = u * u, u3 = u2 * u;
   return K[i - 1][1] * (2 * u3 - 3 * u2 + 1) + h * p(i - 1) * (u3 - 2 * u2 + u) + K[i][1] * (3 * u2 - 2 * u3) + h * p(i) * (u3 - u2);
 }
+/** (31/12) Au contact, de combien le bras d'en face passe devant et celui du même côté derrière (degrés) ; aplomb : la part du buste penché qu'ils
+ * rendent ; avance (s) : ils partent avec la jambe, avant la balle. */
+const BRAS = { face: 36, meme: -14, aplomb: 0.8, avance: 0.09 };
 const AVANCE = 0.06; // s : les ressorts suivent avec ce retard, la courbe se lit d'autant en avance
 
 /** Un ressort amorti critique, par sous-pas de 1/120 s. */
@@ -126,7 +129,10 @@ export function creerCorpsControle(perso) {
         const contre = clamp((i ? 1 : -1) * (m.pg.z - m.pd.z) / 0.5, -1, 1) * (30 + 12 * clamp(pousse / 7, 0, 1)) * (1 - 0.6 * pris);
         // (il s'ouvre aussi quand le corps vire ou se couche de l'autre côté)
         const eq = 24 * clamp((-sg * P.tr) / (20 * D1), -0.3, 1) + 14 * virage * (1 - fin);
-        let ouvert = 24 + 5 * (1 - course) + ouvre + eq, devant = -13 + contre + (deS ? -16 : 15) * pris, coude = 80 + 0.35 * contre - (deS ? 14 : 26) * pris - 8 * virage;
+        // (31/12, contre une réception captée : son bassin et son buste y étaient, pas ses bras, tous les deux derrière lui comme un skieur) celui
+        // d'en face passe devant et fait le contrepoids de la jambe qui se lève, l'autre reste derrière ; et ils pendent d'aplomb quand il se penche
+        const pB = bosse(x + BRAS.avance, -0.2, -0.02, tient + 0.06, tient + 0.28), aplomb = BRAS.aplomb * Math.max(0, P.tt / D1 - 10) * pB;
+        let ouvert = 24 + 5 * (1 - course) + ouvre + eq, devant = -13 + contre + (deS ? BRAS.meme : BRAS.face) * pB + aplomb, coude = 80 + 0.35 * contre - (deS ? 20 : 14) * pris - 8 * virage;
         // l'adversaire dans le dos ou à l'épaule : ce bras-là le tient
         const garde = D.gene ? D.gene.p * clamp(0.35 + sg * D.gene.lat, 0, 1) * (1 - fin) : 0;
         if (A) { ouvert = vers(ouvert, deS ? A.ouvert : A.ouvertO ?? A.ouvert); devant = vers(devant, deS ? A.devant : A.devantO ?? A.devant); coude = vers(coude, A.coude); }

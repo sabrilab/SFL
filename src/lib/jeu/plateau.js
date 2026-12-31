@@ -317,7 +317,11 @@ async function monter(renderer, gltf, Q, { base = "./", largeur = 1080, hauteur 
       m.customProgramCacheKey = () => "bola-plateau-verre-v1"; }
     else if (genre === "brillant") { m.side = FACE; if (ex.env != null) m.envMapIntensity = ex.env;
       if (ex.lumiere && m.aoMap) { Object.assign(m, lumiereDe(m, ex.lumiere)); m.aoMap = null; m.color.multiply(teinte); diffusCuit(m); if (m.map) m.map.anisotropy = 8; }
-      if (o.name === "st_sol") eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-sol-v2");
+      if (o.name === "st_sol") {
+        // (31/12) téléphone debout, le bas de l'écran montre ce béton devant la barrière : son relief, trop comprimé, le couvrait de gros carrés gris.
+        // Sans lui, un béton lisse où la salle se reflète
+        m.normalMap = null; eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-sol-v3");
+      }
       if (o.name === "st_noir_brillant") { eclat(m, TUNNEL, m.roughness, 0.04, NORMALE_MATIERE, "bola-plateau-tunnel-laque-v2");
         // hors du plateau (tribunes nord, sud et est), la laque ne reçoit pas les deux projecteurs en temps réel : plus larges
         // et plus forts que les grappes du jet 7, ils s'y reflétaient (un pan gris sur la tribune d'en face)

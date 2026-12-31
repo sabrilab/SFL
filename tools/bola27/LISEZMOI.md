@@ -2502,6 +2502,29 @@ vues du bassin, de 0,16 s avant le contact à 0,3 s après :
 
 Le dessin seul change : la simulation, donc le jeu, est la même. Deux captures seulement servent de modèle : ce sont des ordres de grandeur, pas une norme.
 
+## Un contrôle avec tout le corps, un demi-tour qui ne casse plus le dos (31/12/2026)
+
+Même méthode que pour la passe : le jeu mesuré contre une vraie réception filmée. Le bassin (0,95 m, puis six centimètres plus bas) et le buste (16 à 19°) y
+étaient déjà ; pas les bras. Les deux partaient derrière lui, comme un skieur. Le haut du bras, vu de côté, 0° quand il pend d'aplomb, moins quand il est derrière :
+
+| | le bras d'en face, au contact, puis 0,1 s après | celui du côté qui prend la balle |
+|---|---|---|
+| une vraie réception | 0° | −30° |
+| nos contrôles, avant | −40 à −47°, puis −35° | −32 à −46°, puis −55 à −60° |
+| nos contrôles, maintenant | −5 à −15°, puis 0° | −16 à −38°, puis −35° |
+
+- **Les bras d'un contrôle** (`BRAS`, `rendu/controles.js`) : celui d'en face passe devant et fait le contrepoids de la jambe qui se lève, l'autre reste derrière. Ils
+  partent avec la jambe, un dixième de seconde avant la balle, et pendent d'aplomb quand il se penche (les angles se donnent dans le repère du buste : un buste
+  penché de 24° envoyait les deux bras 24° plus loin derrière). Ils s'ouvrent dix degrés de moins (`STYLES.*.bras`).
+- **Le demi-tour en pleine course** (`PROFOND.demi`, `rendu/elan.js` ; `kD2`, `rendu/animateur.js`) : le buste montait à 49° ; cinq coureurs filmés qui se retournent
+  ne passent pas 38°. Il plie de 39° au plus, et rend cette limite en 0,35 s, sur les premiers pas, sinon il replongeait d'un coup.
+- **Le béton de la salle** (`st_sol`, `plateau.js`) : téléphone debout, quand la balle vient près de la touche d'en bas, l'écran montre le sol devant la barrière. Sa
+  carte de relief, trop comprimée, le couvrait de carrés gris. Il n'en a plus : un béton lisse, où la salle se reflète.
+
+Deux contrôles de plus (`tools/jeu-banc-anim.ts --controles`) : « un bras devant, l'autre derrière » sur les 72 contrôles, et « le dos ne se casse pas » sur les
+demi-tours lancés ; la version d'avant les rate tous les deux. Le dessin seul change. Une seule réception filmée sert de modèle, presque à l'arrêt : un ordre de
+grandeur, pas une norme.
+
 - **Le banc** : « Passes et frappes : les bras et les épaules avec la jambe » (`npx tsx tools/jeu-banc-anim.ts --figures`). L'ancien jeu y échoue.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)

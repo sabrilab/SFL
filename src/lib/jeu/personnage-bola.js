@@ -838,6 +838,7 @@ function tourner(g, barbe = 0) {
  * (27/12, le jury, trois fois sur trois : « une paupière mince ») La paupière du haut, une vraie épaisseur : son bord, lu sur la forme finie, se bombe
  * en bourrelet devant l'œil, et un pli se creuse au-dessus. Rend de quoi appliquer le même relief aux cils, posés dessus.
  */
+const PAUPIERE = [0.0022, 0.0019];
 const BOURRELET = 0.0017, PLI = 0.0013;
 function paupiere(g) {
   const P = g.attributes.position, N = 11, X0 = 0.0170, PAS = 0.0030, lire = (i) => [Math.abs(P.getX(i)) / ECHELLE, (P.getY(i) - HAUT) / ECHELLE, (P.getZ(i) - AVANT) / ECHELLE];
@@ -1010,7 +1011,7 @@ export const BOUCHE = (X, Y, Z) => X < 0.043 && Y > -0.004 && Y < 0.070 && Z > 0
  * (24/12, « la modélisation ») La forme polie là où poids(x, y, z) le demande : les creux et les arêtes se fondent sans que le volume rentre
  * (un pas en dedans, un pas en dehors), puis la lumière suit. Une fois par carrure, au chargement.
  */
-function polir(g, poids, tours = 6, lumiere = 3) {
+function polir(g, poids, tours = 6, lumiere = 3, retour = 0.57) {
   const P = g.attributes.position, N = g.attributes.normal, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map(), cote = new Map();
   for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k); W[i] = poids(P.getX(i), P.getY(i), P.getZ(i), i); }
   const lier = (a, b) => { if (W[a] <= 0) return; if (!V.has(a)) V.set(a, new Set()); V.get(a).add(b); };
@@ -1019,7 +1020,7 @@ function polir(g, poids, tours = 6, lumiere = 3) {
   const L = [...V].filter(([i]) => !bord.has(i)).map(([i, v]) => [i, [...v]]), B = new Float32Array(L.length * 3);
   const passe = (A, f) => { L.forEach(([i, v], q) => { for (let c = 0; c < 3; c++) { let m = 0; for (const j of v) m += A.getComponent(j, c); B[q * 3 + c] = A.getComponent(i, c) + (m / v.length - A.getComponent(i, c)) * f * W[i]; } }); L.forEach(([i], q) => A.setXYZ(i, B[q * 3], B[q * 3 + 1], B[q * 3 + 2])); };
   const Q = new THREE.BufferAttribute(new Float32Array(n * 3), 3); for (let i = 0; i < n; i++) Q.setXYZ(i, N.getX(meme[i]), N.getY(meme[i]), N.getZ(meme[i]));
-  for (let t = 0; t < tours; t++) { passe(P, 0.55); passe(P, -0.57); }
+  for (let t = 0; t < tours; t++) { passe(P, 0.55); passe(P, -retour); }
   for (let t = 0; t < lumiere; t++) passe(Q, 0.6);
   const O = g.attributes.aOmbre; if (O) { // (l'ombre cuite se fond aussi : plus de taches à bord franc sur le flanc)
     let o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = O.getX(meme[i]);
@@ -1059,7 +1060,7 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
-const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044, JOUE_ETROITE = 0.0050;
+const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044, JOUE_ETROITE = 0.0050, BARBE_FINE = 0.11;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0.0065, MACHOIRE_RONDE = 0.0060;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
@@ -1102,6 +1103,7 @@ function traitsStudio(A, globe = false) {
     { const k = lisse(0.040 - p[1], 0, 0.055) * lisse(p[1], -0.050, -0.022) * lisse(p[2], -0.020, 0.020); if (k) p[0] *= 1 - MACHOIRE_FINE * k; } // (29/12, le jury : « joues en poire, mâchoire molle ») le bas du visage se resserre vers le menton, comme sur l'image de l'objectif
     { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
     { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.017, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0021 * k; p[2] += 0.0005 * k; } // la paupière du haut se pose sur l'iris
+    if (!globe) { const X = Math.abs(p[0]), h = 0.1058 - 9.5 * (X - 0.0338) ** 2, la = lisse(X, 0.0165, 0.0235) * (1 - lisse(X, 0.0440, 0.0510)) * lisse(p[2], 0.050, 0.070), d = p[1] - h; p[2] += la * (PAUPIERE[0] * Math.exp(-(((d + 0.0018) / 0.0022) ** 2)) - PAUPIERE[1] * Math.exp(-(((d - 0.0026) / 0.0017) ** 2))); } // (31/12, les juges : « une paupière mince et plate ») son bord s'épaissit, le pli se creuse au-dessus
     { const e = VISAGE_ETROIT * lisse(0.082 - p[1], 0, 0.060) * lisse(p[1], -0.038, -0.006) * lisse(p[2], -0.030, 0.010); /* (jury : à 0,10 jusqu'au menton, pincé et en pointe ; le menton garde sa largeur, c'est l'angle de la mâchoire qui rentre) */ if (e) p[0] *= 1 - e; } // (29/12, à côté de l'image de l'objectif : ses visages sont des ovales étroits, les nôtres des carrés larges) de la pommette au menton, le visage se resserre d'un trait
     { const h = lisse(0.018 - p[1], 0, 0.050) * lisse(p[1], -0.085, -0.040) * lisse(p[2], 0.000, 0.045); if (h) p[1] += MENTON_COURT * h; const c = Math.exp(-(((Math.abs(p[0]) - 0.037) / 0.013) ** 2)) * lisse(0.012 - p[1], 0, 0.028) * lisse(p[1], -0.075, -0.040) * lisse(p[2], -0.005, 0.030); if (c) p[1] -= MACHOIRE_RONDE * c; /* (31/12, le contour de sa barbe est un arc d un seul trait : le notre se creusait entre le menton et l angle de la machoire) */ } // (un menton plus court : refusé par le jury, le bas du visage est déjà court ; sourcils plus bas : air fâché, refusé)
     { const f = lisse(p[1], -0.040, -0.010); if (f) { p[0] *= 1 - OVALE[0] * f; if (p[1] < 0.0985) p[1] = 0.0985 - (0.0985 - p[1]) * (1 + OVALE[1] * f * lisse(p[2], -0.020, 0.040)); } } // (29/12, un seul joueur à côté du joueur en noir de son image) la tête entière plus étroite, le bas du visage plus long : un ovale
@@ -1116,6 +1118,7 @@ function traitsStudio(A, globe = false) {
       const pf = lisse(0.022 - X, 0, 0.009) * lisse(p[1], 0.066, 0.078) * lisse(0.112 - p[1], 0, 0.012) * lisse(p[2], 0.066, 0.084); p[0] *= 1 - PONT_FIN * pf;
       const ac = Math.exp(-(((p[1] - 0.1190) / 0.0075) ** 2)) * lisse(X, 0.008, 0.018) * lisse(0.060 - X, 0, 0.018) * lisse(p[2], 0.045, 0.066); p[2] += ARCADE * ac;
       const ob = Math.exp(-(((X - 0.0185) / 0.0070) ** 2) - (((p[1] - 0.1030) / 0.0085) ** 2)) * lisse(p[2], 0.055, 0.074); p[2] -= ORBITE * ob; }
+    if (touffe) { const k = lisse(0.026 - p[1], 0, 0.046) * lisse(p[1], -0.090, -0.048) * lisse(p[2], -0.005, 0.045); p[0] *= 1 - BARBE_FINE * k; } // (31/12, les quatre juges, à chaque jury : « un menton de barbe trop large et carré » ; à 0,17 il pince) le bas de la barbe se resserre
     { const X = Math.abs(p[0]), k = lisse(X, 0.045, 0.067) * lisse(p[1], -0.030, 0.012) * lisse(0.158 - p[1], 0, 0.036); p[0] -= Math.sign(p[0]) * JOUE_ETROITE * k; } // (31/12, mesuré sur son image, trois juges sur quatre : « resserrer les joues ») les côtés du visage rentrent, les yeux ne bougent pas
     { const X = Math.abs(p[0]), k = lisse(X, 0.062, 0.074) * lisse(0.045 - Math.abs(p[2]), 0, 0.012) * lisse(0.135 - p[1], 0, 0.02) * lisse(p[1], 0.03, 0.05); if (k) { p[0] -= Math.sign(p[0]) * (X - 0.064) * OREILLE_PETITE * k; p[1] -= (p[1] - 0.090) * OREILLE_PETITE * k; } }
     if (!globe) { const k = GORGE * lisse(-0.020 - p[1], 0, 0.026) * lisse(p[1], -0.090, -0.050) * lisse(p[2], -0.010, 0.040); if (k) { p[2] -= k; p[0] *= 1 - 3 * k; } } // (29/12, les trois juges : « la mâchoire se fond dans le cou, pas de dessous de menton ») la gorge recule sous la mâchoire, le menton s'en détache
@@ -1212,6 +1215,11 @@ function epaisseurCote([x, Y, Z]) {
   const devant = 1 - lisse(Z, -0.012, 0.022), k = haut * oreille * devant * lisse(X, 0.036, 0.056) * lisse(Z, -0.100, -0.050);
   return k ? COTE_EPAIS * k : 0;
 }
+/** (31/12) Le dessous d'une barbe resserrée : ses bosses se fondent en un seul arc. */
+function barbeLisse(A, g) {
+  if (!A.photo || !(A.barbe === 'pleine' || A.barbe === 'courte')) return g;
+  return polir(g, (x, y, z) => { const Y = (y - HAUT) / ECHELLE, Z = (z - AVANT) / ECHELLE; return lisse(0.020 - Y, 0, 0.030) * lisse(Y, -0.058, -0.044) * lisse(Z, -0.020, 0.015) * (1 - lisse(0.030 - Math.abs(x) / ECHELLE, 0, 0.010) * lisse(Y, -0.012, 0.004)); }, 26, 8, 0.30); // (la bouche ne bouge pas)
+}
 export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const cDes = A.cheveux === 'rase' ? 0.110 : CRANE_DES, cBas = A.cheveux === 'rase' ? 0.34 : CRANE_BAS; // (31/12, les quatre juges) un crâne rasé montre tout son front : un cran plus court
@@ -1230,7 +1238,7 @@ export function teteStudio(base, A) {
     const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => dedansBouche(creuserNez(creuserOreille(meches ? lisiere(g, meches) : g)));
     const cotes = A.cheveux === 'boucle' || A.cheveux === 'frise';
     return {
-      tete: bord(tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } const e = cotes ? epaisseurCote(p) : 0, sg = Math.sign(p[0]); t(p); if (e) { p[0] += sg * e; p[2] += 0.25 * e * lisse(p[2], 0.02, 0.05); } }))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
+      tete: bord(barbeLisse(A, tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } const e = cotes ? epaisseurCote(p) : 0, sg = Math.sign(p[0]); t(p); if (e) { p[0] += sg * e; p[2] += 0.25 * e * lisse(p[2], 0.02, 0.05); } })))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
       poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(meches ? [meches] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
       ...(A.lunettes !== 'aucune' && base['lunettes-' + A.lunettes] ? { lunettes: epaissir(poser(base['lunettes-' + A.lunettes], monture(t)), A.lunettes === 'epaisses' ? 0 : 0.0008) } : {}),
     };
