@@ -807,7 +807,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
       s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if ( uAv0a.w + uAv1a.w > 0.01 && endroit() ) { vec3 nB = normalize( vNormal ); float sB = 1.0 - ( 1.0 - sousBras( uAv0a, uAv0b, nB ) ) * ( 1.0 - sousBras( uAv1a, uAv1b, nB ) ); outgoingLight *= mix( vec3( 1.0 ), vec3( 0.27, 0.245, 0.215 ), sB ); }\n#include <opaque_fragment>');
     }
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v1171:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v1173:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
