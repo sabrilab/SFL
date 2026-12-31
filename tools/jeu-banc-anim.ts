@@ -23,7 +23,8 @@
 //   · (22/12) les dribbles dessinés à la main (sim/figures.js, rendu/figures.js), un par un, à quatre allures et des deux côtés, avec
 //     le ballon tel qu'il est affiché : pied posé qui ne bouge pas, semelle sur l'herbe, bon côté du pied contre le ballon à l'instant
 //     du contact, ni pied ni tibia dans le ballon, aucun os qui saute.
-//   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties).
+//   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties) ; (31/12) et ses deux
+//     bras. Le demi-tour en pleine course : le buste (mesurerDemiTour).
 //   · (25/12, à côté de FC Mobile) debout sur ses jambes : la hauteur du bassin et le genou qui porte de ceux qui trottinent, de ceux qui
 //     sont en garde et de ceux qui se replacent en marchant, en matchs IA (mesurerPort).
 //   · (31/12) la balle qui tape un corps, 32 coups : debout et en course, de quatre côtés, à quatre hauteurs (mesurerCoups).
@@ -31,6 +32,7 @@
 //   npx tsx tools/jeu-banc-anim.ts              tout (≈ 1 min)
 //   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
 //   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
+//   npx tsx tools/jeu-banc-anim.ts --controles  les 72 contrôles de balle et le demi-tour en pleine course seulement (BANC_DETAIL=1 : un par un)
 //   npx tsx tools/jeu-banc-anim.ts --coups      la balle qui tape un corps seulement (BANC_DETAIL=1 : un par un ; BANC_DETAIL='visage, 90°, 5 m/s' : image par image)
 //   npx tsx tools/jeu-banc-anim.ts --chutes     tomber et se relever seulement (BANC_DETAIL=1 : ce qui passe à plus de 3 cm sous l'herbe)
 import fs from 'node:fs';
@@ -66,7 +68,7 @@ const { creerBoucle, avancer, joueurInterpole, balleInterpolee }: Any = Bcl;
 const Crp: Any = Crp0, Cst: Any = Cst0, Fig: Any = Fig0;
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures'), coupsSeuls = process.argv.includes('--coups'), chutesSeules = process.argv.includes('--chutes');
+const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures'), coupsSeuls = process.argv.includes('--coups'), chutesSeules = process.argv.includes('--chutes'), controlesSeuls = process.argv.includes('--controles');
 chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 
@@ -542,7 +544,7 @@ function mesurerTirs() {
  * comme une planche (les deux pieds derrière lui), la semelle posée reste sur l'herbe, le pied qui passe se lève.
  */
 function mesurerSorties() {
-  const dt = 1 / 60, DEG = Math.PI / 180, T: Any = { essais: 0, joue: 0, traine: 0, ou: '', sous: [], bas: 0, passages: 0 };
+  const dt = 1 / 60, DEG = Math.PI / 180, T: Any = { essais: 0, joue: 0, traine: 0, ou: '', sous: [], bas: 0, passages: 0, face: [], meme: [] };
   const h = new THREE.Vector3(), f = new THREE.Vector3(), q = new THREE.Quaternion();
   for (const vient of [0, 90, 180, 250]) for (const v of [0, 3, 5]) for (const pousse of [-0.2, 0.05, 0.3]) for (const vers of [-70, 40]) {
     const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [1, 0], presents: [3, 4, 5] }), ici = `passe ${vient}°, ${v} m/s, stick ${vers}° à ${pousse} s`;
@@ -552,7 +554,7 @@ function mesurerSorties() {
     B.p.x = 7 * s; B.p.y = 0.11; B.p.z = za + 7 * k; B.v.x = -10 * s; B.v.y = 0; B.v.z = -10 * k; rouler(B); B.possesseur = null; B.dernier = 3; B.dernierT = M.t; B.recepteur = 4;
     const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
     const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, r = Math.PI + vers * DEG, prec = [0, 0], vol = [0, 0];
-    let debut = -1, apres = 0, derriere = 0;
+    let debut = -1, apres = 0, derriere = 0; const brasF: number[] = [], brasM: number[] = [];
     for (let i = 0; i < 130 && apres < 0.6; i++) {
       const t = i * dt, part = debut >= 0 ? t >= debut + pousse : pousse < 0 && t > arrive + pousse;
       avancer(bc, dt, () => [part ? { dx: Math.sin(r), dz: Math.cos(r), allure: 1, sprint: 0, stickHumain: 1 } : v ? { dx: 0, dz: -1, allure: v / 5.5, sprint: 0, stickHumain: 1 } : { dx: 0, dz: 0, allure: 0, sprint: 0 }, null], 1, () => { M.evts.length = 0; });
@@ -561,6 +563,11 @@ function mesurerSorties() {
       const la = !!e.fig?.D.F.ctl; if (la && debut < 0) { debut = t; T.joue++; }
       if (debut < 0) continue;
       if (!la) { if (A.diag.etat !== 'loco') break; apres += dt; }
+      // (31/12) les deux bras pendant la prise : de combien le haut du bras passe devant (+) ou derrière (−) l'aplomb
+      const C = e.contact; if (la && C && C.surface !== 'dessus' && C.tau <= 0 && C.tau > -0.13) for (let n = 0; n < 2; n++) {
+        P.os[n ? 'rightarm' : 'leftarm'].getWorldPosition(h); P.os[n ? 'rightforearm' : 'leftforearm'].getWorldPosition(f);
+        (n === C.pied ? brasM : brasF).push(Math.atan2((f.x - h.x) * Math.sin(I.cap) + (f.z - h.z) * Math.cos(I.cap), h.y - f.y) / DEG);
+      }
       const vj = Math.hypot(j.v.x, j.v.z), ux = j.v.x / (vj || 1), uz = j.v.z / (vj || 1); let loin = 0;
       for (let n = 0; n < 2; n++) {
         const S = P.semelles[n]; P.os[n ? 'rightupleg' : 'leftupleg'].getWorldPosition(h); S.os.getWorldPosition(f); const av = (f.x - h.x) * ux + (f.z - h.z) * uz;
@@ -573,9 +580,37 @@ function mesurerSorties() {
       derriere = vj > 1.5 && loin === 2 ? derriere + dt : 0; if (derriere > T.traine) { T.traine = derriere; T.ou = ici; }
       if (derriere > 0.19 && process.env.BANC_DETAIL) console.log('  traîne', derriere.toFixed(2), ici);
     }
+    if (brasF.length) { T.face.push(quantile(brasF, 0.5)); T.meme.push(quantile(brasM, 0.5)); if (process.env.BANC_DETAIL) console.log('  bras', quantile(brasF, 0.5).toFixed(0), quantile(brasM, 0.5).toFixed(0), ici); }
   }
   verifier('Contrôles : la sortie', T.joue >= T.essais * 0.9 && T.traine < 0.2, `${T.joue} contrôles dessinés sur ${T.essais} ; les deux pieds derrière lui ${T.traine.toFixed(2)} s au plus (${T.ou})`);
   verifier("Contrôles : la semelle sur l'herbe, le pied qui passe levé", quantile(T.sous, 0.995) < 0.016 && T.bas <= T.passages * 0.06, `${T.sous.length} images de pied posé, ${(quantile(T.sous, 0.995) * 100).toFixed(1)} cm sous l'herbe au pire (99,5e centile) ; ${T.bas} pas au ras de l'herbe sur ${T.passages}`);
+  // (31/12) une vraie réception filmée : le bras d'en face passe à l'aplomb (0°), celui du côté qui prend reste derrière (−30°). Les deux partaient derrière lui
+  const bF = quantile(T.face, 0.5), bM = quantile(T.meme, 0.5), derr = T.face.filter((x: number) => x < -30).length;
+  verifier("Contrôles : un bras devant, l'autre derrière", T.face.length > 40 && bF > -20 && bM < bF - 8 && derr <= T.face.length * 0.2, `${T.face.length} contrôles ; pendant la prise, au milieu : le bras d'en face ${bF.toFixed(0)}°, celui du même côté ${bM.toFixed(0)}° (0 : à l'aplomb, moins : derrière lui) ; le bras d'en face à plus de 30° derrière ${derr} fois`);
+}
+
+/**
+ * (31/12) Le demi-tour en pleine course (« volte », une vraie capture ; rendu/elan.js, PROFOND.demi) : il descend sur ses jambes, le dos ne se casse pas en deux.
+ * Cinq coureurs filmés plient au plus de 23 à 38° en se retournant ; le jeu montait à 49.
+ */
+function mesurerDemiTour() {
+  const dt = 1 / 60, DEG = Math.PI / 180, h = new THREE.Vector3(), f = new THREE.Vector3(), L: number[] = []; let ou = '', pire = 0, essais = 0;
+  for (const cote of [-1, 1]) for (const quand of [1.2, 1.25, 1.3, 1.35, 1.45, 1.5, 1.55]) {
+    const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0, 0], presents: [3, 4, 5] }), ici = `${cote > 0 ? 'à gauche' : 'à droite'}, à ${quand} s`; essais++;
+    demarrer(M, { intro: false }); M.controleFixe = [4, null]; const j = M.joueurs[4], B = M.balle; let plus = 0, volte = false;
+    poser(j, 0, 11, Math.PI, 0); poser(M.joueurs[5], 0, -14.4, 0); poser(M.joueurs[3], 7, 12, 0); B.p.x = 8; B.p.z = 13; B.v.x = B.v.y = B.v.z = 0; B.possesseur = null; B.recepteur = null;
+    const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
+    const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, r = cote * 12 * DEG;
+    for (let i = 0; i < 150; i++) {
+      const t = i * dt; avancer(bc, dt, () => [t < quand ? { dx: 0, dz: -1, allure: 1, sprint: 1, stickHumain: 1 } : { dx: Math.sin(r), dz: Math.cos(r), allure: 1, sprint: 1, stickHumain: 1 }, null], 1, () => { M.evts.length = 0; });
+      balleInterpolee(bc, bI); joueurInterpole(bc, 4, I); P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+      const e = etatAnim(M, j, I, porteur(M), bI, cache, 0.11, 0); A.maj(e, dt); P.racine.updateMatrixWorld(true);
+      volte ||= /^volte/.test(j.g?.nom ?? ''); if (!volte || t > quand + 1) continue;
+      P.os.hips.getWorldPosition(h); P.os.neck.getWorldPosition(f); plus = Math.max(plus, Math.atan2(Math.hypot(f.x - h.x, f.z - h.z), f.y - h.y) / DEG);
+    }
+    if (volte) L.push(plus); if (plus > pire) { pire = plus; ou = ici; } if (process.env.BANC_DETAIL) console.log('  demi-tour', ici, volte ? plus.toFixed(0) + '°' : 'pas de volte');
+  }
+  verifier('Le demi-tour en pleine course : le dos ne se casse pas', L.length >= 6 && quantile(L, 0.5) < 43 && pire < 46, `${L.length} demi-tours lancés sur ${essais} ; le buste plie au plus de ${quantile(L, 0.5).toFixed(0)}° au milieu, ${pire.toFixed(0)}° au pire (${ou})`);
 }
 
 /**
@@ -661,7 +696,7 @@ function mesurerChutes() {
   verifier('Il tombe et se relève : aucun os qui saute', T.saut < 40, `au plus ${T.saut.toFixed(0)}° en 1/60 s (${T.ouSaut} ; 40 au plus)`);
 }
 
-if (!figuresSeules && !coupsSeuls && !chutesSeules) {
+if (!figuresSeules && !coupsSeuls && !chutesSeules && !controlesSeuls) {
 // 1) des matchs IA contre IA (24/12 : quatre, et d'autres tant qu'aucun buteur n'a fêté le sien ; tout tenait au hasard d'un but en une minute)
 for (let g = 1; g <= (vite ? 2 : 4) || (g <= 10 && !vus.has('fete')); g++) {
   const M: Any = creerMonde({ graine: 30 + g, duree: 60, humains: [false, false], aides: [0, 0] });
@@ -791,7 +826,8 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
 verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.15, `${cocs} chocs joués en couche additive ; bassin descendu de ${(bassinMax * 100).toFixed(1)} cm au plus (15 au plus ; ${bassinOu})`);
 
 }
-if (!coupsSeuls && !chutesSeules) { mesurerFigures(); mesurerTirs(); mesurerSorties(); }
+if (controlesSeuls) { mesurerSorties(); mesurerDemiTour(); process.exit(echecs ? 1 : 0); }
+if (!coupsSeuls && !chutesSeules) { mesurerFigures(); mesurerTirs(); mesurerSorties(); mesurerDemiTour(); }
 if (!chutesSeules) mesurerCoups();
 if (!coupsSeuls) mesurerChutes();
 

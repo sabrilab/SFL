@@ -894,10 +894,11 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     for (const o of [os.spine, os.spine1]) if (o) { tournerMonde(o, lateral, dos * 0.5); if (Math.abs(flanc) > 0.005) tournerMonde(o, avant, -flanc * 0.5); if (Math.abs(devance) > 0.01) tournerMonde(o, haut, devance * 0.3); if (Math.abs(ouvre + feinte) > 0.005) tournerMonde(o, haut, (ouvre + feinte) * 0.5); if (kA > 0.002) { tournerMonde(o, lateral, 4 * DEG * kA); tournerMonde(o, haut, cA * 8 * DEG * kA); } if (kV > 0.002) { tournerMonde(o, lateral, (tV ? 8 : 2) * DEG * kV * amp); tournerMonde(o, haut, (tV ? -cV * 9 : lV * 8) * DEG * kV * amp); } }
     // (25/12) un demi-tour, un arrêt, un départ : son buste ne se couche pas au ras du sol, son bassin descend selon sa vitesse (elan.js)
     const bB = debout && (!G || G.type === 'pivot') ? 1 : 0, bP = debout && (diag.etat === 'pivot' || diag.etat === 'arret') ? 1 : 0, vers = (x, b) => clamp((x ?? b) + clamp(b - (x ?? b), -dt / 0.12, dt / 0.05), 0, 1);
-    etat.kB = vers(etat.kB, bB); etat.kP = vers(etat.kP, bP); etat.vP = e.saut ? s : Math.max(s, (etat.vP ?? 0) - 4 * dt);
+    etat.kB = vers(etat.kB, bB); etat.kP = vers(etat.kP, bP); etat.kD2 = clamp((etat.kD2 ?? 0) + (bB && G && /^volte/.test(G.nom) ? dt / 0.05 : -dt / 0.35), 0, 1); // (kD2 : un demi-tour en pleine course, et ses premiers pas)
+    etat.vP = e.saut ? s : Math.max(s, (etat.vP ?? 0) - 4 * dt);
     ctx.leve = etat.kP; ctx.lance = etat.vP;
     ctx.droit = debout ? (1 - W) * (1 - bande(etat.wb ?? 0, 0, 1)) * (1 - kA) * (1 - clamp(tasse / 0.05, 0, 1)) : 0; // (26/12 : en marchant, sans la balle, il se tient droit sur ses jambes ; jambes.js, MARCHEUR)
-    if (etat.kB > 0.01) relever(etat.kB);
+    if (etat.kB > 0.01) relever(etat.kB, etat.kD2);
     // (31/12 : la balle qui le tape le plie pour de bon : après ce qui le tient droit)
     if (En && (En.dos || En.flanc || En.vrille)) { racine.updateMatrixWorld(true); for (const [o, k] of [[os.spine, 0.35], [os.spine1, 0.35], [os.spine2, 0.3]]) if (o) { tournerMonde(o, lateral, En.dos * k); tournerMonde(o, avant, -En.flanc * k); tournerMonde(o, haut, En.vrille * k); o.updateMatrixWorld(true); } }
     const Cg = posture(e, W);
@@ -1032,10 +1033,10 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   }
   const axeB = new THREE.Vector3();
   /** Le buste trop couché se relève (elan.js, penche) : le bas du dos en prend la moitié, le milieu le reste. */
-  function relever(k) {
+  function relever(k, demi) {
     if (!os.hips || !os.neck || !os.spine || !os.spine1) return;
     racine.updateMatrixWorld(true);
-    const h = os.hips.matrixWorld.elements, n = os.neck.matrixWorld.elements, x = n[12] - h[12], z = n[14] - h[14], l = Math.hypot(x, z), a = Math.atan2(l, n[13] - h[13]), t = (a - penche(a)) * k;
+    const h = os.hips.matrixWorld.elements, n = os.neck.matrixWorld.elements, x = n[12] - h[12], z = n[14] - h[14], l = Math.hypot(x, z), a = Math.atan2(l, n[13] - h[13]), t = (a - penche(a, demi)) * k;
     if (t < 0.003 || l < 1e-4) return;
     axeB.set(z / l, 0, -x / l);
     for (const o of [os.spine, os.spine1]) { tournerMonde(o, axeB, -0.55 * t); o.updateMatrixWorld(true); }
