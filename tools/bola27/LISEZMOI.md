@@ -2294,6 +2294,21 @@ C'est rare : un coup franc avec le joueur encore au sol n'arrive presque jamais 
 - **Ce que coûte une image** au processeur, dix corps, sur la machine des bancs : 4,1 ms (simulation 1,0, poses 3,1), pour 4,1 le 25/12 après l'allègement (3,9 et 4,3 sur deux tours). Tous les gestes ajoutés depuis tiennent dans le bruit de la mesure. Jamais mesuré sur un vrai téléphone.
 - **Les bancs** : « Virer d'un bloc » (`tools/jeu-banc-corps.ts`), six courses en rond au stick ; le buste penche d'au moins 65 % de l'angle d'équilibre, la tête de 42 à 85 % de ce que fait le buste. L'ancien jeu le rate (44 et 30). « Deux gestes demandés coup sur coup » (`tools/jeu-banc-manettes.ts`), 56 essais : tous partent ; l'ancien jeu en rate 17.
 
+## Ton joueur à la loupe (31/12/2026)
+
+Presque tous les bancs regardent des matchs entre ordinateurs. Le joueur que Bola tient fait autre chose : il vire sec, tacle au mauvais moment, reçoit en plein sprint, revient sur ses pas. Un pouce simulé et varié (`tools/jeu-pouce.ts`, les vrais boutons tactiles) l'a tenu douze matchs d'une minute, trois par terrain. Une de ses jambes, ou un bras, tournait de plus de 45° d'une image à l'autre 3,1 fois par minute, contre 0,3 pour les autres joueurs ; le pire, 104°. Six causes :
+
+- **Le pied qui a manqué la balle** (`RATE`, `rendu/figures.js`). Un tacle debout trop tard, la balle déjà partie : au moment prévu du contact, le pied sautait jusqu'à elle, où qu'elle soit à moins de 2,60 m. Au-delà de 35 cm de l'endroit où il la prenait, il finit son geste.
+- **Le côté du contact** (`Z.vise`, même fichier). Il était recalculé à l'instant du choc, quand la balle avait déjà changé de vitesse : le pied passait d'un bord à l'autre de la balle. Il reste du côté d'où il arrive.
+- **Cueillir une balle en l'air en courant** (`elanPour`, `quitte`, `sim/aeriens.js`). La jambe restait plantée jusqu'à 0,07 s du contact, puis montait de 1,20 m en quatre images. Elle part maintenant à temps, et le choix du pied compte le temps qu'il lui faut pour quitter l'herbe.
+- **La cuisse lâchée d'un coup** (`cuisseBalle`, `rendu/jambes.js`). Sa vitesse n'était plus bornée dès que le pied allait à la balle ; la borne s'ouvre maintenant peu à peu, jusqu'au contact.
+- **Le pied qui s'envole après une touche** (`lache`, `rend`, même fichier). Une touche annoncée trop tard, le pied à un mètre de la balle : il traverse ce mètre en 0,05 s et gardait cette vitesse comme élan (32 m/s, une fois) ; la jambe partait, tendue, à hauteur de hanche. Il quitte la balle à 9 m/s au plus, vu du corps, et revient à sa foulée à 5,5 m/s.
+- **Le bras tendu qui se replie** (`freinerBras`, `rendu/animateur.js`). Ce qui se pose après l'amortisseur (laisser passer une balle, tirer un maillot) n'avait plus de borne ; et les orteils, en l'air, suivaient une capture qui les dépliait de 50° en une image (`qOrteil`, `rendu/jambes.js`).
+
+Sur les mêmes douze matchs : 37 images à plus de 45° avant, 11 après ; à plus de 60°, 14 et 2 (une touche annoncée 0,05 s avant le contact, qu'on ne retarde pas parce que ça se sentirait au doigt, et une balle reprise contre sa hanche). Le pied reste aussi près de la balle au contact (90 % à moins de 1,7 cm, avant comme après).
+
+- **Les bancs** : « Ton joueur, aucune pose ne saute » (`npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6`, environ 2 min) : 2 fois par minute au plus ; l'ancien jeu le rate. Un banc revoit maintenant le même homme quel que soit l'ordre des films (`rang`, `creerAnimateur` et `filmer`) : « Un joueur couché » donnait 7, 8 ou 10 passages sur 24 selon ce qui avait tourné avant ; il en regarde 96, de quatre hommes, avec les mêmes parts permises (un tiers à la marche, cinq sixièmes à la course). « Debout au repos » regarde sept hommes au lieu d'un ; ceux qui attendent un pied sur la pointe, exprès, sont jugés sur leur pied d'appui.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

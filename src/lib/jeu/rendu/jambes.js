@@ -79,7 +79,9 @@ export const PAS = {
   cheville: 1300 * DEG,             // rad/s : la rotation la plus vive de la cheville
   vrille: 1400 * DEG,               // rad/s : le genou autour de la jambe
   cuisse: 1600 * DEG,               // rad/s : (26/12) la cuisse d'une jambe en l'air
+  cuisseBalle: 0.5,                 // (31/12) … et de combien plus vite, juste avant de toucher la balle
   elan: 340, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ; dans un geste, vers la balle
+  lache: 9, rend: 5.5,              // m/s : (31/12) à quelle vitesse au plus, vue du corps, un pied quitte la balle ; et celle à laquelle il revient à sa foulée
   elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
   talonElan: 32000 * DEG,           // rad/s² : (26/12) le talon d'un pied posé ne change pas de sens d'une image à l'autre (deux fois plus vif à 5,5 m/s : un sprinteur pousse)
@@ -471,9 +473,9 @@ export function creerJambes(perso) {
    * lui à devant lui en trois images, 51° de cuisse dans la seule deuxième. Le tibia rattrape ce qu'elle a de retard, sans que le genou
    * s'ouvre à l'envers, ni que la semelle passe sous l'herbe ou dans la balle. Change nv et p2, rend la longueur de la jambe.
    */
-  function retenirCuisse(P, H, nv, p2, D, dt) {
+  function retenirCuisse(P, H, nv, p2, D, dt, vite) {
     const lc = P.lc, lt = P.lt, cA = clamp((lc * lc + D * D - lt * lt) / (2 * lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
-    const d = vP.copy(nv).multiplyScalar(cA).addScaledVector(p2, sA), an = Math.acos(clamp(d.dot(P.cuisseD), -1, 1)), m = PAS.cuisse * dt;
+    const d = vP.copy(nv).multiplyScalar(cA).addScaledVector(p2, sA), an = Math.acos(clamp(d.dot(P.cuisseD), -1, 1)), m = vite * dt;
     if (!(an > m)) return D;
     vS.copy(v0); // (bas() se sert de v0, la jambe aussi)
     const axe = vN.crossVectors(P.cuisseD, d).normalize(), plie = b3.crossVectors(p2, nv), but = b2.copy(H).addScaledVector(nv, D), A = vC;
@@ -700,7 +702,7 @@ export function creerJambes(perso) {
     if (ctx.saut || e.premier || ctx.libre <= 0) {
       // (la racine a sauté, ou le corps est au sol, en glissade, en fête : les pieds suivent le clip, prêts à reprendre)
       for (const P of pieds) { P.out.copy(P.A); P.qOut.copy(P.Qf); P.alpha = 0; planter(P, y0); P.reste.identity(); P.a0 = clamp(P.tc0, -40 * DEG, 60 * DEG); P.saute = false; P.tSol = 1; }
-      for (const P of pieds) { P.genou = null; P.qBout = null; P.jete = false; P.garde = false; P.tard = 0; }
+      for (const P of pieds) { P.genou = null; P.qBout = P.qOrteil = null; P.jete = false; P.garde = false; P.tard = 0; }
       e.premier = false; e.bassin = 0; e.bassinV = 0;
       if (ctx.libre <= 0) { diag.tenus[0] = diag.tenus[1] = false; diag.bassin = 0; diag.contact = 0; return; }
     }
@@ -1181,7 +1183,8 @@ export function creerJambes(perso) {
         if (an > m) { const sens = vN.crossVectors(avant, p2).dot(nv) < 0 ? -1 : 1; p2.copy(avant).applyAxisAngle(nv, sens * m); }
       }
     }
-    if (suite && !P.sol && !P.poleOk && P.wC <= 0 && e.libre >= 1 && P.cuisseD) D = retenirCuisse(P, H, nv, p2, D, dt);
+    // (31/12) en allant à la balle aussi, de plus en plus librement jusqu'au contact : lâchée d'un coup dès que le pied y allait, la cuisse sautait de 48°
+    if (suite && !P.sol && !P.poleOk && P.wC < 1 && e.libre >= 1 && P.cuisseD) D = retenirCuisse(P, H, nv, p2, D, dt, PAS.cuisse * (1 + PAS.cuisseBalle * Math.max(0, P.wC)));
     const D0 = D; D = sansTrembler(P, nv, p2, D, suite, dt);
     const cA = clamp((lc * lc + D * D - lt * lt) / (2 * lc * D), -1, 1), sA = Math.sqrt(1 - cA * cA);
     const K2 = vP.copy(H).addScaledVector(nv, lc * cA).addScaledVector(p2, lc * sA);
@@ -1211,6 +1214,9 @@ export function creerJambes(perso) {
       P.kO = clamp(P.kO + (P.sol ? dt / 0.05 : -dt / 0.09), 0, 1);
       if (P.kO > 0) P.orteil.quaternion.slerp(P.orteil0, P.kO * e.libre);
       if (P.plie > 0.01) P.orteil.quaternion.premultiply(q0.setFromAxisAngle(P.axeOrteil, -P.plie * 0.9));
+      // (31/12) … et comme la cheville, ils ne claquent pas : une capture de course les dépliait de 50° en une image
+      if (P.qOrteil && dt > 0) { const o = P.orteil.quaternion, an = 2 * Math.acos(Math.min(1, Math.abs(P.qOrteil.dot(o)))), m = Math.max(PAS.cheville * dt, an * e.lache); if (an > m) o.copy(P.qOrteil.slerp(o, m / an)); }
+      (P.qOrteil ??= Q()).copy(P.orteil.quaternion);
     }
   }
 
@@ -1268,7 +1274,12 @@ export function creerJambes(perso) {
     vitesseDuPied(P, ctx, dt);
     const vers = P.veutTouche && ctx.rayon > 0;
     // (un écart encore en cours — le contact d'avant — s'efface pendant que le nouveau monte : pas de saut)
-    if (vers !== P.enTouche) { P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; }
+    if (vers !== P.enTouche) {
+      P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0;
+      // (31/12) une touche annoncée trop tard : le pied a traversé un mètre en 0,05 s pour y être. Cette vitesse-là s'arrête à la balle : gardée
+      // comme élan (32 m/s, une fois), elle emportait la jambe, tendue, à hauteur de hanche. L'écart, lui, s'efface à PAS.rend m/s au plus
+      if (!vers) { v1.copy(ctx.dir).multiplyScalar(ctx.vitesse); v2.copy(P.vA).sub(v1); const l = v2.length(); if (l > PAS.lache) P.vA.copy(v1).addScaledVector(v2, PAS.lache / l); P.apres = Math.max(P.apres, P.off0.length() / PAS.rend); }
+    }
     P.offT += dt;
     const k = P.sol || ctx.saut ? 0 : 1 - lisse(P.offT / (vers ? 0.1 : P.apres)); // (posé : l'écart est dans sa place)
     if (k <= 0 && !vers) { P.fouet = null; P.offT = 1; P.wC = 0; P.cL = P.cT = P.cR = P.oL = P.oT = P.oR = 0; P.cur.set(0, 0, 0); P.off0.set(0, 0, 0); return; }

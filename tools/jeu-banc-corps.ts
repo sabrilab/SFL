@@ -210,11 +210,17 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
 
 // ── debout, au repos : les talons au sol ──
 {
-  const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
-  const j = m.joueurs[4]; j.p.x = 6; j.p.z = 4; j.v.x = j.v.z = 0; const leves: number[] = [];
-  filmer(m, 4, [4], ({ k, anims }) => { if (k >= 90) leves.push(...anims[4].jambes.pieds.map((P: Any) => P.alpha / DEG)); }, { entrees: () => [{ dx: 0, dz: 0, allure: 0, sprint: 0 }, null], apres: () => { const b = m.balle; b.p.x = -7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; } });
-  const pire = Math.max(...leves.map(Math.abs));
-  verifier('Debout au repos', pire < 3, `les talons d'un joueur qui ne bouge pas : levés de ${pire.toFixed(1)}° au plus en 2,5 s (3° au plus ; 17° avant)`);
+  // (31/12) sept hommes (rang) : le premier garde les deux talons au sol ; d'autres attendent un pied sur la pointe (rendu/attente.js, pointe), et c'est
+  // voulu : leur pied d'appui, lui, est à plat. Le résultat dépendait du nombre de corps créés avant celui-là
+  const pires: number[] = [];
+  for (let h = 0; h < 7; h++) {
+    const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
+    const j = m.joueurs[4]; j.p.x = 6; j.p.z = 4; j.v.x = j.v.z = 0; let pire = 0;
+    filmer(m, 4, [4], ({ k, anims }) => { if (k >= 90) { const T = anims[4].jambes.pieds.map((P: Any) => Math.abs(P.alpha / DEG)); pire = Math.max(pire, h ? Math.min(...T) : Math.max(...T)); } }, { rang: h * 10, entrees: () => [{ dx: 0, dz: 0, allure: 0, sprint: 0 }, null], apres: () => { const b = m.balle; b.p.x = -7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; } });
+    pires.push(pire);
+  }
+  const autres = Math.max(...pires.slice(1));
+  verifier('Debout au repos', pires[0] < 3 && autres < 3, `les talons d'un joueur qui ne bouge pas : levés de ${pires[0].toFixed(1)}° au plus en 2,5 s (3° au plus ; 17° avant) ; le pied d'appui de six autres hommes : ${autres.toFixed(1)}°`);
 }
 
 // ── marcher : la jambe qui porte est presque tendue, celle qui s'en va se plie d'un trait ──
@@ -283,15 +289,15 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     `${G.length} images, la balle à moins de 9 m : les genoux pliés de ${q(G).toFixed(0)}° (de 48 à 64 ; 68 avant, 58 chez de vrais gardiens), le buste penché de ${q(S).toFixed(0)}° ; son poids tombe ${cm(q(D))} cm devant ses chevilles (5 au moins ; 2 avant : il était assis), ${cm(q(D, 0.1))} une fois sur dix (1 au moins)`);
 }
 
-// ── un joueur couché sur le chemin ──
-{
+// ── un joueur couché sur le chemin ── (31/12 : quatre hommes au lieu d'un, toujours les mêmes ; avec la graine 1 seulement, il ne dépend pas des matchs)
+if (GRAINES.includes(1)) {
   const bilan: string[] = []; let ok = true;
   // (29/12) quatre distances de départ au lieu d'une. D'un départ à l'autre les pieds ne tombent pas au même endroit du corps couché, et un seul
   // départ faisait passer le compte de 2 à 4 passages sur 6 sans que l'enjambée ait changé. Les mêmes parts qu'avant : un tiers des passages à la
   // marche, cinq sixièmes à la course (mesuré ce jour-là sur 24 passages : 2 et 15 avec les jambes en ligne, 8 et 16 avec la foulée d'un homme)
   for (const [nom, allure, sprint, part] of [['marche', 0.2, 0, 1 / 3], ['course', 0.75, 0, 5 / 6]] as [string, number, number, number][]) {
     let passages = 0, touches = 0, pire = 0, images = 0;
-    for (const plus of [0, 0.15, 0.3, 0.45]) for (const angle of [90, 50, 0]) for (const ou of [-0.35, 0.5]) {
+    for (const homme of [0, 1, 2, 3]) for (const plus of [0, 0.15, 0.3, 0.45]) for (const angle of [90, 50, 0]) for (const ou of [-0.35, 0.5]) {
       const m = creerMonde({ graine: 5, humains: [true, false], presents: [0, 4, 5, 6] }); m.controleFixe = [4, null]; demarrer(m, { intro: false }); m.phase = 'jeu';
       const couche = m.joueurs[6], o = m.joueurs[4], dx = Math.sin(angle * DEG), dz = Math.cos(angle * DEG), loin = (nom === 'marche' ? 2.6 : 5.5) + plus;
       couche.p.x = couche.p.z = 0; couche.v.x = couche.v.z = 0; couche.cap = 0; tomber(couche, 'arriere');
@@ -303,7 +309,7 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
         for (const x of [3, 4, 5, 6, 7, 8]) for (let y = 0; y < CORPS.length; y++) d = Math.max(d, entre(A, x, B, y));
         if (d > 0.03) images++; max = Math.max(max, d);
       }, {
-        entrees: () => [{ dx, dz, allure, sprint }, null],
+        rang: homme * 4, entrees: () => [{ dx, dz, allure, sprint }, null],
         // (il reste couché, et le ballon loin de là)
         apres: () => { couche.solT = 0; if (couche.mode === 'sol') { couche.p.x = couche.p.z = 0; couche.v.x = couche.v.z = 0; } const b = m.balle; b.p.x = 7; b.p.z = -10; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.garde = null; },
       });
