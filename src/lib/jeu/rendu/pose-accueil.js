@@ -3,7 +3,7 @@
 // l'attente du match, faite pour repartir : les bras écartés, les genoux pliés, on y lisait un gardien de but. Par-dessus, il respire, son poids va d'un côté à l'autre et le pied fait
 // à peine rouler le ballon. Seulement à l'accueil, seulement pour ton joueur ; rien ne touche la simulation.
 import * as THREE from 'three';
-import { CONTACT } from '../joueur-sculpte.js';
+import { CONTACT, lireMains } from '../joueur-sculpte.js';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
@@ -25,7 +25,7 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.10, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
 // (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
 const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
@@ -40,11 +40,11 @@ const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
 // repliés devant, le petit doigt sur le short. Sa place : le long de la cuisse, au-dessus d'elle et vers le dehors (parts de sa longueur) ; la main tournée autour de chaque axe du joueur, et le coude (rad)
 // (31/12, face à l'image, le même morceau à la même échelle) le poignet se casse : la main part vers le dedans et vers nous, l'index à gauche, le petit doigt à droite, les quatre doigts repliés vers le bas sur le short, le coude ouvert
-const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', -0.4], ['y', 0.5], ['z', 0.85]], coude: -1.1 };
+const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', -0.4], ['y', 0.5], ['z', 0.55]], coude: -1.1 };
 // (31/12, tous les juges : « l'index fait un bec ») l'index se referme avec les autres, autour de l'axe des jointures (x)
 const DOIGTS = [['lefthandindex1', 'x', 0.55], ['lefthandindex2', 'x', 0.35]];
 // (31/12, les trois juges : « une main en pince ») la main droite pend comme sur l'image : le pouce le long de la paume, les doigts ensemble
-const MAIN = [['righthand', 'y', -0.1], ['righthandthumb1', 'z', -0.4], ['righthandthumb1', 'x', -0.3]];
+const MAIN = [['righthand', 'y', 0.3], ['righthand', 'z', -0.25]];
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
@@ -64,22 +64,35 @@ function calotte(rayon, talon, bout) {
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
 }
 
+/** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
+const POIGNET = 0.676;
+function creerMains(perso, G) {
+  const bras = perso.racine.getObjectByName('Bola_chair'); if (!bras) return null;
+  const poser = (g, n) => { const o = new THREE.SkinnedMesh(g, bras.material); o.name = 'Bola_' + n; o.castShadow = bras.castShadow; o.receiveShadow = bras.receiveShadow; o.frustumCulled = false; o.position.copy(bras.position); o.quaternion.copy(bras.quaternion); o.scale.copy(bras.scale); bras.parent.add(o); o.bind(bras.skeleton, bras.bindMatrix); return o; };
+  const cotes = [G.poing && 1, G.detendue && -1].filter(Boolean), P = bras.geometry.attributes.position, I = bras.geometry.index.array, n = bras.geometry.userData.plein ?? I.length, garde = [];
+  const main = (i) => cotes.some((s) => s * P.getX(i) > POIGNET);
+  for (let i = 0; i < n; i += 3) if (!(main(I[i]) && main(I[i + 1]) && main(I[i + 2]))) garde.push(I[i], I[i + 1], I[i + 2]);
+  const sans = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(bras.geometry.attributes)) sans.setAttribute(k, v); sans.setIndex(garde);
+  return { bras, avec: bras.geometry, sans, mains: Object.entries(G).map(([k, g]) => poser(g, k)) };
+}
+
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0, ombre = null;
+  let qui = null, ami = null, t = 0, roule = 0, ombre = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {});
+  const montrer = (perso, oui) => { if (oui && formes && !mains.has(perso)) mains.set(perso, creerMains(perso, formes)); const M = mains.get(perso); if (!M) return; M.bras.geometry = oui ? M.sans : M.avec; for (const o of M.mains) o.visible = oui; };
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
     retirer(perso = qui) {
       if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
-      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; qui = null;
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; montrer(qui, false); qui = null;
     },
     /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
     accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) tailles[`ami ${n}`] = agrandir(o, n); } perso.racine.updateMatrixWorld(true); },
     /** Après l'animateur, avant le tissu. rayon : celui du ballon affiché (m). */
     poser(perso, dt, rayon) {
-      this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
+      this.retirer(); qui = perso; montrer(perso, true); t += Math.min(dt, 0.1); const O = perso.os;
       hanches.copy(O.hips.position); NOMS.forEach((n, i) => { const o = O[n]; if (!o) return; avant[i].copy(o.quaternion); o.quaternion.fromArray(POSE[n]).normalize(); });
       O.hips.position.fromArray(HANCHES); for (const n of BRAS) if (O[n]) O[n].userData.ecart = CARRURE; for (const n of AGRANDIS) if (O[n]) tailles[n] = agrandir(O[n], n);
       perso.racine.updateMatrixWorld(true); perso.racine.getWorldQuaternion(qr);

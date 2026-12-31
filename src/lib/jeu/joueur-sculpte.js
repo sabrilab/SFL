@@ -38,6 +38,8 @@ async function lire(dossier, fichier = dossier + '/joueur.bin') {
   }
   return G;
 }
+/** (31/12) Les mains de l'accueil, sculptées à part (tools/bola27/modele/reel/mains.py). */
+export const lireMains = () => une('mains', () => lire(DOSSIER_JEU, DOSSIER_JEU + '/mains.bin'));
 const image = (url) => une(url, async () => { const t = await new THREE.TextureLoader().loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; });
 const logo = (nom, { l, h, d }) => une('logo-' + nom, () => { const c = document.createElement('canvas'); c.width = l; c.height = h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d), l, h), 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
 
@@ -715,7 +717,7 @@ export async function sculpterJoueur(corps, squelette, { dossier = DOSSIER_JEU, 
   if (base) { // la tête de ce joueur, d'une pièce avec son cou ; bras et jambes d'un seul tenant : un appel de dessin de moins
     delete G.tete; delete G.cheveux; const H = teteStudio(base, B.A), uP = u(new THREE.Color(poil)), uJoue = u((B.A.photo?.joueB ?? 0) - (B.A.barbe === 'pleine' ? 0.0015 : 0)), poils = { uPoil: uP, uPeau, uJoue }, uRase = u(new THREE.Vector4(B.A.cheveux === 'chauve' ? 0 : 1, B.A.cheveux === 'degarni' ? 2 : B.A.cheveux === 'rase' ? 1 : B.A.cheveux === 'boucle' || B.A.cheveux === 'frise' ? -1 : 0, { aucune: 0, ombre: 0.26, courte: 1, pleine: 1, bouc: 1, moustache: 1 }[B.A.barbe], { pleine: -1, bouc: 1, moustache: 2 }[B.A.barbe] ?? 0)); // (w : -1 la barbe pleine, en mèches)
     for (const n of Object.keys(G)) G[n] = auGabarit(n, G[n], B.A.carrure);
-    G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => mergeGeometries([G.bras, G.jambe])); delete G.bras; delete G.jambe; Object.assign(G, H);
+    G.chair = une(`chair${Math.round(B.A.carrure * 4)}`, () => { const c = mergeGeometries([G.bras, G.jambe]); c.userData.plein = c.index.count; return c; }); /* (31/12) plein : ses triangles avant les paliers de rendu/loin.js */ delete G.bras; delete G.jambe; Object.assign(G, H);
     const visage = corps.userData.visage = creerVisage(H.yeux.userData.oeil, H.tete); // (23/12) son visage à lui, que rendu/visage.js fait vivre
     visage.air = airDePres(apparence.photo?.forme ?? apparence); // (24/12) l'air qu'il a au calme, le même que dans « Ton joueur »
     const peint = B.A.photo ? await image(B.A.photo.image).catch(() => null) : null; // le visage peint d'après la photo
