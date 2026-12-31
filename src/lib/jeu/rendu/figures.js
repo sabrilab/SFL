@@ -30,6 +30,7 @@ import { creerJambeTir, enroule } from './frappes.js';
 
 const ARMER = [0.12, 0.15]; // s : du pied d'élan qui quitte l'herbe au contact, au moins (le moins : une remise, toute la fiche en un quart de seconde)
 const REFAIRE = 0.14;    // s : le dernier pas de l'appui, de l'herbe à l'herbe, au moins
+const AVANT = 5;         // (31/12) pas de 6 cm : de combien ce dernier appui se pose plus en avant pour porter vraiment, au plus
 const POUSSE = 0.42;     // m : de la hanche au pied qui pousse derrière elle, au plus
 const DEG = Math.PI / 180, TOUR = 2 * Math.PI;
 const clamp = THREE.MathUtils.clamp;
@@ -372,11 +373,17 @@ export function creerPiedsFigure(versMonde3) {
    */
   function elan(Z, P, dt) {
     const S = Z.fil[0], h = Math.max(0, o.bas(P, P.out, P.qOut) - o.y0), vh = clamp(P.vb.y, 0, 1), a = 120;
-    if (!S?.sol || h > 0.26) return false;
+    if (!S?.sol || h > 0.26 + 0.02 * clamp(-P.vb.y, 0, 3)) return false; // (31/12 : plus haut s'il redescend vite, il y sera)
     const vol = clamp((4 * vh + Math.sqrt(16 * vh * vh + 24 * a * h)) / (2 * a), 0.03, 0.13), tp = t + vol, T = F.touches[0].t, fin = T - clamp(T * 0.5, ARMER[0], ARMER[1]);
     const l = capCorps(tp) + P.eps, fx = Math.sin(l), fz = Math.cos(l), x0 = P.out.x + P.vb.x * vol * 0.5, z0 = P.out.z + P.vb.z * vol * 0.5;
-    const q = PLACES.find((c) => libre(P, x0 + c[0], z0 + c[1], h, tp, fin, fx, fz)); if (!q) return false; // (la balle est sous lui)
-    const x = x0 + q[0], z = z0 + q[1], t1 = porteJusque(Z.role, x, z, tp, fin); if (t1 - tp < 0.04) return false;
+    // (31/12) posé là, sa hanche serait parfois déjà trop loin devant : ce pas était perdu, il planait. Il se pose un peu plus en avant, là où il va
+    duCorps(tp, Z.role * 0.09, 0, h0); duCorps(tp + 0.02, Z.role * 0.09, 0, h1); const dx = h1.x - h0.x, dz = h1.z - h0.z, pas = 0.06 / (Math.hypot(dx, dz) || 1);
+    let x = 0, z = 0, t1 = tp;
+    for (let k = 0; k <= AVANT && t1 - tp < 0.06; k++) {
+      const xk = x0 + k * pas * dx, zk = z0 + k * pas * dz, q = PLACES.find((c) => libre(P, xk + c[0], zk + c[1], h, tp, fin, fx, fz)); if (!q) break; // (la balle est sous lui)
+      const tk = porteJusque(Z.role, xk + q[0], zk + q[1], tp, fin); if (tk > t1) { t1 = tk; x = xk + q[0]; z = zk + q[1]; }
+    }
+    if (t1 - tp < 0.04) return false;
     Z.fil = Z.fil.slice(); Z.fil[0] = { ...S, t0: tp, t1, monde: [x, z], elan: true }; Z.mode = 'air'; decoller(Z, P, dt, true); Z.n0.vh = Math.min(Z.n0.vh, 1);
     return true;
   }
@@ -602,7 +609,11 @@ export function creerPiedsFigure(versMonde3) {
           // (26/12) il est encore au-dessus de l'herbe, la balle ou son élan l'ont retenu : le pas d'élan est perdu, la jambe arme d'où elle est ;
           // l'appui, lui, prend le temps de descendre. Ils tombaient dans l'herbe en une image.
           const reste = o.bas(P, P.out, P.qOut) - o.y0;
-          if (S.elan) { if (reste > 0.05) { partir(i, dt); piedTir(i, dt); return; } } else if (Z.role < 0 && reste > 0.05 && t < Math.min(S.t0 + 0.06, F.touches[0].t - 0.03)) { Z.pose = t + dt; break; }
+          // (31/12 : il redescend vite, il manque deux images : il finit de descendre)
+          if (S.elan) {
+            if (reste > 0.05 && P.vb.y < -0.8 && t < S.t0 + 0.035 && S.t1 - t > 0.06) { Z.pose = t + dt; break; }
+            if (reste > 0.05) { partir(i, dt); piedTir(i, dt); return; }
+          } else if (Z.role < 0 && reste > 0.05 && t < Math.min(S.t0 + 0.06, F.touches[0].t - 0.03)) { Z.pose = t + dt; break; }
         }
         const dx0 = Z.dx, dz0 = Z.dz, vise = Z.vise === S, N = viserFin(Z, P, S);
         if (S.sol) {
