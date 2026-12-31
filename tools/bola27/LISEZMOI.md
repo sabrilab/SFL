@@ -2546,6 +2546,7 @@ ses talons derrière lui comme en plein sprint. Mesuré de la même façon, de s
   (`EQUILIBRE.pose.pousse`, `rendu/elan.js`). Il se pose 11 à 16 cm devant.
 - **Le pied n'hésite plus avant de se poser** : la jambe, trop courte pour sa place, le ramenait de 19 à 8 cm devant la hanche, puis il repartait. La borne (`arriver`) se
   prend maintenant avant l'élan, et le bassin est 1,4 cm plus bas au trot (`HAUSSE`, `rendu/animateur.js`) : celui de vrais coureurs l'est de 2 à 4.
+- **Au-dessus d'un joueur couché**, il garde l'enjambée haute d'avant : ce chemin-ci, plus bas, lui rentrait dans la jambe (88 passages sur 96 ; 73 en ligne, 76 avec la règle).
 - **Le banc** : « La foulée : celle de vrais coureurs filmés » (`npx tsx tools/jeu-banc-anim.ts --foulee`, `BANC_DETAIL=1` pour le détail par vitesse). L'ancien jeu y échoue.
 
 Le dessin seul change, pas la partie. Le gardien passe par le même code quand il trottine. Les captures ne servent qu'à mesurer : seuls quelques nombres ronds sont dans le code.

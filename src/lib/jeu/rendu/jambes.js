@@ -1050,7 +1050,9 @@ export function creerJambes(perso) {
           P.out.x += (ux * c + D.x - ux * da) * kp; P.out.z += (uz * c + D.z - uz * da) * kp;
           // (31/12, lot 61) où ce pas se poserait, vu du monde : unGeste s'en sert pour finir au bon endroit après la balle
           { const r = (1 - u) * Math.max(P.tMin, P.duree); (P.pl ??= V()).set(P.H.x + ux * s * r + D.x, y0 + EQ.cheville, P.H.z + uz * s * r + D.z); P.plT = r; P.plVu = image; }
-          fouler(P, G || Ga || ctx.suite ? 0 : lisse((s - FOULEE.de[0]) / (FOULEE.de[1] - FOULEE.de[0])) * (1 - lisse((s - FOULEE.a[0]) / (FOULEE.a[1] - FOULEE.a[0]))) * (1 - e.marche) * (1 - P.kF)
+          // (près d'un joueur couché, En, il garde l'enjambée haute de la capture : le chemin d'une foulée, plus bas, lui rentrait dans la jambe 88 fois sur 96
+          // au lieu de 73 ; tools/jeu-banc-corps.ts, « Un joueur couché »)
+          fouler(P, G || Ga || ctx.suite || En ? 0 : lisse((s - FOULEE.de[0]) / (FOULEE.de[1] - FOULEE.de[0])) * (1 - lisse((s - FOULEE.a[0]) / (FOULEE.a[1] - FOULEE.a[0]))) * (1 - e.marche) * (1 - P.kF)
             * lisse((Math.cos(ctx.cap) * uz + Math.sin(ctx.cap) * ux - FOULEE.cap[0]) / (FOULEE.cap[1] - FOULEE.cap[0])), bP, ctx, dt);
           // (29/12) il freine : le pied ne repasse pas derrière lui comme dans une foulée de course ; il va tout droit se reposer devant, au ras de l'herbe
           // (il part et il arrive à la vitesse de l'herbe, −s vue de la hanche : une courbe de Hermite ; sinon la jambe sursaute aux deux bouts)
