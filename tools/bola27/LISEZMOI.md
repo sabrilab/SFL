@@ -2004,6 +2004,7 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
 - **Une peau brune, pas saumon** (30/12, jury 109, 3 sur 3 ; à l'accueil seulement, `uSalon`). Avant-bras 169-122-94 chez Bola, 187-131-104 chez nous : la lumière rendue par la peau est ramenée vers le brun, ses clairs et ses ombres
   rapprochés. En match, la même idée avait perdu (jury 101).
   Le tout contre la version en ligne de 23 h 59 (jury 110, 3 sur 3) : pose 2,5 → 7,3, corps 4,2 → 6,2, tenue 5 → 6,5, chaussures 5 → 6,5. Reste, disent les juges : le poing qui ne pèse pas sur la cuisse, le genou levé trop bas, les plis du maillot dans le noir.
+  Puis le genou monte, le tibia tombe droit sur le ballon, le ballon passe au milieu du pied et la main libre frôle le short (jurys 111 et 113, 3 sur 3 à chaque fois : pose 5,5 à 6,8 → 6,3 à 7). *Perdu* (jury 112, 1 sur 3) : le buste qui se penche pour que le poing s'appuie, « un cow-boy affaissé » : les deux écussons doivent rester à niveau.
   *Perdue* : une chaussure au col plus bas, décollé et bordé de blanc (`colchauss.py`, jurys 105 et 106, 3 voix sur 6, « une coque posée sur la chaussette »).
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
@@ -2041,9 +2042,9 @@ l'ordinateur ; celui que tient le joueur garde ses départs vifs (il n'est pas `
 - **Les fêtes** (`sim/fete.js`) : les copains sont `souple`, calmes seulement à moins de `VENIR.court` (2,6 m) ; de loin ils courent. Les places autour du buteur se partagent
   pour que le DERNIER arrive le plus tôt (`attendre`, tous les partages essayés, 6 au plus) : au plus près d'abord, le troisième héritait de la place opposée et de 220° de tour.
   Un long tour (`VENIR.rond`, plus de 0,9 rad) se fait en courant, face à sa route, le point visé n'est qu'un passage ; avant, en pas chassés à 1 m/s. La fête attend un
-  retardataire tout proche 0,9 s au plus (`FETE.rab`, `m.phaseT` retenu). Dans une accolade ou un saut à plusieurs, le poids est sur les DEUX pieds (`rendu/attente.js`) ; serrés à quatre, ils sautent
-  des chevilles (`K.serrePlie`, `K.serreVole` : moins de pli au sol, jambes tendues en l'air), sinon le genou de celui qui serre le buteur par le côté entre dans sa cuisse (63
-  images sur 1 202 au banc, 12 après ; 44 en ligne). Sur
+  retardataire tout proche 0,9 s au plus (`FETE.rab`, `m.phaseT` retenu). Dans une accolade ou un saut à plusieurs, le poids est sur les DEUX pieds (`rendu/attente.js`) ; serrés à quatre, le genou
+  de celui qui serre le buteur par le côté entrait dans sa cuisse (63 images sur 1 202 au banc) : il sautait des chevilles, jambes tendues ; depuis le 31/12, ses jambes se replient
+  derrière lui (« Sauter tous ensemble autour du buteur », plus bas). Sur
   12 buts posés à la main, identiques dans les deux versions (`fe_*` de la page d'essai) : 36 copains sur 36 arrivent (31 avant ce correctif, 36 le 26/12).
 - **Autour** : le marqueur d'un coup franc garde l'écart que la coupure lui a donné (`installer`, `S.ox/S.oz`, `placerDefense`) ; un joueur couché chasse doucement une balle
   LENTE (`BALLE_CORPS.tombe`, trois nombres : m par pas, sortie, vitesse de balle au-dessus de laquelle rien ne change : sinon le tacle par derrière n'était plus sifflé).
@@ -2192,6 +2193,22 @@ Essayée et laissée de côté : la frappe du talon, dos au but. Sur 40 situatio
 Le piège : cet écart n'entre pas dans l'élan du pied (`hx`, `hz`, retirés de `prec` et de `vA`). Compté dedans, il s'ajoutait à chaque image, et le pied partait loin de sa place : de 26 cm une fois sur cent au lieu de 14, et jusqu'à la poitrine quand le jeu ralentit après un but, parce que les images y sont plus rapprochées. Aucun banc ne l'a vu, le film oui. Pour le mesurer : jouer un match à 166 images par seconde de jeu et lire l'écart entre le pied et sa visée (`vise`) ; 24 cm une fois sur cent, comme avant.
 
 **Le contrôle des fêtes** (`jeu-banc-fetes.ts --partie=corps`) juge trente-six buts au lieu de douze, mêmes limites : un seul saut, où la cuisse de celui qui serre et celle du buteur se touchent, donnait 42 des 59 images fautives et le faisait échouer.
+
+### Sauter tous ensemble autour du buteur (31/12/2026)
+
+Vu de près, le groupe qui saute autour du buteur montait d'un bloc : les genoux gardaient le même pli du sol jusqu'en haut (45°), une jambe tendue devant. `rendu/saut-ensemble.js` donne maintenant tout le saut, pour les copains (`rendu/attente.js`) et pour le buteur (`rendu/fetes.js`) : les jambes arrêtent le corps et le renvoient (le bassin descend de 7 cm, sans cran), elles sont tendues quand il quitte le sol, sur la pointe des pieds, elles se replient DERRIÈRE lui en l'air, talons levés, et se retendent avant de toucher l'herbe. Le genou d'un copain : 29° au départ, 50° en plein vol, 25° avant de se poser. Celui qui serre un copain contre lui n'a pas la place d'avancer le genou : c'est pour cela que les pieds partent en arrière.
+
+Trois choses à savoir pour y toucher :
+
+- Pendant ce saut, le poids est sur les DEUX pieds et le bassin va à sa place à lui (`attente.js`, `wE`), il ne suit plus la moyenne des pieds : le pied passé derrière emmenait le bassin, 9 à 10 cm trop loin.
+- Le recul des pieds (`J.recule`) s'ajoute à la place du pied, il n'entre pas dans son élan ; même piège que l'écart des deux jambes, ci-dessus.
+- La vitesse d'un pied en l'air se lit sur 2,5 ms au moins (`jambes.js`, `P.vA`). Mon outil de prise de vue redessine une image avec deux tours de 0,001 ms : une correction d'un millimètre y devenait 1 000 m/s, et le pied montait à la hanche. Le jeu lui-même n'a pas ce défaut (des pieds à 47 cm au plus en courant, 42 dans le saut).
+
+Mesuré, `jeu-banc-fetes.ts --partie=corps`, trente-six buts, la version en ligne puis celle-ci : une jambe dans l'autre 65 → 10 images, au pire 14,2 → 8,7 cm ; un bras dans un buste de plus de 5 cm 32 → 8 images ; un pied posé qui glisse 6,3 → 4,5 cm. Reste : celui qui arrive juste quand le saut part peut encore avoir la cuisse dans celle du buteur pendant deux dixièmes de seconde (une fête sur les neuf mesurées de près).
+
+Le poing levé d'un copain (`rendu/gestuelle.js`, `accolade`) monte de 4 à 6° : devant les yeux du buteur sur 93 images de 1 702 ; 98 avant.
+
+Regardé, et laissé comme c'est : après un contrôle, ton joueur laisse quelquefois filer sa propre balle, parce que le stick montre un autre endroit que la balle. Douze matchs joués par un pouce simulé (14 minutes de jeu, 217 secondes de balle au joueur tenu) : trois fois plus de 0,4 s à plus de 1,2 m d'elle, une seule balle perdue.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
