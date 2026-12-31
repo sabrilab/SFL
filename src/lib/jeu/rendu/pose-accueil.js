@@ -39,7 +39,8 @@ const GENOU = -0.28;
 const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
 // (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
 // repliés devant, le petit doigt sur le short. Sa place : le long de la cuisse, au-dessus d'elle et vers le dehors (parts de sa longueur) ; la main tournée autour de chaque axe du joueur, et le coude (rad)
-const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', 0.2]], coude: -0.75 };
+// (31/12, face à l'image, le même morceau à la même échelle) le poignet se casse : la main part vers le dedans et vers nous, l'index à gauche, le petit doigt à droite, les quatre doigts repliés vers le bas sur le short, le coude ouvert
+const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', -0.4], ['y', 0.5], ['z', 0.85]], coude: -1.1 };
 // (31/12, tous les juges : « l'index fait un bec ») l'index se referme avec les autres, autour de l'axe des jointures (x)
 const DOIGTS = [['lefthandindex1', 'x', 0.55], ['lefthandindex2', 'x', 0.35]];
 // (31/12, les trois juges : « une main en pince ») la main droite pend comme sur l'image : le pouce le long de la paume, les doigts ensemble
