@@ -39,6 +39,9 @@ function useMaintenant(): number | null {
   return t;
 }
 
+/** Les jours se comptent au calendrier, comme « dans 3 j » sur la carte. */
+const minuit = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+
 /** Le grand chiffre : ce qu'il reste avant le coup d'envoi, et les joueurs dans l'anneau. */
 export function Rebours({ debut, joueurs, libelleJoueurs }: { debut: number | null; joueurs: number; libelleJoueurs: string }) {
   const maintenant = useMaintenant();
@@ -46,7 +49,7 @@ export function Rebours({ debut, joueurs, libelleJoueurs }: { debut: number | nu
   const reste = debut - maintenant;
   if (reste <= 0) return null;
   const heures = reste / 3600_000;
-  const [chiffre, unite] = heures < 1 ? [Math.ceil(reste / 60_000), "min"] : heures < 48 ? [Math.ceil(heures), "h"] : [Math.ceil(heures / 24), "j"];
+  const [chiffre, unite] = heures < 1 ? [Math.ceil(reste / 60_000), "min"] : heures < 48 ? [Math.ceil(heures), "h"] : [Math.round((minuit(debut) - minuit(maintenant)) / 86_400_000), "j"];
   const plein = Math.min(1, Math.max(0.04, 1 - reste / SEMAINE));
   const r = 30;
   const tour = 2 * Math.PI * r;

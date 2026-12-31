@@ -6,55 +6,101 @@
 //
 // Une feuille, c'est un nom par place : « N9 » le neuf des Noirs, « B1 » le
 // gardien des Blancs, 12 et la suite les remplaçants, « NC » et « BC » les
-// coachs, « A » l'arbitre. Personne n'y est deux fois.
+// coachs, « A » l'arbitre. Personne n'y est deux fois. Elle porte aussi la
+// formation de chaque équipe (« FN » : « 4-4-2 », formations.ts) et le nom de
+// son capitaine (« KN »).
 
+import { accord, estFormation, FORMATION, ligneDe, roleDe, rolesDe, type Formation, type Ligne } from "@/lib/sfl/formations";
 import type { Camp } from "@/lib/sfl/maillots";
 
 export type Places = Record<string, string>;
 
 export const ARBITRE = "A";
+export const CAMPS: Camp[] = ["Noirs", "Blancs"];
 const LETTRE: Record<Camp, string> = { Noirs: "N", Blancs: "B" };
-const CAMPS: Camp[] = ["Noirs", "Blancs"];
 export const cleDe = (camp: Camp, place: number | "C") => `${LETTRE[camp]}${place}`;
-const FORME = /^(A|[NB](C|[1-9]\d?))$/;
+/** L'équipe d'une place ; null pour l'arbitre. */
+export const campDe = (cle: string) => CAMPS.find((camp) => cle[0] === LETTRE[camp]) ?? null;
+const cleFormation = (camp: Camp) => `F${LETTRE[camp]}`;
+const cleCapitaine = (camp: Camp) => `K${LETTRE[camp]}`;
+const REGLAGES = CAMPS.flatMap((camp) => [cleFormation(camp), cleCapitaine(camp)]);
+const FORME = /^(A|[NB](C|[1-9]\d?)|[FK][NB])$/;
+/** Un numéro d'une équipe : du champ, du but ou du banc ; ni le coach ni l'arbitre. */
+const NUMERO = /^[NB]\d/;
+
+/** L'étiquette d'une note, aux couleurs de l'équipe. */
+export const ONGLET: Record<Camp, { fond: string; encre: string }> = { Noirs: { fond: "#0b0b0c", encre: "#fff" }, Blancs: { fond: "#fff", encre: "#0b0b0c" } };
 
 /** Le banc montré par équipe ; il s'allonge s'il en vient plus. */
 export const BANC = 5;
 
 /** Les dix du champ, du premier au dernier pris : l'axe d'abord, les côtés ensuite. */
 const CHAMP = [9, 10, 8, 6, 11, 7, 5, 4, 3, 2];
-/** Les numéros d'un poste de l'effectif (« MC/AT » : ceux du premier, puis ceux du second). */
-const NUMEROS: Record<string, number[]> = {
-  DC: [4, 5], DD: [2], DG: [3], DÉF: [4, 5, 2, 3], MDC: [6], MC: [8, 10, 6], MIL: [8, 10, 6], MD: [7], AD: [7], AG: [11], AT: [9], ATT: [9], BU: [9],
-};
 
-/** Ce que la base rend, sans rien qui ne soit une place et un nom. */
+/** Ce que la base rend, sans rien qui ne soit une place et un nom, ou un réglage connu. */
 export function lirePlaces(brut: unknown): Places {
   if (!brut || typeof brut !== "object") return {};
-  return Object.fromEntries(Object.entries(brut).filter((x): x is [string, string] => FORME.test(x[0]) && typeof x[1] === "string" && !!x[1]));
+  const lues = Object.entries(brut).filter((x): x is [string, string] => FORME.test(x[0]) && typeof x[1] === "string" && !!x[1]);
+  return sansFauxCapitaine(Object.fromEntries(lues.filter(([cle, valeur]) => cle[0] !== "F" || estFormation(valeur))));
 }
 
 export const memesPlaces = (a: Places, b: Places) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([cle, nom]) => b[cle] === nom);
 
-export const placeDe = (places: Places, nom: string) => Object.keys(places).find((cle) => places[cle] === nom) ?? null;
+/** Les places et leurs joueurs, sans les réglages. */
+export const placesPrises = (places: Places) => Object.entries(places).filter(([cle]) => !REGLAGES.includes(cle));
 
-/** « Noirs · 9 », « Blancs · Coach », « Arbitre ». */
-export function direPlace(cle: string): string {
+export const placeDe = (places: Places, nom: string) => placesPrises(places).find(([, n]) => n === nom)?.[0] ?? null;
+
+export function formationDe(places: Places, camp: Camp): Formation {
+  const f = places[cleFormation(camp)];
+  return estFormation(f) ? f : FORMATION;
+}
+export const choisirFormation = (places: Places, camp: Camp, f: Formation): Places => (formationDe(places, camp) === f ? places : { ...places, [cleFormation(camp)]: f });
+
+export const capitaineDe = (places: Places, camp: Camp) => places[cleCapitaine(camp)] ?? null;
+
+/** Lui donne le brassard de son équipe, ou le lui reprend. */
+export function basculerCapitaine(places: Places, nom: string): Places {
+  const camp = campDe(placeDe(places, nom) ?? "");
+  if (!camp) return places;
+  return sansFauxCapitaine({ ...places, [cleCapitaine(camp)]: capitaineDe(places, camp) === nom ? "" : nom });
+}
+
+/** Il a un numéro dans cette équipe : il peut en être le capitaine. */
+const joue = (places: Places, camp: Camp, nom: string) => {
+  const place = placeDe(places, nom);
+  return !!place && NUMERO.test(place) && campDe(place) === camp;
+};
+
+/** Un capitaine joue dans son équipe : parti ailleurs, il laisse le brassard. */
+function sansFauxCapitaine(places: Places): Places {
+  const faux = CAMPS.filter((camp) => {
+    const nom = capitaineDe(places, camp);
+    return nom !== null && !joue(places, camp, nom);
+  });
+  return faux.length ? Object.fromEntries(Object.entries(places).filter(([cle]) => !faux.some((camp) => cle === cleCapitaine(camp)))) : places;
+}
+
+/** « Noirs · AT », « Blancs · Coach », « Arbitre ». */
+export function direPlace(places: Places, cle: string): string {
   if (cle === ARBITRE) return "Arbitre";
+  const camp = campDe(cle)!;
   const reste = cle.slice(1);
-  const role = reste === "C" ? "Coach" : reste === "1" ? "Gardien" : Number(reste) > 11 ? "Remplaçant" : reste;
-  return `${cle[0] === "N" ? "Noirs" : "Blancs"} · ${role}`;
+  const numero = Number(reste);
+  return `${camp} · ${reste === "C" ? "Coach" : numero > 11 ? "Remplaçant" : numero === 1 ? "Gardien" : roleDe(formationDe(places, camp), numero)}`;
 }
 
-export function retirer(places: Places, nom: string): Places {
-  return Object.fromEntries(Object.entries(places).filter(([, n]) => n !== nom));
-}
+const sans = (places: Places, nom: string): Places => Object.fromEntries(Object.entries(places).filter(([cle, n]) => n !== nom || REGLAGES.includes(cle)));
+
+export const retirer = (places: Places, nom: string): Places => sansFauxCapitaine(sans(places, nom));
 
 /** Ce joueur à cette place. Si elle est prise, l'autre prend la sienne ; s'il n'en avait pas, l'autre sort. */
-export function poser(places: Places, nom: string, cle: string): Places {
+export const poser = (places: Places, nom: string, cle: string): Places => sansFauxCapitaine(deplacer(places, nom, cle));
+
+function deplacer(places: Places, nom: string, cle: string): Places {
   const avant = placeDe(places, nom);
   if (avant === cle) return places;
-  const suite = retirer(places, nom);
+  const suite = sans(places, nom);
   const autre = suite[cle];
   suite[cle] = nom;
   if (autre && avant) suite[avant] = autre;
@@ -69,21 +115,27 @@ export interface Geste {
 
 /**
  * Le même geste, sur une feuille qui a pu bouger entre-temps (un autre admin,
- * une relecture en retard) : seules ses places changent, et personne n'est
- * délogé sans avoir été vu. Refait deux fois, il ne change rien de plus.
+ * une relecture en retard) : seuls ses places et ses réglages changent, et ce
+ * qu'un autre a mis entre-temps reste. Refait deux fois, il ne change rien de plus.
  */
 export function rejouer(places: Places, { avant, apres }: Geste): Places {
-  const restent = new Set(Object.values(apres));
-  let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
-  for (const [cle, nom] of Object.entries(apres)) {
+  const restent = new Set(placesPrises(apres).map(([, nom]) => nom));
+  let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => REGLAGES.includes(cle) || avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
+  for (const [cle, nom] of placesPrises(apres)) {
     const la = suite[cle];
-    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = poser(suite, nom, cle);
+    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = deplacer(suite, nom, cle);
   }
-  return suite;
+  for (const cle of REGLAGES) {
+    if (avant[cle] === apres[cle] || (suite[cle] && suite[cle] !== avant[cle])) continue;
+    if (!apres[cle]) delete suite[cle];
+    // Le nouveau capitaine vient de partir : l'ancien garde le brassard.
+    else if (cle[0] === "F" || joue(suite, campDe(cle.slice(1))!, apres[cle])) suite[cle] = apres[cle];
+  }
+  return sansFauxCapitaine(suite);
 }
 
 const numeros = (places: Places, camp: Camp) =>
-  Object.keys(places).filter((cle) => cle[0] === LETTRE[camp] && cle[1] !== "C").map((cle) => Number(cle.slice(1)));
+  Object.keys(places).filter((cle) => cle[0] === LETTRE[camp] && NUMERO.test(cle)).map((cle) => Number(cle.slice(1)));
 
 /** Le banc d'une équipe, à l'écran : cinq places, plus s'il le faut ; `libre` en garde toujours une. */
 export function tailleDuBanc(places: Places, camp: Camp, libre = false): number {
@@ -91,37 +143,91 @@ export function tailleDuBanc(places: Places, camp: Camp, libre = false): number 
   return Math.max(BANC, ...banc.map((n) => n - 11), libre ? banc.length + 1 : 0);
 }
 
-/** Celui qu'on place tout seul : sa note équilibre les équipes, son poste choisit son numéro. */
+/** Celui qu'on place tout seul : sa note équilibre les équipes, son poste choisit sa place. */
 export interface AVenirSurLaFeuille {
   nom: string;
   note?: number;
   poste?: string | null;
 }
 
-const estGardien = (j: AVenirSurLaFeuille) => /^G\b/.test(j.poste ?? "");
+const estGardien = (j: AVenirSurLaFeuille) => accord(j.poste, "G") === 2;
+
+/** Ces joueurs à ces numéros, chacun au plus près de son poste : à la suite, puis on échange tant qu'on y gagne. */
+function repartir(joueurs: AVenirSurLaFeuille[], libres: number[], f: Formation): Map<number, string> {
+  // Son premier poste d'abord, puis le second, puis les voisins.
+  const valeur = (j: AVenirSurLaFeuille, n: number) => (rolesDe(j.poste)[0] === roleDe(f, n) ? 3 : (accord(j.poste, roleDe(f, n)) ?? 0));
+  const rang = libres.slice(0, joueurs.length);
+  const suivants = libres.slice(joueurs.length);
+  for (let mieux = true; mieux; ) {
+    mieux = false;
+    joueurs.forEach((a, i) => {
+      joueurs.forEach((b, k) => {
+        if (k > i && valeur(a, rang[k]) + valeur(b, rang[i]) > valeur(a, rang[i]) + valeur(b, rang[k])) {
+          [rang[i], rang[k]] = [rang[k], rang[i]];
+          mieux = true;
+        }
+      });
+      suivants.forEach((n, k) => {
+        if (valeur(a, n) > valeur(a, rang[i])) {
+          [rang[i], suivants[k]] = [n, rang[i]];
+          mieux = true;
+        }
+      });
+    });
+  }
+  return new Map(joueurs.map((j, i) => [rang[i], j.nom]));
+}
 
 /**
  * La compo automatique : ceux qui n'ont pas de place en prennent une, sans
  * déplacer personne. Un gardien par but quand il y en a ; puis les meilleures
  * notes d'abord, chacun dans l'équipe la moins nombreuse, à égalité la moins
- * forte. Sans gardien, le but se remplit en dernier ; après onze, le banc.
+ * forte. Les premiers jouent, au plus près de leur poste dans la formation de
+ * l'équipe ; sans gardien, le but se remplit en dernier ; après onze, le banc.
+ * `noteDe` : la note de ceux qui sont déjà placés.
  */
-export function completer(places: Places, venus: AVenirSurLaFeuille[]): Places {
+export function completer(places: Places, venus: AVenirSurLaFeuille[], noteDe: (nom: string) => number | undefined = () => undefined): Places {
   const suite = { ...places };
-  const note = new Map(venus.map((j) => [j.nom, j.note ?? 0]));
-  const force = (camp: Camp) => numeros(suite, camp).reduce((s, n) => s + (note.get(suite[cleDe(camp, n)]) ?? 0), 0);
-  const assis = new Set(Object.values(places));
-  const reste = venus.filter((j) => !assis.has(j.nom)).sort((a, b) => Number(estGardien(b)) - Number(estGardien(a)) || (b.note ?? 0) - (a.note ?? 0));
+  const venu = new Map(venus.map((j) => [j.nom, j.note]));
+  const libres = new Map(CAMPS.map((camp) => [camp, [...CHAMP, 1].filter((n) => !places[cleDe(camp, n)])]));
+  const arrives = new Map<Camp, AVenirSurLaFeuille[]>(CAMPS.map((camp) => [camp, []]));
+  const noms = (camp: Camp) => [...numeros(suite, camp).map((n) => suite[cleDe(camp, n)]), ...arrives.get(camp)!.map((j) => j.nom)];
+  const force = (camp: Camp) => noms(camp).reduce((s, nom) => s + (venu.get(nom) ?? noteDe(nom) ?? 0), 0);
+  const reste = venus.filter((j) => !placeDe(places, j.nom)).sort((a, b) => Number(estGardien(b)) - Number(estGardien(a)) || (b.note ?? 0) - (a.note ?? 0));
   for (const j of reste) {
-    const parBesoin = [...CAMPS].sort((a, b) => numeros(suite, a).length - numeros(suite, b).length || force(a) - force(b));
+    const parBesoin = [...CAMPS].sort((a, b) => noms(a).length - noms(b).length || force(a) - force(b));
     const but = estGardien(j) ? parBesoin.find((camp) => !suite[cleDe(camp, 1)]) : undefined;
-    const camp = but ?? parBesoin[0];
-    const souhaits = [...(but ? [1] : []), ...(j.poste ?? "").split("/").flatMap((p) => NUMEROS[p] ?? []), ...CHAMP, 1];
-    let numero = souhaits.find((n) => !suite[cleDe(camp, n)]) ?? 12;
-    while (suite[cleDe(camp, numero)]) numero += 1;
-    suite[cleDe(camp, numero)] = j.nom;
+    if (but) {
+      suite[cleDe(but, 1)] = j.nom;
+      libres.set(but, libres.get(but)!.filter((n) => n !== 1));
+    } else arrives.get(parBesoin[0])!.push(j);
+  }
+  for (const camp of CAMPS) {
+    const places11 = libres.get(camp)!;
+    const champ = places11.filter((n) => n !== 1);
+    const onze = arrives.get(camp)!.slice(0, places11.length);
+    for (const [n, nom] of repartir(onze.slice(0, champ.length), champ, formationDe(places, camp))) suite[cleDe(camp, n)] = nom;
+    if (onze.length > champ.length) suite[cleDe(camp, 1)] = onze[champ.length].nom;
+    for (const j of arrives.get(camp)!.slice(onze.length)) {
+      let n = 12;
+      while (suite[cleDe(camp, n)]) n += 1;
+      suite[cleDe(camp, n)] = j.nom;
+    }
   }
   return suite;
+}
+
+/** La force d'une équipe : la moyenne des notes de ceux qui jouent, et celle de chaque ligne ; null sans personne. */
+export function forceDe(places: Places, camp: Camp, note: (nom: string) => number | undefined): Record<"note" | Ligne, number | null> {
+  const f = formationDe(places, camp);
+  const notes = Array.from({ length: 11 }, (_, i) => i + 1).flatMap((n) => {
+    const nom = places[cleDe(camp, n)];
+    const valeur = nom ? note(nom) : undefined;
+    return valeur === undefined ? [] : [{ valeur, ligne: ligneDe(roleDe(f, n)) }];
+  });
+  const moyenne = (l: typeof notes) => (l.length ? Math.round(l.reduce((s, x) => s + x.valeur, 0) / l.length) : null);
+  const deLaLigne = (ligne: Ligne) => moyenne(notes.filter((x) => x.ligne === ligne));
+  return { note: moyenne(notes), ATT: deLaLigne("ATT"), MIL: deLaLigne("MIL"), DÉF: deLaLigne("DÉF") };
 }
 
 /** L'équipe en photo sur la carte : moi devant si j'en suis, puis l'axe, les côtés, le gardien. */

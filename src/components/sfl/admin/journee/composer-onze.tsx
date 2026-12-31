@@ -1,15 +1,22 @@
 "use client";
 
 // Composer un 11 contre 11 (Bola, 30/12/2026 : « dans l'espace admin […] pour
-// les équipes, permets-moi de faire un 11 contre 11 »). Dans l'onglet Journée,
-// à la place de la journée, quand son jour est choisi dans la frise.
+// les équipes, permets-moi de faire un 11 contre 11 » ; le 31 : « bien pouvoir
+// confectionner les compositions, les joueurs, un peu comme un FIFA »). Dans
+// l'onglet Journée, à la place de la journée, quand son jour est choisi dans
+// la frise.
 //
-// Le grand terrain (concepts/terrain-onze.tsx), et dessous ceux qui ont dit
-// « Je viens » et n'ont pas encore de place. On glisse une carte sur une place
-// d'un appui long (use-carte-tenue.ts), ou on touche l'un puis l'autre ; deux
-// joueurs l'un sur l'autre s'échangent. « + » va chercher quelqu'un qui n'a
-// pas répondu, ou un nom hors de la ligue (un arbitre). « Compo auto » remplit
-// ce qui reste, sans déplacer personne (onze.ts, completer).
+// Une équipe par terrain (terrain-equipe.tsx), dans la formation qu'on lui
+// choisit (choisir-formation.tsx), et la réserve (reserve-onze.tsx) : les
+// « Je viens », puis tout l'effectif. Sur ordinateur, les deux terrains et la
+// réserve au milieu ; plus étroit, une équipe à la fois, sous ses onglets.
+//
+// On glisse une carte sur une place d'un appui long (use-carte-tenue.ts), ou
+// on touche l'un puis l'autre ; deux joueurs l'un sur l'autre s'échangent,
+// et sur la réserve il sort. Le joueur choisi montre ses stats, reçoit le
+// brassard ou sort (joueur-onze.tsx). « Compo auto » place les « Je viens »
+// qui restent, chacun au plus près de son poste, sans déplacer personne
+// (onze.ts, completer).
 //
 // Tout s'enregistre au geste. Brouillon tant qu'on ne publie pas : la base ne
 // le rend qu'aux admins ; ensuite, chaque geste se voit chez les joueurs, dès
@@ -19,18 +26,43 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { Plus, Undo2, X } from "lucide-react";
+import { ChevronDown, Undo2, X } from "lucide-react";
 import { ChoisirJoueurs } from "@/components/sfl/admin/choisir-joueurs";
-import { TerrainOnze } from "@/components/sfl/concepts/terrain-onze";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { useSeason } from "@/components/sfl/season-provider";
-import { changerFeuille, publierFeuille, quandDuConcept, reglerConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
+import { changerFeuille, dureeDuConcept, publierFeuille, quandDuConcept, reglerConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
 import { ovr } from "@/lib/sfl/engine";
+import { roleDe } from "@/lib/sfl/formations";
 import { haptique } from "@/lib/sfl/haptique";
-import { completer, direPlace, memesPlaces, placeDe, poser, rejouer, retirer, type Geste, type Places } from "@/lib/sfl/onze";
+import type { Camp } from "@/lib/sfl/maillots";
+import {
+  ARBITRE,
+  basculerCapitaine,
+  CAMPS,
+  campDe,
+  capitaineDe,
+  choisirFormation,
+  completer,
+  direPlace,
+  forceDe,
+  formationDe,
+  memesPlaces,
+  placeDe,
+  placesPrises,
+  poser,
+  rejouer,
+  retirer,
+  type Geste,
+  type Places,
+} from "@/lib/sfl/onze";
+import { effectifJouable } from "@/lib/sfl/saisie/effectif";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
-import { Etiquette, PastilleEtat } from "./ui";
+import { ChoisirFormation } from "./choisir-formation";
+import { DeuxEquipes, FicheDuChoisi, LigneDuChoisi } from "./joueur-onze";
+import { ReserveOnze, type EnReserve } from "./reserve-onze";
+import { TerrainEquipe } from "./terrain-equipe";
+import { PastilleEtat } from "./ui";
 import { useCarteTenue } from "./use-carte-tenue";
 
 const AUCUNE: Places = {};
@@ -88,9 +120,13 @@ function useFeuille(c: ConceptLu) {
 export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison, "roster"> }) {
   const { allPlayers } = useSeason();
   const { places, passe, changer, annuler } = useFeuille(c);
+  /** L'équipe à l'écran, quand il n'y a la place que pour une. */
+  const [equipe, setEquipe] = useState<Camp>("Noirs");
   /** Ce qu'on a touché en premier : un joueur, ou une place libre. */
   const [choix, setChoix] = useState<{ nom: string } | { place: string } | null>(null);
-  const [ajouter, setAjouter] = useState(false);
+  const [chercher, setChercher] = useState(false);
+  /** L'équipe dont on choisit la formation ; elle reste la sienne pendant que le panneau se ferme. */
+  const [formation, setFormation] = useState<{ camp: Camp; ouvert: boolean }>({ camp: "Noirs", ouvert: false });
   const [envoi, setEnvoi] = useState(false);
   const racine = useRef<HTMLDivElement>(null);
   const publiee = !!c.feuille?.publiee;
@@ -115,7 +151,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
     annuler();
   };
 
-  const tenue = useCarteTenue(racine, (nom, cle) => (cle ? placer(nom, cle) : sortir(nom)));
+  const tenue = useCarteTenue(racine, { onLacher: (nom, cle) => (cle ? placer(nom, cle) : sortir(nom)), onEquipe: setEquipe });
 
   const nomChoisi = choix && "nom" in choix ? choix.nom : null;
   const placeChoisie = choix && "place" in choix ? choix.place : nomChoisi && placeDe(places, nomChoisi);
@@ -133,25 +169,39 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
     setChoix(nomChoisi === nom ? null : { nom });
   };
 
-  const fiches = useMemo(() => new Map(saison.roster.map((r) => [r.name, r.poste])), [saison.roster]);
-  const notes = useMemo(() => new Map(allPlayers.map((p) => [p.name, ovr(p.stats)])), [allPlayers]);
-  const auto = (l: Places, noms: string[]) => completer(l, noms.map((nom) => ({ nom, note: notes.get(nom), poste: fiches.get(nom) })));
+  const parNom = useMemo(() => new Map(allPlayers.map((p) => [p.name, { poste: p.poste, note: ovr(p.stats), matchs: p.matchs }])), [allPlayers]);
+  const note = (nom: string) => parNom.get(nom)?.note;
+  const auto = (l: Places, noms: string[]) => completer(l, noms.map((nom) => ({ nom, ...parNom.get(nom) })), note);
+
   const venus = c.joueurs.filter((j) => j.reponse === "present").map((j) => j.name);
-  const aPlacer = venus.filter((nom) => !placeDe(places, nom));
   // Ceux que la compo automatique peut prendre : ni un arbitre, ni un membre qui ne joue pas.
   const joueurs = venusDe(c);
   const resteAuto = joueurs.some((nom) => !placeDe(places, nom));
   // Placés, puis « Pas dispo » : à remplacer.
   const perdus = c.joueurs.filter((x) => x.reponse === "absent" && placeDe(places, x.name)).map((x) => x.name);
-  // Un invité qu'on vient de sortir n'a pas répondu : il attend ici, pour le reposer ailleurs.
-  const sortis = [...new Set(passe.flatMap((g) => Object.values(g.avant)))].filter((nom) => !venus.includes(nom) && !placeDe(places, nom));
-  const pris = useMemo(() => new Map(Object.entries(places).map(([cle, nom]) => [nom.trim().toLowerCase(), direPlace(cle)])), [places]);
 
-  /** Quelqu'un qui n'a pas répondu : à la place libre choisie, sinon à la première qui l'est. */
+  // La réserve : les « Je viens », ceux qui ont joué cette saison (toute la ligue avant son premier
+  // match), et un invité qu'on vient de sortir, pour le reposer ailleurs.
+  const jouables = effectifJouable(saison).map((r) => r.name);
+  const actifs = jouables.filter((nom) => parNom.get(nom)?.matchs);
+  const sortis = passe.flatMap((g) => placesPrises(g.avant).map(([, nom]) => nom));
+  const absents = new Set(c.joueurs.filter((x) => x.reponse === "absent").map((x) => x.name));
+  const reserve: EnReserve[] = [...new Set([...venus, ...(actifs.length ? actifs : jouables).filter((nom) => !absents.has(nom)), ...sortis])]
+    .filter((nom) => !placeDe(places, nom))
+    .map((nom) => ({ nom, ...parNom.get(nom), vient: venus.includes(nom), sorti: sortis.includes(nom) }));
+
+  const campChoisi = placeChoisie ? campDe(placeChoisie) : null;
+  const numeroChoisi = placeChoisie ? Number(placeChoisie.slice(1)) : NaN;
+  const role = campChoisi && numeroChoisi <= 11 ? roleDe(formationDe(places, campChoisi), numeroChoisi) : null;
+
+  /** Quelqu'un trouvé en cherchant : à la place libre choisie, sinon à la première qui l'est. */
   const inviter = (nom: string) => {
     if (choix && "place" in choix) return placer(nom, choix.place);
     haptique.ajout();
-    faire(auto(places, [nom]));
+    const suite = auto(places, [nom]);
+    const camp = campDe(placeDe(suite, nom) ?? "");
+    if (camp) setEquipe(camp);
+    faire(suite);
   };
 
   // Le geste du moment : les équipes, puis la carte si elle est encore cachée.
@@ -186,122 +236,212 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
 
   // Un toucher dans le vide lâche le choix.
   useEffect(() => {
-    if (!choix || ajouter) return;
+    if (!choix || chercher) return;
     const ailleurs = (e: PointerEvent) => !racine.current?.contains(e.target as Node) && setChoix(null);
     document.addEventListener("pointerdown", ailleurs);
     return () => document.removeEventListener("pointerdown", ailleurs);
-  }, [choix, ajouter]);
+  }, [choix, chercher]);
 
-  const gestes = (
-    <div className="flex items-center gap-1">
-      {resteAuto && (
-        <button
-          type="button"
-          onClick={() => {
-            haptique.ajout();
-            faire(auto(places, joueurs));
-          }}
-          className="bouton-secondaire h-12 shrink-0 px-5 text-lecture font-semibold"
-        >
-          Compo auto
-        </button>
-      )}
-      <button
-        type="button"
-        disabled={envoi || (!publiee && !Object.keys(places).length)}
-        onClick={() => void publier()}
-        className={cn("h-12 min-w-0 flex-1 truncate px-4 text-lecture font-semibold disabled:opacity-40", enLigne ? "bouton-secondaire" : "bouton-principal")}
-      >
-        {enLigne ? "Remettre en brouillon" : publiee ? "Publier la carte" : resteAuto ? "Publier" : "Publier les équipes"}
-      </button>
-      <button
-        type="button"
-        aria-label="Annuler"
-        disabled={!passe.length}
-        onClick={defaire}
-        className="bouton-discret grid size-11 shrink-0 place-items-center text-encre-2 disabled:opacity-30"
-      >
-        <Undo2 className="size-[18px]" strokeWidth={1.75} />
-      </button>
-    </div>
+  const choisi = nomChoisi && {
+    nom: nomChoisi,
+    capitaine: CAMPS.some((camp) => capitaineDe(places, camp) === nomChoisi),
+    onCapitaine:
+      placeChoisie && campChoisi && numeroChoisi
+        ? () => {
+            haptique.choix();
+            changer(basculerCapitaine(places, nomChoisi));
+          }
+        : undefined,
+    onSortir: placeChoisie ? () => sortir(nomChoisi) : undefined,
+  };
+
+  const duree = dureeDuConcept(c)?.temps;
+  const infos = [quandDuConcept(c), duree, c.ouvert ? (c.lieu ?? "Lieu à venir") : "Carte cachée"].filter((mot) => mot !== undefined);
+
+  const boutonFormation = (camp: Camp, classe: string) => (
+    <button
+      type="button"
+      aria-label={`Formation des ${camp} : ${formationDe(places, camp)}`}
+      onClick={() => {
+        haptique.choix();
+        setFormation({ camp, ouvert: true });
+      }}
+      className={cn("bouton-secondaire items-center gap-1 px-4 font-semibold tabular-nums", classe)}
+    >
+      {formationDe(places, camp)} <ChevronDown className="size-4 text-encre-3" />
+    </button>
   );
 
   return (
-    <>
-      <section ref={racine} className={cn("rounded-[28px] p-4 select-none lg:grid lg:grid-cols-[440px_minmax(0,1fr)] lg:gap-x-10 lg:p-6", enLigne ? "glass" : "border-[1.5px] border-dashed border-foreground/30")}>
-        <div className="mb-4 flex items-center gap-3 lg:col-span-2">
-          <span className="flex min-w-0 flex-1 flex-col">
+    // Pas de verre ici : la réserve y est posée au bas de l'écran (fixed), un filtre l'y retiendrait.
+    <section
+      ref={racine}
+      className={cn(
+        "rounded-[28px] border-[1.5px] p-2.5 pb-4 select-none max-lg:mb-7 lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-6 lg:p-5 xl:grid-cols-[minmax(0,1fr)_236px_minmax(0,1fr)]",
+        enLigne ? "border-transparent bg-card" : "border-dashed border-foreground/30",
+      )}
+    >
+      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0">
+        <span className="flex min-w-0 flex-col max-lg:flex-1">
+          <span className="flex items-center justify-between gap-3 lg:justify-start">
             <span className="truncate text-lecture font-semibold">{titreDuConcept(c)}</span>
-            <Link href="/map" className="truncate text-corps text-encre-3">
-              {[quandDuConcept(c), c.ouvert ? (c.lieu ?? "Lieu à venir") : "Carte cachée"].join(" · ")}
-            </Link>
+            <PastilleEtat etat={enLigne ? "en-ligne" : "brouillon"} />
           </span>
-          <PastilleEtat etat={enLigne ? "en-ligne" : "brouillon"} />
-        </div>
+          <Link href="/map" className="text-corps text-encre-3 lg:truncate">
+            {infos.map((mot, i) => (
+              <span key={mot} className={cn("inline-block whitespace-pre lg:inline", mot === duree && "lg:max-xl:hidden")}>
+                {mot}
+                {i < infos.length - 1 && " · "}
+              </span>
+            ))}
+          </Link>
+        </span>
+      </div>
 
-        <TerrainOnze places={places} composer={{ onToucher: toucherPlace, choisie: placeChoisie, survol: tenue?.place || null }} />
-
-        <div className="mt-4 flex min-h-[132px] flex-col gap-3 lg:mt-0">
-          <div className="flex h-8 items-center justify-between gap-3">
-            <Etiquette>Je viens · {aPlacer.length ? `${aPlacer.length} à placer` : venus.length}</Etiquette>
-            {nomChoisi && placeDe(places, nomChoisi) && (
-              <button type="button" onClick={() => sortir(nomChoisi)} className="bouton-secondaire h-8 px-3.5 text-corps font-semibold">
-                Retirer {prenom(nomChoisi)}
-              </button>
-            )}
-          </div>
-          {perdus.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {perdus.map((nom) => (
-                <button key={nom} type="button" aria-label={`Retirer ${nom}, pas dispo`} onClick={() => sortir(nom)} className="bouton-secondaire flex h-8 items-center gap-1.5 px-3.5 text-corps font-semibold">
-                  {prenom(nom)} · pas dispo <X className="size-3.5" />
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:flex-wrap lg:gap-3 [&::-webkit-scrollbar]:hidden">
+      {/* Une équipe à la fois : ses onglets, sa formation. */}
+      <div className="mb-2.5 flex gap-2 lg:col-start-1 lg:row-start-2 xl:hidden">
+        <div role="tablist" aria-label="Équipe" className="flex min-w-0 flex-1 gap-1 rounded-full bg-secondary p-1">
+          {CAMPS.map((camp) => (
             <button
+              key={camp}
               type="button"
-              aria-label="Ajouter quelqu'un"
+              role="tab"
+              data-equipe={camp}
+              aria-selected={equipe === camp}
               onClick={() => {
+                if (equipe === camp) return;
                 haptique.choix();
-                setAjouter(true);
+                setEquipe(camp);
+                // Une place choisie ne se voit plus ; un joueur choisi, si : sa ligne reste sous le pouce.
+                if (choix && "place" in choix) setChoix(null);
               }}
-              className="mx-0.5 mt-0.5 flex size-[49px] shrink-0 items-center justify-center rounded-[13px] border-[1.5px] border-dashed border-foreground/35 text-encre-2"
+              className={cn("flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-ligne font-semibold", equipe === camp ? "bouton-principal" : "text-encre-3")}
             >
-              <Plus className="size-5" />
+              {camp} <span className="tabular-nums opacity-70">{forceDe(places, camp, note).note}</span>
             </button>
-            {[...aPlacer, ...sortis].map((nom) => (
-              <button
-                key={nom}
-                type="button"
-                draggable={false}
-                data-nom={nom}
-                aria-pressed={nomChoisi === nom}
-                onClick={() => toucherJoueur(nom)}
-                className={cn("flex shrink-0 flex-col items-center gap-1 [-webkit-touch-callout:none] [&_img]:pointer-events-none", tenue?.nom === nom && "opacity-25")}
-              >
-                <span className={cn("rounded-[13px] p-[2px]", nomChoisi === nom && "ring-2 ring-foreground")}>
-                  <CarteDe name={nom} size={FORMAT_CARTE.petite} inerte />
-                </span>
-                <span className="mono-label max-w-[60px] truncate text-micro text-encre-2">{prenom(nom)}</span>
+          ))}
+        </div>
+        {boutonFormation(equipe, "flex h-11")}
+      </div>
+
+      {CAMPS.map((camp) => (
+        <div
+          key={camp}
+          className={cn(
+            "min-w-0 lg:col-start-1 lg:row-start-3 xl:row-start-2 xl:block",
+            camp === "Blancs" && "xl:col-start-3",
+            equipe !== camp && "hidden",
+          )}
+        >
+          <div className="mb-2.5 hidden h-9 items-center justify-between xl:flex">
+            <span className="text-titre-m font-bold tracking-tight">{camp}</span>
+            {boutonFormation(camp, "flex h-9 text-ligne")}
+          </div>
+          <TerrainEquipe
+            places={places}
+            camp={camp}
+            choisie={placeChoisie}
+            survol={tenue?.place || null}
+            pour={tenue?.nom ?? nomChoisi}
+            tenu={tenue?.nom ?? null}
+            note={note}
+            onToucher={toucherPlace}
+          />
+        </div>
+      ))}
+
+      <div className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:h-0 lg:min-h-full xl:row-span-1">
+        <div className="hidden h-[164px] shrink-0 flex-col justify-center lg:flex">{choisi ? <FicheDuChoisi {...choisi} /> : <DeuxEquipes places={places} note={note} />}</div>
+
+        {perdus.length > 0 && (
+          <div className="flex shrink-0 flex-wrap gap-1.5 max-lg:pt-4">
+            {perdus.map((nom) => (
+              <button key={nom} type="button" aria-label={`Retirer ${nom}, pas dispo`} onClick={() => sortir(nom)} className="bouton-secondaire flex h-8 items-center gap-1.5 px-3.5 text-corps font-semibold">
+                {prenom(nom)} · pas dispo <X className="size-3.5" />
               </button>
             ))}
           </div>
-          <div className="mt-auto hidden max-w-[440px] lg:block">{gestes}</div>
-        </div>
-      </section>
+        )}
 
-      <div className="publier-admin fixed inset-x-0 z-[35] lg:hidden" style={{ bottom: "calc(var(--admin-barre, 0px) + 12px)" }}>
-        <div className="mx-auto max-w-[600px] px-5">{gestes}</div>
+        <div
+          data-reserve
+          className="publier-admin z-[35] flex flex-col gap-2 max-lg:fixed max-lg:inset-x-3 max-lg:mx-auto max-lg:max-w-[600px] max-lg:rounded-[24px] max-lg:border max-lg:border-border max-lg:bg-card max-lg:p-2.5 max-lg:shadow-[0_10px_30px_rgba(0,0,0,0.18)] lg:min-h-0 lg:flex-1"
+          style={{ bottom: "calc(var(--admin-barre, 0px) + 8px)" }}
+        >
+          {choisi && (
+            <div className="lg:hidden">
+              <LigneDuChoisi {...choisi} />
+            </div>
+          )}
+          <div className={cn("contents", choisi && "max-lg:[&>:first-child]:hidden")}>
+            <ReserveOnze joueurs={reserve} role={role} choisi={nomChoisi} tenu={tenue?.nom ?? null} onToucher={toucherJoueur} onChercher={() => setChercher(true)} />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          data-place={ARBITRE}
+          data-nom={places[ARBITRE]}
+          data-choisie={placeChoisie === ARBITRE || undefined}
+          data-survol={tenue?.place === ARBITRE || undefined}
+          aria-label={["Arbitre", places[ARBITRE] ?? "libre"].join(", ")}
+          onClick={() => toucherPlace(ARBITRE)}
+          className="te__arbitre hidden shrink-0 items-center gap-3 xl:flex"
+        >
+          {places[ARBITRE] ? <CarteDe name={places[ARBITRE]} size={44 / 254} inerte /> : <span className="font-display grid size-11 place-items-center rounded-[11px] bg-foreground text-titre-m text-background">A</span>}
+          <span className="min-w-0 text-left">
+            <span className="mono-label block text-encre-3">Arbitre</span>
+            {places[ARBITRE] && <span className="block truncate text-corps font-semibold">{places[ARBITRE]}</span>}
+          </span>
+        </button>
       </div>
 
+      <div className="mt-4 flex items-center gap-1.5 lg:col-span-full lg:row-start-1 lg:mt-0 lg:mb-3 lg:justify-self-end">
+        {resteAuto && (
+          <button
+            type="button"
+            onClick={() => {
+              haptique.ajout();
+              faire(auto(places, joueurs));
+            }}
+            className="bouton-secondaire h-12 shrink-0 px-5 text-lecture font-semibold lg:order-1 lg:h-11"
+          >
+            Compo auto
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={envoi || (!publiee && !placesPrises(places).length)}
+          onClick={() => void publier()}
+          className={cn("h-12 min-w-0 flex-1 truncate px-4 text-lecture font-semibold disabled:opacity-40 lg:order-2 lg:h-11 lg:px-7", enLigne ? "bouton-secondaire" : "bouton-principal")}
+        >
+          {enLigne ? "Remettre en brouillon" : publiee ? "Publier la carte" : "Publier"}
+        </button>
+        <button
+          type="button"
+          aria-label="Annuler"
+          disabled={!passe.length}
+          onClick={defaire}
+          className="bouton-discret grid size-11 shrink-0 place-items-center text-encre-2 disabled:opacity-30"
+        >
+          <Undo2 className="size-[18px]" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <ChoisirFormation
+        open={formation.ouvert}
+        onOpenChange={(ouvert) => setFormation((f) => ({ ...f, ouvert }))}
+        camp={formation.camp}
+        actuelle={formationDe(places, formation.camp)}
+        onChoisir={(f) => faire(choisirFormation(places, formation.camp, f))}
+      />
+
       <ChoisirJoueurs
-        open={ajouter}
-        onOpenChange={setAjouter}
+        open={chercher}
+        onOpenChange={setChercher}
         saison={saison}
-        titre={choix && "place" in choix ? direPlace(choix.place) : "Ajouter quelqu'un"}
-        places={pris}
+        titre={choix && "place" in choix ? direPlace(places, choix.place) : "Ajouter quelqu'un"}
+        places={new Map(placesPrises(places).map(([cle, nom]) => [nom.trim().toLowerCase(), direPlace(places, cle)]))}
         viens={new Set(venus)}
         onChoisir={inviter}
         horsLigue
@@ -316,6 +456,6 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
           </div>,
           document.body,
         )}
-    </>
+    </section>
   );
 }

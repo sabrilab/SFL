@@ -103,6 +103,7 @@ import { BlocConvocation, FeuilleConvocation, OuvrirConvocation } from "./bloc-c
 import { BlocMatchs, matchsVus } from "./bloc-matchs";
 import { BlocVenus } from "./bloc-venus";
 import { ComposerOnze } from "./composer-onze";
+import "@/components/sfl/concepts/concepts.css";
 import { FeuilleArbitre } from "./feuille-arbitre";
 import { FeuilleCartonRouge } from "./feuille-carton-rouge";
 import { FeuilleConsulter } from "./feuille-consulter";

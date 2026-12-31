@@ -1,0 +1,72 @@
+/* L'écran d'une équipe du 11 contre 11 (terrain-equipe.tsx), et le choix de
+   sa formation (choisir-formation.tsx) : le jaune et le noir de sa carte. */
+.te, .mini-terrain { --j: #ffe13a; --n: #0b0b0c; }
+.te { --fond: var(--j); --trait: var(--n); position: relative; container-type: inline-size; width: 100%; aspect-ratio: 100 / 134; border-radius: 22px; background: var(--fond); color: var(--trait); user-select: none; -webkit-user-select: none; }
+.te[data-camp="Blancs"] { --fond: var(--n); --trait: var(--j); }
+.te__sol { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }
+.te__sol path { fill: none; stroke: currentColor; stroke-width: 0.5; stroke-linejoin: round; }
+.te__bande { fill: #000; opacity: 0.045; }
+.te[data-camp="Blancs"] .te__bande { fill: #fff; opacity: 0.055; }
+
+/* Une place du terrain : la carte debout, son poste au-dessus, son nom dessous. */
+.te__place { position: absolute; display: grid; justify-items: center; transform: translate(-50%, -50%) scale(var(--loin, 1)); touch-action: manipulation; -webkit-touch-callout: none; transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.25, 1), left 0.28s cubic-bezier(0.2, 0.85, 0.25, 1), top 0.28s cubic-bezier(0.2, 0.85, 0.25, 1); }
+.te__place img, .te__assise img, .te__arbitre img { pointer-events: none; }
+.te__vide { border: 1.5px dashed currentColor; border-radius: 9%; background: rgba(255, 225, 58, 0.72); }
+.te[data-camp="Blancs"] .te__vide { background: rgba(11, 11, 12, 0.72); }
+.te__invite { display: grid; place-items: center; border-radius: 9%; background: #2a2b2f; color: rgba(255, 255, 255, 0.5); font-family: var(--font-anton); line-height: 1; }
+.te__role { position: absolute; top: -9px; display: flex; align-items: center; gap: 3px; height: 1.7em; padding: 0 0.6em; border-radius: 99px; background: var(--trait); color: var(--fond); font-size: clamp(10px, 2.8cqw, 13px); font-weight: 800; line-height: 1; letter-spacing: 0.01em; }
+/* À son poste : plein, vert. Voisin : à moitié, orange. Ailleurs : vide, rouge. */
+.te__role[data-accord]::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--a); }
+/* Des pixels entiers : un rond d'une fraction de pixel se voit ovale. */
+@container (min-width: 440px) { .te__role[data-accord]::after { width: 9px; height: 9px; } }
+.te__role[data-accord="2"] { --a: #2fc26a; }
+.te__role[data-accord="1"] { --a: #ff9b2f; }
+.te__role[data-accord="0"] { --a: #ff5a4f; }
+.te__role[data-accord="2"]::after { background: var(--a); }
+.te__role[data-accord="1"]::after { background: linear-gradient(90deg, var(--a) 50%, transparent 50%); }
+.te[data-camp="Blancs"] .te__role[data-accord="2"] { --a: #0f8a43; }
+.te[data-camp="Blancs"] .te__role[data-accord="1"] { --a: #c25700; }
+.te[data-camp="Blancs"] .te__role[data-accord="0"] { --a: #c81e14; }
+.te__nom { max-width: 21cqw; margin-top: 2px; padding: 0 4px; border-radius: 5px; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(11px, 3cqw, 14px); font-weight: 700; line-height: 1.27; }
+.te__brassard { position: absolute; top: 12px; right: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
+
+/* Choisie, ou sous la carte tenue. */
+.te__place::before, .te__assise::before { content: ""; position: absolute; inset: -5px -5px 11px; border: 3px solid currentColor; border-radius: 12px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+/* Une place libre n'a pas de nom dessous. */
+.te__place:not([data-nom])::before { bottom: -5px; }
+.te__assise::before { inset: -4px 0 14px; border-radius: 15px; border-width: 2.5px; }
+.te__place[data-choisie]::before, .te__place[data-survol]::before, .te__assise[data-choisie]::before, .te__assise[data-survol]::before { opacity: 1; }
+.te__place[data-choisie], .te__place[data-survol] { z-index: 3; transform: translate(-50%, -50%) scale(calc(var(--loin, 1) * 1.08)); }
+.te__place[data-tenu] > :first-child, .te__assise[data-tenu] > :first-child { opacity: 0.25; }
+
+/* La note de l'équipe et celle de ses lignes, dans les coins libres à côté du but. */
+.te__force { position: absolute; left: 12px; bottom: 8px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
+.te__lignes { position: absolute; right: 13px; bottom: 11px; display: grid; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; }
+.te__lignes b { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Le coach, le banc, l'arbitre. */
+.te__banc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 8px; padding-top: 12px; }
+.te__assise { position: relative; display: grid; justify-items: center; gap: 3px; touch-action: manipulation; -webkit-touch-callout: none; }
+.te__assise .te__nom { max-width: 100%; margin: 0; padding: 0 1px; background: none; color: var(--muted-foreground); font-size: 10.5px; }
+.te__assise[data-nom] .te__nom { color: var(--foreground); }
+.te__assise .te__libre { display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px dashed rgba(128, 128, 120, 0.7); border-radius: 24%; font: 400 20px/1 var(--font-anton); }
+.te__assise .te__brassard { top: -6px; right: -2px; }
+.te__assise--arbitre .te__libre { border: 0; background: var(--foreground); color: var(--background); }
+
+/* Les deux terrains côte à côte : les notes se comparent entre eux, et l'arbitre y a sa place. */
+@media (min-width: 1280px) {
+  .te__force, .te__lignes, .te__assise--arbitre { display: none; }
+  .te__banc { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* Sur ordinateur, l'arbitre entre les deux équipes (composer-onze.tsx). */
+.te__arbitre { touch-action: manipulation; -webkit-touch-callout: none; border-radius: 14px; outline: 2.5px solid transparent; outline-offset: 4px; }
+.te__arbitre[data-choisie], .te__arbitre[data-survol] { outline-color: currentColor; }
+
+/* Le terrain d'une formation, en petit : onze points. */
+.mini-terrain { display: block; width: 100%; aspect-ratio: 100 / 118; border-radius: 14px; background: var(--j); color: var(--n); }
+.mini-terrain[data-camp="Blancs"] { background: var(--n); color: var(--j); }
+
+@media (prefers-reduced-motion: reduce) {
+  .te__place { transition: none; }
+}

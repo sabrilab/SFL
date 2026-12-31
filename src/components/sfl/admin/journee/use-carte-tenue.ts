@@ -7,8 +7,9 @@
 //
 // Un appui long décroche la carte ; à la souris, tirer suffit. Dans `racine`,
 // tout ce qui porte data-nom se prend, tout ce qui porte data-place reçoit.
-// Entre deux places, ou sur les barres du bas, la carte revient d'où elle
-// vient ; hors du terrain (data-terrain), elle le quitte.
+// Sur la réserve (data-reserve), la carte quitte le terrain ; partout ailleurs,
+// elle revient d'où elle vient. Au-dessus de l'onglet d'une équipe
+// (data-equipe), son terrain passe devant.
 //
 // iOS : le touchmove est refusé tant qu'une carte est tenue (écouteur non
 // passif, posé d'avance), le menu de l'image aussi. Près des bords, la page
@@ -16,34 +17,31 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { haptique } from "@/lib/sfl/haptique";
+import type { Camp } from "@/lib/sfl/maillots";
 
 const APPUI_MS = 240;
 /** Au-delà, avant l'appui long : c'est un défilement. */
 const JEU_PX = 9;
+/** La bande du haut, et celle au-dessus de la barre du bas, où la page défile sous la carte. */
 const BORD_HAUT_PX = 110;
-const BORD_BAS_PX = 190;
+const BORD_BAS_PX = 60;
 
 export interface CarteTenue {
   nom: string;
   x: number;
   y: number;
-  /** La place dessous ; null entre deux, "" hors du terrain. */
+  /** La place dessous ; "" sur la réserve, null ailleurs. */
   place: string | null;
 }
 
-function placeSous(x: number, y: number): string | null {
-  // Le geste du moment et la barre admin flottent au-dessus du terrain.
-  const barres = document.querySelector(".publier-admin")?.getBoundingClientRect();
-  if (barres?.height && y > barres.top) return null;
-  const dessous = document.elementFromPoint(x, y);
-  return dessous?.closest<HTMLElement>("[data-place]")?.dataset.place ?? (dessous?.closest("[data-terrain]") ? null : "");
-}
-
-export function useCarteTenue(racine: RefObject<HTMLElement | null>, onLacher: (nom: string, place: string) => void): CarteTenue | null {
+export function useCarteTenue(
+  racine: RefObject<HTMLElement | null>,
+  { onLacher, onEquipe }: { onLacher: (nom: string, place: string) => void; onEquipe: (camp: Camp) => void },
+): CarteTenue | null {
   const [tenue, setTenue] = useState<CarteTenue | null>(null);
-  const geste = useRef(onLacher);
+  const gestes = useRef({ onLacher, onEquipe });
   useEffect(() => {
-    geste.current = onLacher;
+    gestes.current = { onLacher, onEquipe };
   });
 
   useEffect(() => {
@@ -56,7 +54,10 @@ export function useCarteTenue(racine: RefObject<HTMLElement | null>, onLacher: (
 
     const suivre = (x: number, y: number) => {
       if (!carte) return;
-      const place = placeSous(x, y);
+      const dessous = document.elementFromPoint(x, y);
+      const equipe = dessous?.closest<HTMLElement>("[data-equipe]")?.dataset.equipe;
+      if (equipe) gestes.current.onEquipe(equipe as Camp);
+      const place = dessous?.closest<HTMLElement>("[data-place]")?.dataset.place ?? (dessous?.closest("[data-reserve]") ? "" : null);
       if (place && place !== carte.place) haptique.choix();
       carte = { ...carte, x, y, place };
       setTenue(carte);
@@ -67,10 +68,13 @@ export function useCarteTenue(racine: RefObject<HTMLElement | null>, onLacher: (
       carte = { nom, x, y, place: null };
       haptique.ajout();
       suivre(x, y);
+      // La réserve posée en bas de l'écran (au téléphone) : on défile juste au-dessus d'elle, pas dessus.
+      const reserve = el.querySelector("[data-reserve]");
+      const posee = reserve && getComputedStyle(reserve).position === "fixed" ? reserve : null;
       const pas = () => {
         if (!carte) return;
-        const bas = window.innerHeight - BORD_BAS_PX;
-        const trop = carte.place ? 0 : carte.y < BORD_HAUT_PX ? carte.y - BORD_HAUT_PX : Math.max(0, carte.y - bas);
+        const fin = posee ? posee.getBoundingClientRect().top : window.innerHeight;
+        const trop = carte.place ? 0 : carte.y < BORD_HAUT_PX ? carte.y - BORD_HAUT_PX : carte.y < fin ? Math.max(0, carte.y - fin + BORD_BAS_PX) : 0;
         if (trop) {
           document.getElementById("app-scroll")?.scrollBy(0, Math.sign(trop) * Math.min(10, 2 + Math.abs(trop) / 8));
           suivre(carte.x, carte.y);
@@ -90,7 +94,7 @@ export function useCarteTenue(racine: RefObject<HTMLElement | null>, onLacher: (
       // Le clic qui suit le lâcher n'est pas un toucher.
       glisse = true;
       window.setTimeout(() => (glisse = false), 60);
-      if (poser && place != null) geste.current(nom, place);
+      if (poser && place != null) gestes.current.onLacher(nom, place);
     };
 
     const appuyer = (e: PointerEvent) => {
