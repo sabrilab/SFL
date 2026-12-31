@@ -2501,6 +2501,8 @@ vues du bassin, de 0,16 s avant le contact à 0,3 s après :
 
 Le dessin seul change : la simulation, donc le jeu, est la même. Deux captures seulement servent de modèle : ce sont des ordres de grandeur, pas une norme.
 
+- **Le banc** : « Passes et frappes : les bras et les épaules avec la jambe » (`npx tsx tools/jeu-banc-anim.ts --figures`). L'ancien jeu y échoue.
+
 ## Un contrôle avec tout le corps, un demi-tour qui ne casse plus le dos (31/12/2026)
 
 Même méthode que pour la passe : le jeu mesuré contre une vraie réception filmée. Le bassin (0,95 m, puis six centimètres plus bas) et le buste (16 à 19°) y
@@ -2524,7 +2526,28 @@ Deux contrôles de plus (`tools/jeu-banc-anim.ts --controles`) : « un bras deva
 demi-tours lancés ; la version d'avant les rate tous les deux. Le dessin seul change. Une seule réception filmée sert de modèle, presque à l'arrêt : un ordre de
 grandeur, pas une norme.
 
-- **Le banc** : « Passes et frappes : les bras et les épaules avec la jambe » (`npx tsx tools/jeu-banc-anim.ts --figures`). L'ancien jeu y échoue.
+## La foulée, celle de vrais coureurs (31/12/2026)
+
+Le talon montait trop haut dès le petit trot. Ce n'était pas le calcul des jambes : nos captures de trot et d'allure moyenne sont celles d'un coureur sur tapis, qui jette
+ses talons derrière lui comme en plein sprint. Mesuré de la même façon, de sa propre hanche, sur 24 vraies foulées filmées (une dizaine de captures) :
+
+| en trottinant tout droit | de vrais coureurs | avant | maintenant |
+|---|---|---|---|
+| la cheville au plus haut, sous la hanche, de 2 à 3,8 m/s | 40 à 49 cm | 41, 36, puis 31 cm | 47, 46, puis 42 cm |
+| le genou au plus plié | 98 à 111° | 103, 113, puis 122° | 101, 104, puis 110° |
+| le pied au plus loin derrière | 40 à 49 cm | 51 à 60 cm | 38 à 45 cm |
+| où il se pose, devant la hanche | 13 à 19 cm | 12 à 14 cm | 12 à 18 cm |
+
+- **Le chemin du pied en l'air** (`FOULEE`, `fouler`, `rendu/jambes.js`), de 2 à 5,5 m/s environ, quand il court devant lui et sans geste : il quitte l'herbe à la vitesse
+  de l'herbe, monte vite, passe sous la hanche aux trois cinquièmes du pas, va devant, et revient chercher l'herbe à sa vitesse. Sa hauteur se compte de la HANCHE,
+  pas du sol : c'est elle qui fait le pli du genou. La cheville aussi : elle pendait de 15 à 25° de trop. Marcher, sprinter, se déplacer de côté, freiner : rien ne change.
+- **Au démarrage**, le pied se posait presque sous le corps (2 cm devant) : de vrais coureurs qui accélèrent se posent à peine moins loin, c'est leur buste qui se penche
+  (`EQUILIBRE.pose.pousse`, `rendu/elan.js`). Il se pose 11 à 16 cm devant.
+- **Le pied n'hésite plus avant de se poser** : la jambe, trop courte pour sa place, le ramenait de 19 à 8 cm devant la hanche, puis il repartait. La borne (`arriver`) se
+  prend maintenant avant l'élan, et le bassin est 1,4 cm plus bas au trot (`HAUSSE`, `rendu/animateur.js`) : celui de vrais coureurs l'est de 2 à 4.
+- **Le banc** : « La foulée : celle de vrais coureurs filmés » (`npx tsx tools/jeu-banc-anim.ts --foulee`, `BANC_DETAIL=1` pour le détail par vitesse). L'ancien jeu y échoue.
+
+Le dessin seul change, pas la partie. Le gardien passe par le même code quand il trottine. Les captures ne servent qu'à mesurer : seuls quelques nombres ronds sont dans le code.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
