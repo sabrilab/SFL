@@ -1054,7 +1054,9 @@ export function creerJambes(perso) {
       }
       v4.copy(P.out);
       if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx, dt); degager(P, ctx, C, y0, 0, true); }
-      else { degagerTibia(P, ctx, dt); if (FG || !(P.ge && P.ge.oui)) degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); } // (hors d'une fiche, unGeste l'a déjà sorti de la balle)
+      // (hors d'une fiche, si unGeste a déjà sorti ce pied de la balle cette image-ci, on ne fait que rattraper ce que l'élan aurait remis
+      // dedans : le même côté, sans retourner, dt 0)
+      else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, FG || !(P.ge && P.ge.oui) ? dt : 0); }
       // (30/12) planté dans l'herbe, il ne s'écarte pas plus vite que PAS.ecarte : une passe à 11 m/s qui lui filait entre les jambes le faisait sauter
       // de 18 cm pour une seule image, et revenir ; le genou claquait. Si vite passée, elle ne se voit pas dans la chaussure
       v2.copy(P.out).sub(v4); P.ecarte ??= V();
