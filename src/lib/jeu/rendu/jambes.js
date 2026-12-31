@@ -147,9 +147,9 @@ export function partAuSol(v) {
 /**
  * De combien (m) un pied se pose devant sa hanche, à la vitesse s, en poussant de a m/s² : loin en course, sous le corps au départ. (26/12)
  * En marchant aussi, 25 cm : posé à 14, il repartait trop tôt, l'autre se posait trop tôt à son tour, et les pas ne revenaient plus dans
- * le rythme du corps.
+ * le rythme du corps. (31/12, lot 66) Et 4 cm plus loin en trottinant, comme de vrais coureurs filmés : la cuisse à 36° devant lui quand le pied touche l'herbe.
  */
-export const devantPose = (s, a) => (s < 4 ? 0.08 + 0.045 * s + 0.125 * clamp(s / 1.1, 0, 1) * clamp((2.6 - s) / 1.2, 0, 1) : 0.26 + 0.02 * (s - 4)) - 0.02 * Math.max(0, a);
+export const devantPose = (s, a) => (s < 4 ? 0.08 + 0.045 * s + 0.125 * clamp(s / 1.1, 0, 1) * clamp((2.6 - s) / 1.2, 0, 1) : 0.26 + 0.02 * (s - 4)) + 0.04 * clamp((s - 1.9) / 0.8, 0, 1) * clamp((6.5 - s) / 1.5, 0, 1) - 0.02 * Math.max(0, a);
 
 /**
  * (22/12, au soir) La hauteur (m) où un pied en l'air passe au moins à côté de l'autre : au ras de l'herbe quand on marche, à mi-tibia
@@ -178,6 +178,25 @@ export const MARCHEUR = { de: [0.3, 0.8], a: [1.8, 2.1], genou: 15 * DEG, derrie
  *   jambe qui emporte le pied, qui ne peut pas rester en arrière et la retendre
  */
 export const COUREUR = { de: [1.8, 2.1], flechi: 36 * DEG, tendu: 17 * DEG, roule: [0.02, 0.28], leve: 68 * DEG, avance: 0.012, emmene: 0.4, vol: 0.04 };
+
+/**
+ * (31/12, lot 66, Bola : « beaucoup plus humaines, beaucoup plus naturelles ») La foulée : le chemin d'un pied en l'air, vu de sa hanche. Nos captures de
+ * trot sont celles d'un coureur sur tapis qui jette ses talons derrière lui : à 3 m/s la cheville montait à 59 cm (de vrais coureurs filmés : 25 à 43), la
+ * jambe traînait un dixième de seconde de trop, revenait en retard, et au démarrage le pied se posait presque sous le corps. Mesuré sur 24
+ * foulées filmées, de 2,4 à 6 m/s : le pied quitte l'herbe à la vitesse de l'herbe, monte vite, passe sous la hanche aux trois cinquièmes du pas, va loin
+ * devant, et revient chercher l'herbe à la vitesse de l'herbe. Où il part, où il se pose : le reste de ce fichier ; entre les deux, ce chemin-là.
+ *   de, a (m/s) : où il court, et où la capture du sprint reprend la main ; cap : il court devant lui, pas de côté (cosinus) ; part, revient : ce que le
+ *   pied a de la vitesse de l'herbe en la quittant, et en la retrouvant ; sous (m) : la cheville au plus haut, de tant sous la hanche en trottinant (le
+ *   genou plié de 100°), et ce que la vitesse lui rend (par (m/s)², au-delà de 2 m/s), au moins ; genou (m) : ce qu'elle doit à sa façon de courir
+ *   (demarche.js) ; monte, descend (part du pas) : quand elle y est, et en combien elle redescend ; suit (s) : il entre dans ce chemin, et en sort, en
+ *   tant de temps ; passe : ce qui reste de `passage` ;
+ *   tend, releve : la cheville, la pointe tendue derrière lui, puis relevée quand le pied passe sous lui (dans la capture il pendait, 15 à 25° de trop) ;
+ *   pied : la part qu'il en prend, de tient[0] à tient[1] du pas
+ */
+export const FOULEE = {
+  de: [1.9, 2.6], a: [5.2, 6.5], cap: [0.6, 0.9], part: 0.78, revient: 0.85, sous: [0.475, 0.019, 0.15], genou: 0.12, monte: 0.38, descend: 0.55, suit: 0.1, passe: 0.6,
+  tend: 23 * DEG, releve: 13 * DEG, pied: 0.8, tient: [0.15, 0.9],
+};
 
 /**
  * (26/12) Les jambes ne se passent plus au travers (2,5 % des images, un tibia dans l'autre ; une sur dix quand il filait de côté). Le trajet
@@ -288,6 +307,7 @@ export function creerJambes(perso) {
       ecarte: V(), part: false, // (31/12 : ce dont le ballon l'écarte, à cette image ; gardé à part de son chemin ou non : rendreEcart)
       eK: 0, eV: 0, eG: 0, eX: 0, eZ: 0, hx: 0, hz: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes ; hx, hz : cet écart, à cette image)
       cote: false, cx: 0, cz: 0, contour: 0, contourV: 0, long: null, vuC: 0, place: { x: 0, z: 0, vx: 0, vz: 0, vu: 0 }, // (le côté par où il contourne l'autre jambe, et de combien : contourner ; sa place au sol, vue de la hanche : placer)
+      kf: 0, fa: 0, fh: 0, ft: 0, fc: 0, fp: 0, hl: 0, // ce qu'il prend du chemin d'une vraie foulée (fouler) ; hl : sa cheville en quittant l'herbe
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, retard: 0, tard: 0, garde: false, finDans: null, dessus: 0, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
       sans: V(), retenu: false, gV: 0, gVu: false, gO: 0, gOv: 0, gR: 0, // le genou retenu (amortirGenou) : la cheville sans lui ; sa vitesse, l'écart, celle de l'écart, le temps pour le rendre
@@ -399,13 +419,34 @@ export function creerJambes(perso) {
    * dessinée repartent de là où on voit le pied : l'écart entre alors dans son chemin.
    */
   function rendreEcart(P) { if (P.part) { P.prec.add(P.ecarte); P.ecarte.set(0, 0, 0); P.part = false; } }
+  /** L'angle du tibia (rad, + le pied devant le genou) d'une jambe dont la cheville est à x devant la hanche et à h dessous. */
+  const tibia = (P, x, h) => { const d = Math.min(Math.hypot(x, h), 0.999 * (P.lc + P.lt)); return Math.atan2(x, h) - Math.acos(clamp((P.lt * P.lt + d * d - P.lc * P.lc) / (2 * P.lt * d), -1, 1)); };
+  /**
+   * (31/12, lot 66) Le pied en l'air suit le chemin d'une vraie foulée (FOULEE), de là où il a quitté l'herbe à là où il se posera (bP, m devant sa hanche).
+   * part : ce qu'il en prend. L'écart avec la capture se garde (fa, fh ; ft : ce dont le tibia tourne, que le pied suit ; fc : où pointe un vrai pied, et fp, ce
+   * qu'il en prend) : un geste qui commence le rend peu à peu.
+   */
+  function fouler(P, part, bP, ctx, dt) {
+    P.kf = P.tAir <= dt ? part : P.kf + clamp(part - P.kf, -dt / FOULEE.suit, dt / FOULEE.suit);
+    if (part > 0) {
+      const F = FOULEE, u = clamp(P.u, 0, 1), v = 1 - u, sT = e.vitesse * Math.max(P.tMin, P.duree), a0 = P.r0.x * e.ux + P.r0.z * e.uz;
+      const a = a0 + (bP - a0) * lisse(u) - F.part * sT * u * v ** 4 + F.revient * sT * u ** 5 * v;
+      const base = P.hl + (P.h - P.hl) * u, sous = Math.max(F.sous[2], F.sous[0] - F.sous[1] * Math.max(0, e.vitesse - 2) ** 2), haut = P.H.y - e.y0 - ((P.lc + P.lt) / 0.784) * sous + F.genou * ((ctx.genou ?? 1) - 1);
+      const y = e.y0 + base + Math.max(0, haut - base) * (u < F.monte ? Math.sin((Math.PI / 2) * (u / F.monte)) : 1 - lisse((u - F.monte) / F.descend));
+      const x = (P.out.x - P.H.x) * e.ux + (P.out.z - P.H.z) * e.uz, h = P.H.y - P.out.y;
+      const t = tibia(P, a, P.H.y - y), r = clamp((u - 0.4) / 0.55, 0, 1);
+      P.fa = a - x; P.fh = y - P.out.y; P.ft = t - tibia(P, x, h);
+      P.fc = F.tend * (1 - lisse((u - 0.12) / 0.4)) - F.releve * 4 * r * (1 - r) - t; P.fp = F.pied * lisse(u / F.tient[0]) * (1 - lisse((u - F.tient[1] + 0.2) / 0.2));
+    }
+    if (P.kf > 0.001) { P.out.x += e.ux * P.fa * P.kf; P.out.z += e.uz * P.fa * P.kf; P.out.y += P.fh * P.kf; }
+  }
   /** Le pied quitte le sol : le pas part de la pose tenue, et rejoint celle du clip. */
   function lever(P, duree, petit) {
     P.sol = false; P.u = 0; P.tAir = 0; P.duree = duree; P.petit = petit; P.pose = 0; P.tot = false; P.cote = false; P.contour = 0; P.tard = 0;
     // (22/12) un pied parti en retard dans la foulée ne traverse pas en deux images : il se pose un peu après elle (il faisait 25 cm
     // par image). Le chemin, vu du bassin : d'où il est jusqu'à sa place devant la hanche
     P.tMin = Math.max(PAS.airMin, 0.07 + Math.hypot(P.out.x - P.H.x - e.ux * e.devant, P.out.z - P.H.z - e.uz * e.devant) / (4.6 + 0.4 * e.vitesse));
-    P.c0.copy(P.out).sub(P.A); (P.de ??= V()).copy(P.out); (P.r0 ??= V()).copy(P.out).sub(P.H);
+    P.c0.copy(P.out).sub(P.A); (P.de ??= V()).copy(P.out); (P.r0 ??= V()).copy(P.out).sub(P.H); P.hl = P.out.y - e.y0;
     lire(P, P.qOut, L); P.dL = angle(L.lacet - P.lc0); P.dT = angle(L.tangage - P.tc0); P.t0 = L.tangage;
     e.dernierPas = P.i;
   }
@@ -435,6 +476,7 @@ export function creerJambes(perso) {
    * ralentit avant d'être droite (PAS.arrive : au-delà de quelle part de sa longueur, sur combien ; à partir d'où dans le pas, sur combien), et ce qui manque se
    * prend à la même hauteur : c'est sa place qui se rapproche du corps, le pied n'arrive ni plus tard, ni en l'air.
    */
+  const finDuPas = (P) => lisse((P.u - PAS.arrive[2]) / PAS.arrive[3]) * (1 - P.wC) * lisse((e.vitesse - 1.6) / 0.9) * (1 - e.marche);
   function arriver(P, part) {
     if (!(part > 0)) return;
     v3.copy(P.out).sub(P.H);
@@ -1008,13 +1050,15 @@ export function creerJambes(perso) {
           P.out.x += (ux * c + D.x - ux * da) * kp; P.out.z += (uz * c + D.z - uz * da) * kp;
           // (31/12, lot 61) où ce pas se poserait, vu du monde : unGeste s'en sert pour finir au bon endroit après la balle
           { const r = (1 - u) * Math.max(P.tMin, P.duree); (P.pl ??= V()).set(P.H.x + ux * s * r + D.x, y0 + EQ.cheville, P.H.z + uz * s * r + D.z); P.plT = r; P.plVu = image; }
+          fouler(P, G || Ga || ctx.suite ? 0 : lisse((s - FOULEE.de[0]) / (FOULEE.de[1] - FOULEE.de[0])) * (1 - lisse((s - FOULEE.a[0]) / (FOULEE.a[1] - FOULEE.a[0]))) * (1 - e.marche) * (1 - P.kF)
+            * lisse((Math.cos(ctx.cap) * uz + Math.sin(ctx.cap) * ux - FOULEE.cap[0]) / (FOULEE.cap[1] - FOULEE.cap[0])), bP, ctx, dt);
           // (29/12) il freine : le pied ne repasse pas derrière lui comme dans une foulée de course ; il va tout droit se reposer devant, au ras de l'herbe
           // (il part et il arrive à la vitesse de l'herbe, −s vue de la hanche : une courbe de Hermite ; sinon la jambe sursaute aux deux bouts)
           if (P.kF > 0.01) {
             const a0 = P.r0.x * ux + P.r0.z * uz, sT = s * Math.max(P.tMin, P.duree), c = (a0 + (bP - a0) * lisse(u) - sT * (EQ.quitteSol * u * (1 - u) * (1 - u) - EQ.revient * u * u * (1 - u)) - (P.out.x - P.H.x) * ux - (P.out.z - P.H.z) * uz) * P.kF;
             P.out.x += ux * c; P.out.z += uz * c; P.out.y += (y0 + P.h + EQ.haut0 * Math.sin(Math.PI * u) - P.out.y) * P.kF;
           }
-        }
+        } else fouler(P, 0, 0, ctx, dt);
         if (ctx.suite) P.out.addScaledVector(ctx.suite, kf); // (22/12, l'arrêt : là où le corps s'arrêtera, pas là où s'arrête la capture)
         if (Ga && !G) pasGlisse(P, Ga, ctx, y0, u);
         if (En && !G && e.bouge) {
@@ -1024,7 +1068,7 @@ export function creerJambes(perso) {
         }
         if (P.petit) P.out.y += ((At ? At.haut : 0.055) + 0.12 * Math.min(0.5, Math.hypot(P.c0.x, P.c0.z))) * 4 * u * (1 - u) * (Ga ? 1 - Ga.k : 1);
         P.lv = P.lc0 + P.dL * (1 - k) + (P.petit && !G && !Ga && !P.veutTouche ? devancer(P, u) : 0);
-        P.tv = P.tc0 + P.dT * (1 - k); P.kR = Math.min(1, P.tAir / 0.08);
+        P.tv = P.tc0 + P.dT * (1 - k) - P.ft * P.kf; P.tv += (P.fc - P.tv) * P.fp * P.kf; P.kR = Math.min(1, P.tAir / 0.08);
         // (22/12, au soir) un pas écourté (« personne ne flotte ») : le pied se redresse en descendant ; il se posait la pointe en bas, à
         // 60°, et les orteils entraient de 4 cm dans l'herbe
         if (!G && !P.veutTouche && u > 0.5) P.tv += (clamp(P.tv, -PAS.pose, PAS.pose) - P.tv) * lisse((u - 0.5) / 0.42);
@@ -1037,7 +1081,7 @@ export function creerJambes(perso) {
         detendre(P, lisse(P.tAir / PAS.detend) * (1 - lisse((u - 0.8) / 0.2)));
         // l'arrivée au sol : la semelle descend jusqu'à l'herbe ; jamais dessous
         const b = bas(P, P.out, P.qOut) - y0, pres = G ? P.pose : lisse((u - 0.62) / 0.38);
-        const garde = 0.026 * Math.min(1, u / 0.12, G ? 1 - pres : (1 - u) / 0.16) + (G || P.petit ? 0 : passage(s, Math.max(P.tMin, P.duree), u) * (Ga ? 1 - 0.65 * Ga.k : 1));
+        const garde = 0.026 * Math.min(1, u / 0.12, G ? 1 - pres : (1 - u) / 0.16) + (G || P.petit ? 0 : passage(s, Math.max(P.tMin, P.duree), u) * (Ga ? 1 - 0.65 * Ga.k : 1) * (1 - (1 - FOULEE.passe) * P.kf));
         let hs = b;
         if (b < garde) { P.out.y += garde - b; hs = garde; }
         else if (pres > 0) { P.out.y -= (b - garde) * pres; hs = b - (b - garde) * pres; }
@@ -1048,6 +1092,9 @@ export function creerJambes(perso) {
           const l = Math.hypot(P.out.x - hx, P.out.z - hz), lm = Math.sqrt(Math.max(0.01, longueur * longueur - vy * vy));
           if (l > lm) { const m = (1 - lm / l) * pres; P.out.x += (hx - P.out.x) * m; P.out.z += (hz - P.out.z) * m; }
         }
+        // (31/12) … et cette place-là est à sa portée avant que le pied y aille (arriver) : reprise seulement après l'élan, la jambe trop courte ramenait le pied
+        // de 19 à 8 cm devant sa hanche, puis il repartait en avant pour se poser. On le voyait hésiter au bout de chaque pas de trot
+        if (!FG && !P.jete && !G && ctx.libre >= 1) arriver(P, finDuPas(P));
         // (la semelle frôle l'herbe en fin de pas : le pied y est, il se plante là, il ne rase pas le sol sur dix centimètres)
         P.rase = !G && !P.petit && e.bouge && u > 0.8 && hs < 0.013 && !P.veutTouche;
         if (En) { const h = auDessus(P, En, P.lv); if (h > 0.01) { P.dessus = h + 0.03; const m = P.dessus - (bas(P, P.out, P.qOut) - y0); if (m > 0) { P.out.y += m; P.rase = false; } } }
@@ -1167,7 +1214,7 @@ export function creerJambes(perso) {
       P.repli = clamp((P.repli ?? 0) + (!FG && !P.sol && P.wC <= 0 && !P.veutTouche && ctx.libre >= 1 ? 1 : -1) * dt / 0.08, 0, 1);
       if (!P.sol) replier(P, P.repli);
       // (31/12) … ni raide jusqu'à l'herbe : la fin du pas d'un coureur (arriver)
-      if (!P.sol && !FG && !P.jete && ctx.libre >= 1 && P.wC < 1) arriver(P, lisse((P.u - PAS.arrive[2]) / PAS.arrive[3]) * (1 - P.wC) * lisse((s - 1.6) / 0.9) * (1 - e.marche));
+      if (!P.sol && !FG && !P.jete && ctx.libre >= 1 && P.wC < 1) arriver(P, finDuPas(P));
     }
     ecarterJambes(FG, dt, ctx);
     if (ctx.coup) cogner(ctx.coup, ctx);

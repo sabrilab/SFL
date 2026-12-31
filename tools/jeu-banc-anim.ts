@@ -24,7 +24,7 @@
 //     le ballon tel qu'il est affiché : pied posé qui ne bouge pas, semelle sur l'herbe, bon côté du pied contre le ballon à l'instant
 //     du contact, ni pied ni tibia dans le ballon, aucun os qui saute.
 //   · (22/12, au soir) la sortie des contrôles de balle : 72 passes, le stick poussé avant, pendant ou après (mesurerSorties) ; (31/12) et ses deux
-//     bras. Le demi-tour en pleine course : le buste (mesurerDemiTour).
+//     bras. Le demi-tour en pleine course : le buste (mesurerDemiTour). La foulée d'un vrai coureur (mesurerFoulee).
 //   · (25/12, à côté de FC Mobile) debout sur ses jambes : la hauteur du bassin et le genou qui porte de ceux qui trottinent, de ceux qui
 //     sont en garde et de ceux qui se replacent en marchant, en matchs IA (mesurerPort).
 //   · (31/12) la balle qui tape un corps, 32 coups : debout et en course, de quatre côtés, à quatre hauteurs (mesurerCoups).
@@ -33,6 +33,7 @@
 //   npx tsx tools/jeu-banc-anim.ts --vite       2 matchs au lieu de 4
 //   npx tsx tools/jeu-banc-anim.ts --figures    les dribbles dessinés seulement (BANC_DETAIL=1 : un par un)
 //   npx tsx tools/jeu-banc-anim.ts --controles  les 72 contrôles de balle et le demi-tour en pleine course seulement (BANC_DETAIL=1 : un par un)
+//   npx tsx tools/jeu-banc-anim.ts --foulee     trottiner tout droit seulement (BANC_DETAIL=1 : par vitesse)
 //   npx tsx tools/jeu-banc-anim.ts --coups      la balle qui tape un corps seulement (BANC_DETAIL=1 : un par un ; BANC_DETAIL='visage, 90°, 5 m/s' : image par image)
 //   npx tsx tools/jeu-banc-anim.ts --chutes     tomber et se relever seulement (BANC_DETAIL=1 : ce qui passe à plus de 3 cm sous l'herbe)
 import fs from 'node:fs';
@@ -68,7 +69,7 @@ const { creerBoucle, avancer, joueurInterpole, balleInterpolee }: Any = Bcl;
 const Crp: Any = Crp0, Cst: Any = Cst0, Fig: Any = Fig0;
 
 const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures'), coupsSeuls = process.argv.includes('--coups'), chutesSeules = process.argv.includes('--chutes'), controlesSeuls = process.argv.includes('--controles');
+const vite = process.argv.includes('--vite'), figuresSeules = process.argv.includes('--figures'), coupsSeuls = process.argv.includes('--coups'), chutesSeules = process.argv.includes('--chutes'), controlesSeuls = process.argv.includes('--controles'), fouleeSeule = process.argv.includes('--foulee');
 chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 
@@ -614,6 +615,40 @@ function mesurerDemiTour() {
 }
 
 /**
+ * (31/12, lot 66) La foulée (rendu/jambes.js, FOULEE) : il trottine tout droit, à quatre allures, six façons de courir. Mesuré de la même façon, de sa
+ * propre hanche, sur 24 vraies foulées filmées : de 2,4 à 4,3 m/s, la cheville passe au plus haut 31 à 49 cm sous la hanche (le genou plié de 98 à 117°),
+ * traîne jusqu'à 49 cm derrière elle et se pose 13 à 19 cm devant. Le jeu, d'après un coureur sur tapis : 36 cm sous la hanche, et 56 cm derrière.
+ */
+function mesurerFoulee() {
+  const dt = 1 / 60, DEG = Math.PI / 180, h = new THREE.Vector3(), g = new THREE.Vector3(), f = new THREE.Vector3(), R: Any[] = [];
+  for (const allure of [0.5, 0.62, 0.75, 0.9]) for (const rang of [1, 2, 3, 4, 5, 6]) {
+    const M: Any = creerMonde({ graine: 77, humains: [true, false], aides: [0, 0], presents: [3, 4, 5] });
+    demarrer(M, { intro: false }); M.controleFixe = [4, null]; const j = M.joueurs[4], B = M.balle;
+    poser(j, 0, 12, Math.PI, -3); poser(M.joueurs[5], 0, -14.4, 0); poser(M.joueurs[3], 7, 13, 0); B.p.x = 8.4; B.p.z = 13; B.v.x = B.v.y = B.v.z = 0; B.possesseur = null; B.recepteur = null;
+    const P = creerPerso(false), A = creerAnimateur(P, { gardien: false, rang, versMonde3: (x: Any, out: Any) => out.set(x.x, x.y ?? 0, x.z) });
+    const cache: Any = {}, I: Any = { x: 0, z: 0, cap: 0 }, bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, V: Any[] = [null, null];
+    for (let i = 0; i < 210; i++) {
+      avancer(bc, dt, () => [{ dx: 0, dz: -1, allure, sprint: 0, stickHumain: 1 }, null], 1, () => { M.evts.length = 0; });
+      balleInterpolee(bc, bI); joueurInterpole(bc, 4, I); P.racine.position.set(I.x, 0, I.z); P.racine.rotation.y = I.cap;
+      const e = etatAnim(M, j, I, porteur(M), bI, cache, 0.11, 0); A.maj(e, dt); P.racine.updateMatrixWorld(true);
+      const v = Math.hypot(j.v.x, j.v.z);
+      for (let n = 0; n < 2; n++) {
+        const c = n ? 'right' : 'left'; P.os[c + 'upleg'].getWorldPosition(h); P.os[c + 'leg'].getWorldPosition(g); P.os[c + 'foot'].getWorldPosition(f);
+        const av = h.z - f.z, sol = A.diag.tenus[n], K = V[n]; // (il court vers −z)
+        if (sol) { if (K && K.t > 0.2 && i > 60 && A.diag.etat === 'loco') R.push({ v, sous: K.sous, traine: K.traine, plie: K.plie, pose: av }); V[n] = null; continue; }
+        const L = (V[n] ??= { t: 0, sous: 9, traine: 0, plie: 0 }); g.sub(h); f.sub(h).sub(g);
+        L.t += dt; L.sous = Math.min(L.sous, -(g.y + f.y)); L.traine = Math.max(L.traine, -av); L.plie = Math.max(L.plie, g.angleTo(f) / DEG);
+      }
+    }
+  }
+  const q = (k: string, a: number, b: number) => quantile(R.filter((r) => r.v >= a && r.v < b).map((r) => r[k]), 0.5), cm = (x: number) => (100 * x).toFixed(0);
+  if (process.env.BANC_DETAIL) for (const [a, b] of [[1.9, 2.6], [2.6, 3.2], [3.2, 3.8], [3.8, 4.6]]) console.log(`  foulée ${a} à ${b} m/s : ${R.filter((r) => r.v >= a && r.v < b).length} pas, ${cm(q('sous', a, b))} cm sous la hanche, genou ${q('plie', a, b).toFixed(0)}°, ${cm(q('traine', a, b))} cm derrière, posé ${cm(q('pose', a, b))} cm devant`);
+  const sous = q('sous', 2.2, 3.8), traine = q('traine', 2.2, 4.6), plie = q('plie', 2.2, 3.8), pose = q('pose', 2.2, 4.6);
+  verifier('La foulée : celle de vrais coureurs filmés', R.length > 80 && sous > 0.38 && sous < 0.5 && traine < 0.53 && plie > 92 && plie < 113 && pose > 0.11 && pose < 0.22,
+    `${R.length} pas ; la cheville au plus haut ${cm(sous)} cm sous la hanche (vrais : 31 à 49), le genou plié de ${plie.toFixed(0)}° (98 à 117), le pied ${cm(traine)} cm derrière au plus (49), posé ${cm(pose)} cm devant (13 à 19)`);
+}
+
+/**
  * (31/12) La balle le tape (sim/corps.js, taper ; rendu/encaisse.js) : debout et en pleine course, des quatre côtés, dans une jambe, au ventre, aux épaules, au
  * visage. À côté du même moment sans elle : il réagit, il ne regarde pas le ciel, aucun os ne saute, et une seconde après il n'en reste rien.
  */
@@ -696,7 +731,7 @@ function mesurerChutes() {
   verifier('Il tombe et se relève : aucun os qui saute', T.saut < 40, `au plus ${T.saut.toFixed(0)}° en 1/60 s (${T.ouSaut} ; 40 au plus)`);
 }
 
-if (!figuresSeules && !coupsSeuls && !chutesSeules && !controlesSeuls) {
+if (!figuresSeules && !coupsSeuls && !chutesSeules && !controlesSeuls && !fouleeSeule) {
 // 1) des matchs IA contre IA (24/12 : quatre, et d'autres tant qu'aucun buteur n'a fêté le sien ; tout tenait au hasard d'un but en une minute)
 for (let g = 1; g <= (vite ? 2 : 4) || (g <= 10 && !vus.has('fete')); g++) {
   const M: Any = creerMonde({ graine: 30 + g, duree: 60, humains: [false, false], aides: [0, 0] });
@@ -827,7 +862,8 @@ verifier('Coups reçus et bassin', cocs > 5 && bassinMax <= 0.15, `${cocs} chocs
 
 }
 if (controlesSeuls) { mesurerSorties(); mesurerDemiTour(); process.exit(echecs ? 1 : 0); }
-if (!coupsSeuls && !chutesSeules) { mesurerFigures(); mesurerTirs(); mesurerSorties(); mesurerDemiTour(); }
+if (fouleeSeule) { mesurerFoulee(); process.exit(echecs ? 1 : 0); }
+if (!coupsSeuls && !chutesSeules) { mesurerFigures(); mesurerTirs(); mesurerSorties(); mesurerDemiTour(); mesurerFoulee(); }
 if (!chutesSeules) mesurerCoups();
 if (!coupsSeuls) mesurerChutes();
 

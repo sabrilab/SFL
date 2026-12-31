@@ -77,7 +77,9 @@ const LOCO = ['pret', 'repos', 'marche', 'trot', 'allure', 'run', 'sprint', 'sta
 const ATTENTES = new Set(['idle', 'k_idle', 'pret', 'repos']);
 // (25/12, à côté de FC Mobile) ce que chaque capture garde de trop bas (m) : le bassin d'un homme qui se déplace sans forcer est à 1 ou 2 cm
 // d'une jambe tendue ; 5 cm plus bas, son genou plie de 41° et il court « assis »
-const HAUSSE = { marche: 0.012, start: 0.02, drib: 0.012, run: 0.014, sprint: 0.014, recule: 0.012, back: 0.032, strafe_l: 0.018 };
+// (31/12, lot 66) … sauf au trot : là, le bassin de vrais coureurs filmés est 2 à 4 cm plus bas que le nôtre. Trop haut, la jambe arrivait au bout de sa longueur
+// avant l'herbe et le pied revenait se poser sous lui ; 1,4 cm de moins, et il se pose devant sa hanche, comme eux
+const HAUSSE = { marche: 0.012, trot: -0.014, allure: -0.014, start: 0.02, drib: 0.012, run: 0.014, sprint: 0.014, recule: 0.012, back: 0.032, strafe_l: 0.018 };
 const bande = (x, a, b) => { const u = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a); return u * u * (3 - 2 * u); };
 // les gestes dont le corps quitte ses appuis (au sol, en l'air, en fête) : les jambes suivent la capture
 const YEUX_LIBRES = new Set(['loco', 'pivot', 'arret', 'frein']); // (là, la capture ne dit rien de la tête : elle est à ses yeux)
@@ -671,7 +673,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   let total = 0;
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
-  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), eq: new THREE.Vector3(), eqK: 0, dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
+  const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, genou: allure?.D.genou ?? 1, a: new THREE.Vector3(), eq: new THREE.Vector3(), eqK: 0, dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
   const coupMonde = { t0: 0, age: 0, f: 0, d: new THREE.Vector3() };
   const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', vif: false, b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
   const appuisGeste = {

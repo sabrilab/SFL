@@ -94,7 +94,8 @@ export const penche = (a, demi = 0) => { const P = PROFOND, l = P.libre + (P.dem
  */
 export const EQUILIBRE = {
   haut: 0.95, pivot: 0.85, tient: 0.85,
-  pose: { pousse: 0.5, frein: 1.15, cote: 0.85 }, max: { pousse: 0.3, frein: 0.46, cote: 0.42 },
+  // ((31/12, lot 66) pousse : 0,5 avant. De vrais coureurs filmés qui accélèrent se posent presque aussi loin devant que les autres, 1 cm de moins par m/s² ; c'est leur corps qui se penche)
+  pose: { pousse: 0.28, frein: 1.15, cote: 0.85 }, max: { pousse: 0.3, frein: 0.46, cote: 0.42 },
   quitte: 1.25, tot: 0.64, vol: 0.05, haut0: 0.065, talon: -9 * DEG, debut: [0.8, 3],
   vers: [0.12, 0.83], suit: 20, place: 22, quitteSol: 0.6, revient: 0.8, tendue: 0.975, cheville: 0.1,
   assis: [0.6, 6, 0.15], pousse: 0.85,
