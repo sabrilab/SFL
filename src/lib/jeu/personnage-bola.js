@@ -1161,6 +1161,15 @@ function creuserOreille(tete) {
     I.forEach((i, a) => { let m = 0; for (let b = 0; b < I.length; b++) { const d = Math.hypot(t[b] - t[a], y[b] - y[a]); if (d < 0.015) m = Math.max(m, (h[b] - h[a]) * (1 - (d / 0.015) ** 4)); } L[i] = lisse(m, 0.0010, 0.0075) * lisse(0.88 * s * N.getX(i) + 0.47 * N.getZ(i), -0.35, 0.15); }); });
   tete.setAttribute('aLis', new THREE.BufferAttribute(L, 1)); return tete;
 }
+/** (31/12, à côté de l'image : « un nez mou ») Le pli de l'aile, la narine, le dessous du nez : à quel point chaque point voit la peau d'en face plutôt que le ciel (0 à découvert, 1 au fond du pli). Rangé dans aLis. */
+function creuserNez(tete) {
+  const P = tete.attributes.position, Q = tete.attributes.aRepos, N = tete.attributes.normal, L = tete.attributes.aLis.array, I = [], R = 0.013;
+  for (let i = 0; i < P.count; i++) if (Math.abs(Q.getX(i)) < 0.034 && Q.getY(i) > 0.034 && Q.getY(i) < 0.070 && Q.getZ(i) > 0.066) I.push(i);
+  for (const i of I) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = N.getX(i), b = N.getY(i), c = N.getZ(i); let s = 0, w = 0;
+    for (const j of I) { const u = P.getX(j) - x, v = P.getY(j) - y, t = P.getZ(j) - z, d = Math.sqrt(u * u + v * v + t * t); if (d > R || d < 0.0008) continue; const f = 1 - d / R; w += f; s += f * Math.max(0, (u * a + v * b + t * c) / d); }
+    if (w) L[i] = lisse(s / w, 0.09, 0.32); }
+  return tete;
+}
 function tendreJoue(g) {
   const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
   for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
@@ -1201,7 +1210,7 @@ export function teteStudio(base, A) {
     })();
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0, A.cheveux === 'boucle' ? 0 : 0.62 /* (30/12, le jury) ses boucles descendent jusqu'à l'oreille */)); };
-    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => creuserOreille(meches ? lisiere(g, meches) : g);
+    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => creuserNez(creuserOreille(meches ? lisiere(g, meches) : g));
     return {
       tete: bord(tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } t(p); }))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
       poils: souder([poser(base.cils, (p) => { effiler(p); t(p); }), ...(meches ? [meches] : []), ...((!A.photo || A.photo.autreBarbe) && VOLUMES.has(A.barbe) ? [barbu(poser(base[A.barbe], (p) => { rentrerBarbe(p); t(p); }))] : [])]),
