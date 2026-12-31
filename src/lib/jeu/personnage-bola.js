@@ -91,6 +91,7 @@ function moule(forme, globe) {
       const c = p[0] < 0 ? -1 : 1, plus = (e, k) => (k * e) / (1 + Math.abs(e) / 0.013), bord = 0.75 * lisse(Math.abs(p[0]), 0.030, 0.062) * lisse(0.135 - p[1], 0, 0.045);
       d[0] += c * bord * plus(c * d[0] - 0.0022 * lisse(0.085 - p[1], 0, 0.03), 0.15); d[1] += lisse(0.030 - p[1], 0, 0.040) * plus(d[1] + 0.003, 0.35); } p[0] += d[0] * (0.35 + 0.65 * av); p[1] += d[1] * lisse(p[2], -0.03, 0.05); p[2] += d[2] * lisse(p[2], 0.0, 0.06); appuyer(p, Xa, Ya, Za, sa); };
 }
+const BARBE_COURTE = 0.0060; // de combien le bas de la barbe remonte (m)
 const EPAIS = { pleine: 0.0080, courte: 0.0030, bouc: 0.0025 };
 /**
  * (23/12, passe 8) Les plans du visage, comme sur ses images : pommette en avant, joue creusée dessous, arcade et orbite, arête du nez,
@@ -1091,6 +1092,7 @@ function traitsStudio(A, globe = false) {
     if (touffe) { const X = Math.abs(p[0]), t = 0.8 * touffe * lisse(0.046 - p[1], 0, 0.030) * (0.30 * lisse(p[2], 0.0, 0.030) + 0.70 * lisse(p[2], 0.035, 0.080)) * lisse(p[1], -0.055, -0.020) * (1 - Math.exp(-((X / 0.026) ** 2 + ((p[1] - 0.0245) / 0.014) ** 2)));
       const nx = p[0] * 1.1, nz = p[2] - 0.035, ny = (p[1] - 0.020) * 0.9, L = Math.hypot(nx, ny, nz) || 1; p[0] += 0.4 * (t * nx) / L; p[1] += (t * ny) / L; p[2] += (t * nz) / L; }
     if (touffe) { const X = Math.abs(p[0]), k = lisse(0.006 - p[1], 0, 0.040) * lisse(p[1], -0.060, -0.036) * lisse(p[2], 0.010, 0.050) * lisse(X, 0.004, 0.024); if (k) { p[0] *= 1 - 0.09 * k; p[1] += 0.0018 * k * lisse(X, 0.010, 0.032); } } // (30/12, les juges : « un menton de barbe carré ») le bas de la barbe s'arrondit
+    if (touffe) { const k = lisse(0.004 - p[1], 0, 0.040) * lisse(p[1], -0.090, -0.045) * lisse(p[2], 0.015, 0.055); p[1] += BARBE_COURTE * k; } // (31/12, les juges : « un menton de barbe trop long de 15 % »)
     if (!globe) { const X = Math.abs(p[0]), k = lisse(0.012 - p[1], 0, 0.040) * lisse(p[1], -0.100, -0.045) * lisse(p[2], -0.010, 0.050) * lisse(X, 0.004, 0.026); if (k) { const r = touffe ? 0.5 : 1; p[0] *= 1 - MENTON_ROND[0] * r * k; p[1] += MENTON_ROND[1] * r * k * lisse(X, 0.012, 0.034); } } // (30/12, les trois juges : « un menton trop large, plat et carré ») les coins du menton remontent et rentrent : il finit en arrondi
     mien?.(p);
     { const X = Math.abs(p[0]), k = Math.exp(-((X / 0.047) ** 4) - ((p[1] - 0.0245) / 0.0200) ** 4) * lisse(p[2], 0.040, 0.075); if (k) { const u = Math.min(1.2, X / 0.028); { const d = serre * k * X; p[2] += SUIVRE * d * lisse(X, 0.012, 0.058); } p[0] *= 1 - serre * k; p[1] += k * ((COIN_BOUCHE - 0.0022 * poilu) * u * u * (1 - 0.35 * u) - (0.13 + 0.09 * poilu) * (p[1] - 0.0245)); p[2] -= 0.0022 * k * u * u; } } // (29/12, les trois juges) la bouche moins large, les lèvres moins épaisses, les coins relevés et rentrés
