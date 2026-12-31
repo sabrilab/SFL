@@ -279,9 +279,9 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
     return lames(nom, t, L[0], L[1:], garde)
 def frise(t, n=8200, graine=23):
     """De grandes boucles en volume, qui débordent un peu des tempes et retombent sur le front."""
-    f = lambda x, y, z: (.0110 + .0050 * lisse(y, .172, .195)) * (1 - .66 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .100, .134)
+    f = lambda x, y, z: (.0142 + .0056 * lisse(y, .172, .195)) * (1 - .56 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .100, .134)
     bas = lambda J: max(.106 + .010 * float(lisse(-J[2], .015, .040)), (float(ligne(J[0], J[2])) - (.0100 + .0060 * math.sin(J[0] * 170 + .6)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
-    return houle('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, bas, .72)
+    return houle('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, bas, .57)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
