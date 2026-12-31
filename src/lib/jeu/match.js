@@ -2005,6 +2005,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     [cw, ch, W, H] = dims();
     renderer.setSize(W, H, false);
     pl.image.setSize(W, H);
+    pl.image.affiner?.(NET.actif && !NET.palier); // (à l'accueil : les bords du joueur lissés)
     camera.aspect = cw / ch;
     camera.fov = cw > ch ? 34 : 60;
     camera.updateProjectionMatrix();
