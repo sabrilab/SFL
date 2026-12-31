@@ -33,6 +33,9 @@ const clamp = THREE.MathUtils.clamp;
 // ─────────────────────────── les ombres de contact ───────────────────────────
 const PROJ = [{ x: -14, z: 0, h: 15.6 }, { x: 14, z: 0, h: 15.6 }]; // les deux projecteurs du portique (repère du jeu)
 
+/** (31/12) La part de la tache du bassin qui tient au pied posé ; ce qu'elle perd quand les deux sont en l'air. Un pied levé : 0, au sol ; 1, à 36 cm. */
+const APPUI = 0.6, VOL = 0.35, leve = (p) => clamp((p.y - 0.06) / 0.3, 0, 1);
+
 /** La forme des ombres d'un joueur : lue par le banc (sans three). Écrit dans out [cx, cz, sx, sz, angle, opacité] ×3. */
 export function formeOmbres(h, pg, pd, tete, out) {
   // h : bassin {x,y,z} ; pg, pd : pieds {x,y,z, ax, az (axe du pied)} ; tete : {x,y,z}
@@ -47,12 +50,16 @@ export function formeOmbres(h, pg, pd, tete, out) {
   const long = 1.05 + sol * 1.0, large = 0.78 + sol * 0.05;
   const decal = 0.12 + sol * bl * 0.45;
   const ux = sol > 0.05 && bl > 0.2 ? bx / bl : lx, uz = sol > 0.05 && bl > 0.2 ? bz / bl : lz;
-  out[0] = h.x + ux * decal; out[1] = h.z + uz * decal; out[2] = large * (1 - haut * 0.3); out[3] = long * (1 - haut * 0.3); out[4] = axe;
-  out[5] = 0.78 * (1 - haut * 0.6);
+  // (31/12) debout, elle tient à ce qui touche le sol : il court penché, son bassin à trente ou quarante centimètres de son appui, et la tache,
+  // posée sous le bassin seul, tombait à côté de lui ; on le croyait en l'air. Entre deux appuis, elle revient sous lui et pâlit un peu
+  const wg = 1 - leve(pg), wd = 1 - leve(pd), w = wg + wd, tient = w > 0 ? APPUI * Math.min(1, w) * (1 - sol) : 0;
+  const cx = h.x + (w > 0 ? tient * ((pg.x * wg + pd.x * wd) / w - h.x) : 0), cz = h.z + (w > 0 ? tient * ((pg.z * wg + pd.z * wd) / w - h.z) : 0);
+  out[0] = cx + ux * decal; out[1] = cz + uz * decal; out[2] = large * (1 - haut * 0.3); out[3] = long * (1 - haut * 0.3); out[4] = axe;
+  out[5] = 0.78 * (1 - haut * 0.6) * (1 - VOL * (1 - Math.min(1, w)) * (1 - sol));
   let i = 6;
   for (let q = 0; q < 2; q++) {
     const p = q ? pd : pg;
-    const lev = clamp((p.y - 0.06) / 0.3, 0, 1);
+    const lev = leve(p);
     out[i] = p.x + p.ax * 0.05; out[i + 1] = p.z + p.az * 0.05; out[i + 2] = 0.2; out[i + 3] = 0.36; out[i + 4] = Math.atan2(p.ax, p.az);
     out[i + 5] = 0.9 * (1 - lev) * (1 - sol * 0.7);
     i += 6;

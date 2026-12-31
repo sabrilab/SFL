@@ -10,7 +10,8 @@
 //     (76° au plus), et au-delà de 38° les épaules s'ouvrent un peu pour l'aider.
 //   · La balle dans son dos, en courant : il jette un œil par-dessus l'épaule, puis regarde où il court, puis recommence. Si elle vient à
 //     lui, il ne la lâche plus.
-//   · Il garde les yeux à l'horizontale quand le corps s'incline ; sa démarche (demarche.js) penche sa tête d'un rien.
+//   · Il garde les yeux presque à l'horizontale quand le corps s'incline : la moitié de sa pente dans un virage (31/12 : elle restait droite sur
+//     un corps couché, une tête de pantin ; elan.js, PENTES.tete) ; sa démarche (demarche.js) penche sa tête d'un rien.
 //   · (26/12) La nuque part des épaules, pas de là où il va : un corps qui tourne vite traîne jusqu'à 60° derrière son cap, et la tête,
 //     bornée depuis le cap seul, se retrouvait à 95 ou 119° du buste, dans son dos. Elle ne va plus au-delà de 80° du buste affiché.
 //
@@ -82,9 +83,10 @@ export function creerYeux(perso, graine = 1) {
 
   /**
    * Pose la nuque et la tête sur ce qu'il vise, par-dessus tout ce que le dos a fait. k : 0 (la capture) à 1 ; avant : là où il fait face (monde) ;
-   * penche : ce que la tête garde de l'inclinaison du corps (rad) ; menton : + le menton plus bas (rad).
+   * penche : de combien elle penche sur l'épaule (rad) ; menton : + le menton plus bas (rad) ; flanc : ce qu'elle garde de la pente du corps dans un
+   * virage (rad, autour de là où il fait face : tournée vers la balle, elle penche encore avec lui).
    */
-  function poser(k, avant, penche = 0, menton = 0) {
+  function poser(k, avant, penche = 0, menton = 0, flanc = 0) {
     k *= E.k; if (k < 0.002) return;
     D.obj.getWorldQuaternion(RT).multiply(dT); // (la rotation du thorax depuis la pose de liaison)
     // (vue de ses épaules ; dans son dos, elle reste du côté où elle était)
@@ -92,6 +94,7 @@ export function creerYeux(perso, graine = 1) {
     if (l * E.buste < 0 && Math.abs(l) > 120 * DEG) l += l > 0 ? -TAU : TAU;
     E.buste = l; l = Math.sign(l) * nuque(Math.abs(l));
     RH.setFromAxisAngle(Y, b + l).multiply(q.setFromAxisAngle(X, E.p + menton)).multiply(q.setFromAxisAngle(Z, penche));
+    if (flanc) RH.premultiply(q.setFromAxisAngle(avant, flanc));
     for (const [b, part] of [[N, 0.34], [T, 1]]) {
       b.obj.getWorldQuaternion(q).slerp(qp.copy(RT).slerp(RH, part).multiply(b.wq), k);
       b.obj.quaternion.copy(b.obj.parent.getWorldQuaternion(qp).invert().multiply(q)).normalize();

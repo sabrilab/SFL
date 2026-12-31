@@ -57,14 +57,14 @@ const COUPES = new Set(['engagement', 'corner', 'touche', 'sortieBut', 'installe
 /** Les corps gardés d'une scène à l'autre : les construire coûte plus cher que les animer. */
 const garde: { champ: Any[]; cage: Any[] } = { champ: [], cage: [] };
 /** Joue le monde `m` image par image, les corps des joueurs `qui` ; `voir` après chaque image, `apres` chaque pas de jeu. */
-export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boolean | void, { entrees = null, apres = null, ips = 60 }: { entrees?: Any; apres?: Any; ips?: number } = {}) { // (ips : images par seconde ; un écran à 120, un ralenti)
+export function filmer(m: Any, secondes: number, qui: number[], voir: (v: Vue) => boolean | void, { entrees = null, apres = null, ips = 60, rang = 0 }: { entrees?: Any; apres?: Any; ips?: number; rang?: number } = {}) { // (ips : images par seconde ; un écran à 120, un ralenti)
   let nC = 0, nG = 0;
   const persos = m.joueurs.map((j: Any) => {
     if (j.absent || !qui.includes(j.i)) return null;
     const T = j.gardien ? garde.cage : garde.champ, n = j.gardien ? nG++ : nC++;
     const P = (T[n] ??= creerPerso(j.gardien)); P.mixer.stopAllAction(); P.corps.userData.visage = creerVisage([0.036, 1.654, 0.089]); return P;
   });
-  const anims = persos.map((P: Any, i: number) => P && creerAnimateur(P, { gardien: m.joueurs[i].gardien, versMonde3: (q: Any, o: Any) => o.set(q.x, q.y ?? 0, q.z) }));
+  const anims = persos.map((P: Any, i: number) => P && creerAnimateur(P, { gardien: m.joueurs[i].gardien, rang: rang + i, versMonde3: (q: Any, o: Any) => o.set(q.x, q.y ?? 0, q.z) }));
   const caches: Any[] = m.joueurs.map(() => ({})), etats: Any[] = [], I = m.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), bI = { x: 0, y: 0, z: 0 }, boucle = creerBoucle(m);
   const enjamber = creerEnjamber(), corpsACorps = creerCorpsACorps(), vusE = persos.map((p: Any) => p && { perso: p }), vusC = persos.map((p: Any, i: number) => p && { perso: p, anim: anims[i] }).filter(Boolean);
   for (let k = 0; k < secondes * ips; k++) {

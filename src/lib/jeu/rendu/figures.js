@@ -45,6 +45,7 @@ const PORTEE = 0.43;     // m : du pied posé à sa hanche, vus de dessus, au pl
 const PORTEE_APPUI = 0.38; // m : la même, pour l'appui d'un coup de pied (le genou encore plié : il porte tout le corps)
 const PLI = 0.3;           // m : de la hanche à la cheville, au plus court (le genou plié à 140°)
 const VOL = 0.22;        // s : sans aucun pied au sol plus longtemps que ça, il rebondit sur celui qui vient de partir
+const RATE = 0.35;       // m : de la balle à l'endroit où ce pied la prenait ; plus loin, il l'a manquée (31/12)
 const BAISSE = 0.13;     // m : ce que le bassin rend à une jambe trop courte pour la balle (une fente : jambes.js, PAS.fente)
 
 // ─────────────────────────────────────────── les pieds ────────────────────────────────────────────
@@ -451,7 +452,7 @@ export function creerPiedsFigure(versMonde3) {
       return N;
     }
     const T = S.T, u = Math.max(S.t0, t + 0.004);
-    auContact(Z, P, S, u);
+    auContact(Z, P, S, u); Z.vise = S;
     const dx = Z.dx, dz = Z.dz, ax = v2.x, az = v2.z;
     Z.s0 = 0.125;
     noeudContact(Z, P, S, b, dx, dz, u, N);
@@ -603,7 +604,7 @@ export function creerPiedsFigure(versMonde3) {
           const reste = o.bas(P, P.out, P.qOut) - o.y0;
           if (S.elan) { if (reste > 0.05) { partir(i, dt); piedTir(i, dt); return; } } else if (Z.role < 0 && reste > 0.05 && t < Math.min(S.t0 + 0.06, F.touches[0].t - 0.03)) { Z.pose = t + dt; break; }
         }
-        const N = viserFin(Z, P, S);
+        const dx0 = Z.dx, dz0 = Z.dz, vise = Z.vise === S, N = viserFin(Z, P, S);
         if (S.sol) {
           // il se pose là où la courbe finit (à 12 m/s au plus : un corps retenu ne le fait pas sauter)
           const dx = N.x - P.out.x, dz = N.z - P.out.z, dd = Math.hypot(dx, dz), m = Math.min(1, (12 * dt + 0.02) / (dd || 1));
@@ -611,6 +612,10 @@ export function creerPiedsFigure(versMonde3) {
           o.planter(P, o.y0); Z.mode = 'sol'; Z.pose = t; Z.l0 = N.l;
         } else {
           // au contact : le ballon roule sous la semelle qui le tire, presque pas sous celle qui l'arrête
+          // (31/12) la balle vient d'être touchée : ce que ce choc y change ne se lit plus, le pied reste du côté d'où il arrivait (il sautait de l'autre)
+          if (vise && D.dit !== S.k && !S.T.pince) { Z.dx = dx0; Z.dz = dz0; }
+          // (31/12) elle n'est plus là où il la prenait (un tacle trop tard) : il finit son geste, il ne saute pas jusqu'à elle
+          Z.rate = Math.hypot(o.ballon.x - b.x, o.ballon.z - b.z) > RATE; if (Z.rate) noeudContact(Z, P, S, b, Z.dx, Z.dz, Math.max(S.t0, t + 0.004), Z.fin);
           Z.mode = 'balle'; Z.c0.copy(o.ballon); versMonde3(v.set(fig.v.x, 0, fig.v.z), v); vitesseApres(S.k, v2);
           Z.roule = v2.length() > 0.8 * v.length() ? 0.8 : v.dot(v2) < 0 ? 0.5 : 0.12;
         }
@@ -635,7 +640,7 @@ export function creerPiedsFigure(versMonde3) {
     } else if (Z.mode === 'air') enLAir(Z, P, S, dt);
     else {
       const N = Z.fin;
-      if (D.perdu == null) { b.copy(o.ballon); if (Math.hypot(b.x - P.H.x, b.z - P.H.z) < (F.portee ?? 1.25)) noeudContact(Z, P, S, b, Z.dx, Z.dz, t, N); }
+      if (D.perdu == null && !Z.rate) { b.copy(o.ballon); if (Math.hypot(b.x - P.H.x, b.z - P.H.z) < (F.portee ?? 1.25)) noeudContact(Z, P, S, b, Z.dx, Z.dz, t, N); }
       poser(P, N.x, N.z, N.h, N.l, N.g);
       P.wC = 1;
     }

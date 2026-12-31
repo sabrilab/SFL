@@ -15,6 +15,7 @@
 // (24/12) Les quatre dribbles qu'on s'est choisis (entrees/prises.js) : la même direction donne le même au pouce (Sprint glissé), à
 // la manette (R3 tenu, stick droit) et au clavier (U tenu, I J K L) ; et les 23 de l'écran « Dribbles », joués devant un défenseur.
 // (24/12) Un toucher plus court qu'une image sur Passe, Profondeur ou Tir : la passe part quand même.
+// (31/12) Pris en main pendant que l'ordinateur le faisait reculer, il part en sprint ; deux gestes demandés coup sur coup partent tous les deux.
 //
 // Couvert : zone morte et gâchettes ; marques et ordre des boutons (Xbox, DualSense, DualShock 4 sans mapping, manette
 // inconnue) ; sprint à la gâchette ; passe et frappe à la puissance d'appui ; lobée, profondeur, finesse ; crochet,
@@ -1230,6 +1231,28 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     }
     v.sort((x, y) => x - y);
     verifier('pris en main pendant qu\'il reculait, il part en sprint (31/12)', n >= 20 && !lents.length, `${n} prises en main, ${f2(v[0] ?? 0)} m/s au moins au bout de 1,2 s, ${f2(v[v.length >> 1] ?? 0)} d'ordinaire${lents.length ? `, ${lents.length} au pas : ${lents.slice(0, 4).join(' ; ')}` : ''}`);
+  }
+  // 9. (31/12) deux gestes demandés coup sur coup : le second part toujours, même derrière un geste d'une seconde. (La demande ne vivait que
+  //    0,9 s : derrière un pivot ou un tourniquet, deux appuis rapprochés n'en donnaient souvent qu'un.) Seul, balle au pied, au trot.
+  {
+    let n = 0;
+    const perdus: string[] = [];
+    for (const [A, B] of [['pivot', 'passement'], ['tourniquet', 'croqueta'], ['kangourou', 'passement'], ['rabona', 'passement'], ['derriere', 'croqueta'], ['roulette', 'passement'], ['passement', 'croqueta']]) for (const v of [0, 1.5, 3, 4.5]) for (const dt of [0.06, 0.2]) {
+      const m: Any = creerMonde({ graine: 5, duree: 60, humains: [true, false], aides: [1, 0] });
+      demarrer(m, { intro: false }); m.controleFixe = [4, null]; m.phase = 'jeu'; m.phaseT = 0;
+      for (const q of m.joueurs) { q.v.x = q.v.z = 0; if (q.i !== 4 && !q.gardien) q.absent = true; }
+      const j = m.joueurs[4], b = m.balle, vus: string[] = [], t0 = m.t; let second = false;
+      j.p.x = 0; j.p.z = 6; j.cap = Math.PI; j.v.z = -v; b.p.x = 0; b.p.z = 5.5; b.v.x = b.v.y = 0; b.v.z = -v; Gst.rouler(b); b.possesseur = b.dernier = 4; b.dernierT = m.t; b.garde = null;
+      for (let k = 0; k < 3.6 * 120; k++) {
+        let action: Any = null;
+        if (k === 60) action = { type: 'dribble', nom: A };
+        else if (!second && m.t - t0 > 0.5 + dt) { second = true; action = { type: 'dribble', nom: B }; }
+        pas(m, [{ dx: 0, dz: -1, allure: v / 4.5, sprint: 0, action }, null]); m.evts.length = 0;
+        const nom = j.g?.type === 'figure' ? j.g.donnees.F.nom ?? j.g.donnees.nom ?? j.g.nom : null; if (nom && !vus.includes(nom)) vus.push(nom);
+      }
+      n++; if (vus.length < 2) perdus.push(`${A} puis ${B}, ${dt} s après, à ${v} m/s : ${vus[0] ?? 'rien'} seulement`);
+    }
+    verifier('deux gestes demandés coup sur coup partent tous les deux (31/12)', n === 56 && !perdus.length, `${n - perdus.length} fois sur ${n}${perdus.length ? ` : ${perdus.slice(0, 3).join(' ; ')}` : ''}`);
   }
 }
 console.log(echecs ? `\n${echecs} contrôle(s) en échec` : '\nTout est vert.');

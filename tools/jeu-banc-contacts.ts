@@ -17,6 +17,8 @@
 //   npx tsx tools/jeu-banc-contacts.ts --mesurer       sans critère (pour comparer une ancienne version)
 //   npx tsx tools/jeu-banc-contacts.ts --vives         les passes du tac au tac d'un humain (talon, extérieur, intérieur), que les
 //                                                      matchs de l'IA ne montrent pas : à l'arrêt et en course, tout autour (4 s)
+//   npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6    (31/12) le joueur tenu, lui seul, au pouce simulé (tools/jeu-pouce.ts),
+//                                                      sur les quatre terrains : combien de fois un de ses os saute (environ 2 min)
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
@@ -33,6 +35,7 @@ import * as Bcl from '../src/lib/jeu/sim/boucle.js';
 import * as Cst0 from '../src/lib/jeu/sim/constantes.js';
 import { creerChoc } from '../src/lib/jeu/rendu/ballon-choc.js';
 import { peauPres } from '../src/lib/jeu/rendu/pied.js';
+import { creerPouce } from './jeu-pouce';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -48,13 +51,14 @@ const RACINE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const graines = (arg('graines') ?? '31,32,33,34').split(',').map(Number);
 const kB = Number(arg('ballon') ?? 1.2), trace = arg('trace')?.split(':'), mesurer = process.argv.includes('--mesurer'), detail = process.argv.includes('--detail');
-const duree = Number(arg('duree') ?? 60);
+const duree = Number(arg('duree') ?? 60), pouce = process.argv.includes('--pouce'), TERRAINS = ['salle', 'hippodrome', 'futsal', 'plage'];
 Clp.chargerMesures(fs.readFileSync(path.join(RACINE, 'public/jeu/anims/mesures.pak')));
 const avert = console.warn; console.warn = (...a: unknown[]) => { if (!String(a[0]).startsWith('THREE.')) avert(...a); };
 const quantile = (t: number[], q: number) => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0; };
 
 /** Les scènes de --vives : l'allure (m/s), l'angle de la cible (degrés, + à sa gauche), où en est la foulée. */
 const SCENES_V = { vitesses: [0, 1.5, 3, 4.5], angles: [180, 150, -150, 120, -120, 90, -90, 70, -70], phases: [0.1, 0.35, 0.6, 0.85] };
+const SAUTE = (45 * Math.PI) / 180; // (--pouce : ce que l'œil prend pour un saut)
 let echecs = 0;
 function verifier(nom: string, ok: boolean, dit: string) { console.log(`${mesurer ? '     ' : ok ? 'ok   ' : 'ÉCHEC'} ${nom} : ${dit}`); if (!ok && !mesurer) echecs++; }
 
@@ -149,13 +153,14 @@ async function principal() {
   }
   const ecarts: Record<string, number[]> = {}, seuls: Any[] = [];
   let vSeul = 0, vTotal = 0, dedans = 0, dedansMax = 0, traverse = 0, images = 0, secondes = 0, glisse = 0, couru = 0, sousSol = 0, sauts = 0, sautMax = 0, sautOu = '';
+  let sienne = 0, siens = 0, arrets = 0; const siensOu: string[] = []; // (--pouce : les images du joueur tenu, celles où un os saute)
   const dedansEtat: Record<string, number> = {}, glisseEtat: Record<string, number> = {}, sautsOs: Record<string, number> = {};
   for (const graine of graines) {
-    const M: Any = creerMonde({ graine, duree, humains: [false, false], aides: [0, 0] });
+    const M: Any = creerMonde(pouce ? { graine, duree, humains: [true, false], aides: [1, 0], terrain: TERRAINS[graine % 4] } : { graine, duree, humains: [false, false], aides: [0, 0] }), doigt = pouce ? creerPouce(M, graine) : null;
     demarrer(M, { intro: false });
     const persos = M.joueurs.map((j: Any) => creerPerso(j.gardien));
     const terrain = new THREE.Group(); for (const p of persos) terrain.add(p.racine);
-    const anims = persos.map((p: Any, i: number) => creerAnimateur(p, { gardien: M.joueurs[i].gardien, versMonde3: (a: Any, o: Any) => o.set(a.x, a.y ?? 0, a.z) }));
+    const anims = persos.map((p: Any, i: number) => creerAnimateur(p, { gardien: M.joueurs[i].gardien, rang: i, versMonde3: (a: Any, o: Any) => o.set(a.x, a.y ?? 0, a.z) }));
     const caches: Any[] = M.joueurs.map(() => ({})), interp: Any[] = M.joueurs.map(() => ({ x: 0, z: 0, cap: 0 })), prec: Any[] = M.joueurs.map((j: Any) => ({ x: j.p.x, z: j.p.z }));
     const qPrec: Array<Map<string, THREE.Quaternion>> = M.joueurs.map(() => new Map());
     const bc = creerBoucle(M), bI = { x: 0, y: 0, z: 0 }, bA = { x: 0, y: 0, z: 0 }, choc: Any = creerChoc(), sauts0: boolean[] = [], pas0: number[] = [];
@@ -164,10 +169,10 @@ async function principal() {
     const dansT: Record<string, number> = {}; // (la dernière image où ce pied-là était à plus de 6 cm dans la balle)
     let evt = '';
     for (let k = 0; k < (duree + 12) * 60 && M.phase !== 'fin'; k++) {
-      const nouvelles: Any[] = [];
+      const nouvelles: Any[] = []; doigt?.image(); if (M.arret) arrets = M.t;
       for (let s = 0; s < 2; s++) {
         const b = M.balle, vx = b.v.x, vy = b.v.y, vz = b.v.z, x = b.p.x, y = b.p.y, z = b.p.z, ph = M.phase, gar = b.garde;
-        avancerPas(bc, 1, null);
+        avancerPas(bc, 1, doigt?.entrees ?? null);
         const evs = detail ? M.evts.map((ev: Any) => ev.type).join('+') : '';
         for (const ev of M.evts) if (ev.type === 'controle' || ev.type === 'passe' || ev.type === 'frappe' || ev.type === 'centre' || ev.type === 'profondeur') evt = ev.type;
         if (ph !== 'jeu' || M.phase !== 'jeu' || gar != null || b.garde != null || y > 0.5) { M.evts.length = 0; evt = ''; continue; }
@@ -228,6 +233,8 @@ async function principal() {
             j.ct ? `ct ${(j.ct.t - M.t).toFixed(3)} ${'gd'[j.ct.pied]} ${j.ct.surface} d=${(100 * Math.hypot(j.ct.x - I.x, j.ct.z - I.z)).toFixed(0)}` : '',
             `balle d=${(100 * Math.hypot(bA.x - I.x, bA.z - I.z)).toFixed(0)} v=${Math.hypot(M.balle.v.x, M.balle.v.z).toFixed(1)} écarts ${P.pieds.map((F: Any) => (100 * soulier(bA, F)).toFixed(0)).join('/')}`);
         }
+        // (balle arrêtée, on remplace, on replace : ce sont des coupes)
+        if (pouce && M.controle[0] === i && !saut && !M.arret && M.t - arrets > 0.1) { sienne++; if (pire > SAUTE) { siens++; siensOu.push(`${(pire * 180 / Math.PI).toFixed(0)}° ${os} ${anims[i].diag.etat} ${graine}@${M.t.toFixed(2)}`); } }
         if (!saut && pire > (40 * Math.PI) / 180) { sauts++; sautsOs[os] = (sautsOs[os] ?? 0) + 1; if (pire > sautMax) { sautMax = pire; sautOu = `graine ${graine}, joueur ${i}, ${os}, ${anims[i].diag.etat}/${anims[i].geste ?? '-'} à ${M.t.toFixed(2)} s`; } if (detail) console.log('  saut', (pire * 180 / Math.PI).toFixed(0), os, `g${graine} j${i}`, anims[i].diag.etat, anims[i].geste ?? '-', M.t.toFixed(2)); }
       }
       // les impulsions : le pied le plus proche de la balle au contact, à cette image et à celles d'à côté
@@ -250,6 +257,12 @@ async function principal() {
       // serait plus lourd ; une impulsion est donc comparée aux images k, k + 1 et k + 2)
       for (const o of nouvelles) { mesure(o); attente.push(o); }
     }
+  }
+  if (pouce) {
+    // (31/12) mesuré sur douze matchs : 3,1 fois par minute avant, 1,0 après ; un joueur que l'ordinateur tient : 0,3
+    const n = siens / (sienne / 3600);
+    verifier('Ton joueur, aucune pose ne saute', sienne > 5000 && n < 2, `tenu ${(sienne / 3600).toFixed(1)} min par un pouce simulé : ${n.toFixed(1)} fois par minute, un os tourne de plus de 45° en une image (2 au plus ; 3,1 avant)${siensOu.length ? ` : ${siensOu.join(' ; ')}` : ''}`);
+    return;
   }
   const cm = (x: number) => (x * 100).toFixed(1).replace('.', ',') + ' cm', tous = Object.values(ecarts).flat();
   for (const [n, t] of Object.entries(ecarts)) console.log(`      ${n.padEnd(11)} ${String(t.length).padStart(4)}  médiane ${cm(quantile(t, 0.5))}, 90 % sous ${cm(quantile(t, 0.9))}, au contact (3 cm) ${((100 * t.filter((x) => x < 0.03).length) / t.length).toFixed(0)} %, à plus de 25 cm ${((100 * t.filter((x) => x > 0.25).length) / t.length).toFixed(0)} %`);

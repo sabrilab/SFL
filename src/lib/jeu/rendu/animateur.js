@@ -63,7 +63,7 @@ import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
-import { CHOC, appuiDepart, creerChoc, elanCorps, forceAllure, penche, EQUILIBRE } from './elan.js';
+import { CHOC, PENTES, appuiDepart, creerChoc, elanCorps, forceAllure, penche, EQUILIBRE } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
 // (21/12) les allures du joueur de champ, de l'arrêt au sprint : deux attentes (pret, repos), la marche, le trot, l'allure
@@ -205,7 +205,7 @@ let numero = 0; // (chaque animateur a le sien : son décalage de respiration)
  * appui, touche, choc, figure, balle…) ; versMonde3(jeu → monde three) pour la tête, la balle et les pieds.
  * diag : ce que le banc d'animation mesure (état du graphe, appuis tenus, couches).
  */
-export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null, fiches = null } = {}) {
+export function creerAnimateur(perso, { gardien = false, reduit = false, versMonde3, demarche = null, fiches = null, rang = numero++ } = {}) { // (rang : les bancs le donnent, pour revoir le même homme quel que soit l'ordre des films)
   const { actions, mixer, os, corps, racine } = perso;
   const pose = accelererOs(corps, racine);
   const noms = LOCO.filter((n) => actions[n]);
@@ -275,13 +275,13 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (correctifs #26 : objets gardés d'une image à l'autre, aucune allocation par image)
   const w = {}, wl = {}, wm = {}, domT = { nom: '', u: 0, w: 0 }, retourLoco = { dom: null, s: 0, start: 0 };
   // (chaque joueur respire à son rythme : dix attentes jamais ensemble)
-  const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + numero, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
-  const attente = allure && !gardien ? creerAttente(perso, allure.D, 3 + numero * 5) : null, infosAt = { k: 0, calme: 0, pieds: jambes?.pieds ?? null, arme: -1, tete: null, amp }; // (24/12) et sa façon d'attendre
-  const yeux = jambes && versMonde3 ? creerYeux(perso, 1 + numero * 7) : null; // (23/12) le visage sur ce qu'il regarde (le gardien aussi, quand il court)
-  const visage = jambes && versMonde3 ? creerExpression(perso, 5 + numero * 11, versMonde3) : null; // (23/12) et ce que dit son visage
+  const allure = jambes && versMonde3 ? creerDemarche(perso, demarche ?? demarcheDe({ graine: 1 + rang, taille: perso.taille ?? 1 })) : null; // (23/12) chacun la sienne
+  const attente = allure && !gardien ? creerAttente(perso, allure.D, 3 + rang * 5) : null, infosAt = { k: 0, calme: 0, pieds: jambes?.pieds ?? null, arme: -1, tete: null, amp }; // (24/12) et sa façon d'attendre
+  const yeux = jambes && versMonde3 ? creerYeux(perso, 1 + rang * 7) : null; // (23/12) le visage sur ce qu'il regarde (le gardien aussi, quand il court)
+  const visage = jambes && versMonde3 ? creerExpression(perso, 5 + rang * 11, versMonde3) : null; // (23/12) et ce que dit son visage
   const vuD = { regard: { x: 0, y: 0, z: 0 }, pos: null, balle: false, vient: true, saut: false }; // (ce que vise un geste dessiné)
   const infosA = { k: 0, w, s: 0, phase: 0, balle: 0, las: 0, amp, t: 0, dt: 0, saut: false };
-  const decalage = (numero * 2.39) % 9, rythme = 0.92 + ((numero++ * 0.618) % 1) * 0.16;
+  const decalage = (rang * 2.39) % 9, rythme = 0.92 + ((rang * 0.618) % 1) * 0.16;
   // (21/12) le cap affiché : le corps ne pivote pas d'un bloc à 12 rad/s ; il suit le cap de la simulation comme un ressort
   // amorti qui connaît sa vitesse (aucun retard dans un virage tenu), à 9,5 rad/s au plus
   let capV = null, capVV = 0, capP = 0, capPV = 0;
@@ -803,9 +803,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
     let aC = al, tC = at; const Bo = e.bousc;
     if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
-    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA));
+    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA), gardien);
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
-    const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
+    const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, gardien ? 13 : 16);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent
     const dosV = ressort(etat, 'bD', E.dos * kG * kD, dt, 11);
     const redresse0 = ressort(etat, 'rd', E.redresse * kD, dt, 12);
@@ -920,7 +920,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const redresse = -(corps.rotation.x + dos * 0.8) * 0.55 * kT, penche = -corps.rotation.z * 0.6 * kT;
     // (22/12) le lacet se prend surtout en haut du cou : la base reste dans le col
     for (const [o, kl] of [[os.neck, 0.25], [os.head, 0.75]]) if (o) { tournerMonde(o, lateral, (bas + redresse) * 0.5); tournerMonde(o, avant, penche * 0.5); tournerMonde(o, haut, lacet * kl); }
-    if (kY > 0.002) yeux.poser(0.92 * kY, avant, 0.25 * corps.rotation.z + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0);
+    if (kY > 0.002) yeux.poser(0.92 * kY, avant, (gardien ? 0.25 * corps.rotation.z : 0) + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0, gardien ? 0 : PENTES.tete * corps.rotation.z);
     if (En && (En.nuque || En.nuqueC)) for (const o of [os.neck, os.head]) if (o) { tournerMonde(o, lateral, 0.5 * En.nuque * amp); tournerMonde(o, avant, -0.5 * En.nuqueC * amp); }
     // les bras s'écartent pour l'équilibre : celui de l'extérieur dans un virage, les deux au freinage
     const bg = ressort(etat, 'bg', E.gauche * kG * kD, dt, 11), bd = ressort(etat, 'bd', E.droite * kG * kD, dt, 11);
@@ -976,6 +976,23 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     { const w = EQUILIBRE.ressort; equil.x = ressort(etat, 'qx', ax, dt, w); equil.z = ressort(etat, 'qz', az, dt, w); equil.k = debout ? 1 - W : 0; }
     poserJambes(e, dt, W, ax, az);
     if (gardien) tenirBallon(e, dt); // (sa relance et sa course sont des captures : ses gants restent sur la balle qu'il tient)
+  }
+  /**
+   * (31/12) Ce que ces deux-là ajoutent passe après l'amortisseur, donc sans garde-fou : le bras gauche de ton joueur, tendu à fond pour laisser passer une
+   * balle, se repliait de 47 à 58° en une image. Comme le reste du haut du corps (garderPose), aucun os d'un bras ne tourne plus vite que BRAS_MAX.
+   */
+  const BRAS_MAX = 900 * DEG, suiviB = bras.map(() => ({ q: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()], ok: false, tard: false }));
+  function freinerBras(e, dt) {
+    const lim = BRAS_MAX * dt, c0 = Math.cos(Math.min(1.5, lim / 2)), actif = (etat.tireW ?? 0) > 0.01;
+    for (let i = 0; i < 2; i++) {
+      const S = suiviB[i], A = bras[i], suit = S.ok && !e.saut && dt > 0 && (S.tard || actif || (i ? etat.eb1 : etat.eb0) > 1e-3); S.tard = false;
+      for (let k = 0; k < 3; k++) {
+        const o = k ? (k > 1 ? A.bout : A.milieu) : A.haut, q = S.q[k]; if (!o) continue;
+        if (suit) { const d = Math.abs(q.dot(o.quaternion)); if (d < c0) { o.quaternion.copy(q.slerp(o.quaternion, lim / (2 * Math.acos(Math.min(1, d))))); S.tard = true; } }
+        q.copy(o.quaternion);
+      }
+      S.ok = true; if (S.tard) A.haut.updateMatrixWorld(true);
+    }
   }
   const boulePrec = new THREE.Vector3(), bouleV = new THREE.Vector3(), mainP = new THREE.Vector3(), brasU = [new THREE.Vector3(), new THREE.Vector3()];
   /**
@@ -1044,6 +1061,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     diag.appuiLoco[0] = diag.tenus[0]; diag.appuiLoco[1] = diag.tenus[1];
     ecarterBras(e, dt);
     tirerMaillot(e, dt);
+    freinerBras(e, dt);
     // (31/12) il tombe, il se relève : rien sous l'herbe (le gardien : renversé seulement ; ses plongeons ont leur propre sol, gardien-corps.js)
     if (surHerbe && (e.mode === 'sol' || e.mode === 'releve') && (!gardien || /^(trip|fall|getup)/.test(e.geste?.nom ?? ''))) { if (e.mode === 'releve') surHerbe.poser(total, false); surHerbe.maj(total, dt); }
     else if (surHerbe && e.glisse?.D?.fete === 'seReleve') surHerbe.maj(total, dt); // (la main tendue : il part d'assis, une main posée derrière lui)
