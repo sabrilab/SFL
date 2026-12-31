@@ -254,7 +254,7 @@ def houle(nom, t, f, garde, graine, bas, leve=0., plein=0.):
         q = float(lisse(abs(J[0]), .028, .042)); d = r.uniform(.0010, .0085) * q   # (chacune s'arrête à sa hauteur : pas un arc au compas)
         L.append(coiffer(T, p, sens, r.uniform(.026, .038) * (1 - .35 * q), lambda u, k=r.uniform(.8, 1.3) * (1 - .45 * q): .0030 + .0042 * k * math.sin(math.pi * min(1, .14 + .70 * u)), 13, rayon=r.uniform(.0042, .0060) * (1 - .22 * q), bout=.20, bas=bas(J) if q < .05 else float(ligne(J[0], J[2])) - d))
     socle = f if leve else lambda x, y, z: f(x, y, z) * (1 - .45 * lisse(np.hypot(x, .86 * (z + .012)), .044, .074))   # (vu de dos : les boucles amincies s'enfonçaient dans le socle)
-    return lames(nom, t, calotte(t, socle), [(*m, T) if leve else m for m in L if len(m[0]) >= 8 * 7], .74, .5, 18 if plein else 0)
+    return lames(nom, t, calotte(t, socle), [(*m, T) if leve else m for m in L if len(m[0]) >= 8 * 7], .74, .5, 18 if plein else 0 if nom == 'afro' else 16)   # (l'afro : des lames plus étroites laissaient voir la calotte)
 def vagues(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(2.6, 4.0), serre=.62):
     """De larges mèches en virgule : elles partent de l'épi, suivent ensemble le même mouvement et finissent en crochet pointu ; peu nombreuses, chacune se lit."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
