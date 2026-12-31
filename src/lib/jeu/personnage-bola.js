@@ -479,7 +479,7 @@ function barbu(g) { const C = g.attributes.aPart = g.attributes.aPart.clone(); f
 function monture(t) {
   const va = (q) => { const p = [...q]; t(p); return p; }, a = va([0.0338, 0.0985, 0.0920]), b = va([-0.0338, 0.0985, 0.0920]), k = (a[0] - b[0]) / 0.0676, cx = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
   const dz = Math.max(...[[0, 0.1000, 0.1000], [0.034, 0.1160, 0.0950], [0.034, 0.0820, 0.0880], [-0.034, 0.1160, 0.0950]].map((q) => va(q)[2] - q[2]));
-  return (p) => { const w = lisse(p[2], 0.040, 0.082), r = [cx + p[0] * k, y + (p[1] - 0.0985) * (0.5 + 0.5 * k), p[2] + dz]; t(p); for (let i = 0; i < 3; i++) p[i] += (r[i] - p[i]) * w; p[0] -= Math.sign(p[0]) * 0.0125 * lisse(0.018 - p[2], 0, 0.026); }; // (29/12) le bout des branches passe derrière l'oreille
+  return (p) => { const w = lisse(p[2], 0.040, 0.082), X = Math.abs(p[0]), r = [cx + Math.sign(p[0]) * (X - 0.115 * X * lisse(X, 0.008, 0.030)) * k, y + (p[1] - 0.0985) * 0.94 * (0.5 + 0.5 * k), p[2] + dz - 0.0045 * lisse(X, 0.024, 0.062)]; /* (31/12, sur les affiches) le verre dépassait de la joue : la face un peu plus étroite, galbée vers la tempe */ t(p); for (let i = 0; i < 3; i++) p[i] += (r[i] - p[i]) * w; p[0] -= Math.sign(p[0]) * 0.0125 * lisse(0.018 - p[2], 0, 0.026); }; // (29/12) le bout des branches passe derrière l'oreille
 }
 /** (26/12, le jury : « les lunettes rondes en fil disparaissent ») Une monture qui se lit de loin : chaque point s'écarte du fil. */
 function epaissir(g, e) {
