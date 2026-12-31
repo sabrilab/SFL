@@ -25,7 +25,7 @@ FF = np.stack([OS[j] for j in IDS]); plier = lambda p, w: np.einsum('ij,jkl,il->
 Z0 = zoom(plier(P0, W0)); ECH = 2215.  # pixels du zoom par mètre
 # ── l'axe : la chair, pas l'os ; droit du coude au poignet et du coude à la manche, l'angle arrondi
 AXE = np.array([[643, -150], [650, -90], [658, -10], [667, 50], [719, 314], [568, 648], [523, 694]], float)
-def courbe(sigma=34):
+def courbe(sigma=42):
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(AXE, axis=0), axis=1))]; t = np.arange(0, s[-1], 1.); C = np.stack([np.interp(t, s, AXE[:, i]) for i in (0, 1)], 1)
     k = np.exp(-(np.arange(-120, 121) / sigma) ** 2 / 2); k /= k.sum(); D = np.stack([np.convolve(np.pad(C[:, i], 120, mode='reflect', reflect_type='odd'), k, 'valid') for i in (0, 1)], 1)
     return t - s[4], D
@@ -33,12 +33,15 @@ SC, CC = courbe(); TC = np.gradient(CC, axis=0); TC /= np.linalg.norm(TC, axis=1
 # ── les contours (pixels du zoom, le long de l'axe, 0 au coude) : dehors, dedans, devant, derrière, et la profondeur de l'axe (m)
 cle = lambda s, k: np.interp(s, *np.array(k, float).T)
 def doux(f, s, e=16): d = np.linspace(-2.2, 2.2, 23); w = np.exp(-d * d / 2); return sum(a * f(s + e * b) for a, b in zip(w, d)) / w.sum()
-DEHORS = [(-420, 88), (-330, 112), (-265, 120), (-200, 118), (-140, 113), (-80, 109), (-30, 110), (0, 114), (30, 115), (65, 112), (100, 110), (140, 105), (180, 98), (220, 90), (260, 82), (300, 74), (420, 60)]
-DEDANS = [(-420, 88), (-330, 110), (-265, 118), (-200, 116), (-140, 112), (-90, 107), (-45, 103), (-10, 102), (20, 105), (55, 112), (95, 114), (135, 110), (175, 103), (215, 95), (255, 88), (300, 81), (420, 72)]
-DEVANT = [(-420, .038), (-330, .047), (-250, .0520), (-180, .0520), (-110, .0480), (-50, .0465), (0, .0480), (50, .0500), (100, .0500), (150, .0465), (200, .0415), (250, .0355), (300, .0300), (420, .0220)]
-DERRIERE = [(-420, .038), (-330, .047), (-250, .0510), (-180, .0500), (-110, .0470), (-50, .0460), (0, .0470), (50, .0470), (100, .0455), (150, .0420), (200, .0370), (250, .0310), (300, .0260), (420, .0210)]
+DEHORS = [(-420, 88), (-330, 112), (-265, 119), (-200, 116), (-140, 111), (-80, 107), (-30, 107), (0, 112), (30, 113), (65, 111), (100, 109), (140, 103), (180, 94), (220, 85), (260, 76), (300, 70), (340, 67), (420, 64)]
+DEDANS = [(-420, 88), (-330, 110), (-265, 117), (-200, 114), (-140, 109), (-90, 103), (-45, 98), (-10, 98), (20, 102), (55, 111), (95, 113), (135, 108), (175, 98), (215, 89), (255, 80), (300, 73), (340, 71), (420, 68)]
+DEVANT = [(-420, .0380), (-330, .0469), (-250, .0516), (-180, .0514), (-110, .0472), (-50, .0456), (0, .0472), (50, .0495), (100, .0496), (150, .0456), (200, .0400), (250, .0341), (300, .0300), (340, .0283), (420, .0270)]
+DERRIERE = [(-420, .0380), (-330, .0469), (-250, .0507), (-180, .0494), (-110, .0462), (-50, .0451), (0, .0462), (50, .0466), (100, .0452), (150, .0412), (200, .0357), (250, .0301), (300, .0263), (340, .0253), (420, .0250)]
 FOND = [(-420, -.0085), (-250, -.0085), (-100, -.0010), (0, .0030), (100, .0028), (220, .0030), (300, .0036), (420, .0050)]
 bosse = lambda x, l: np.exp(-(x / l) ** 2)
+def pli(s, a, haut=13, bas=13):
+    """le pli du coude : une ligne courte, de l'intérieur vers nous, qui remonte vers le biceps ; haut et bas, sa douceur (pixels) de chaque côté"""
+    u = np.maximum(np.pi - np.abs(a), 0); d = s + 4 + 34 * u * (a >= 0); return bosse(d, np.where(d < 0, haut, bas)) * np.where(a < 0, lisse(u, .7, .1), lisse(u, 1.30, .45))
 def rayon(s, a):
     """le rayon (m) à la distance s de l'axe, dans la direction a : 0 dehors (la pointe du coude), pi/2 vers nous, pi au pli"""
     c, d = np.cos(a), np.sin(a); x = np.where(c > 0, doux(lambda t: cle(t, DEHORS), s), doux(lambda t: cle(t, DEDANS), s)) / ECH; y = np.where(d > 0, doux(lambda t: cle(t, DEVANT), s), doux(lambda t: cle(t, DERRIERE), s))
@@ -46,11 +49,10 @@ def rayon(s, a):
     # le long supinateur : il naît sur le côté du bras, passe devant le coude et fait le galbe de l'avant-bras
     R = R + .0030 * bosse(w(np.interp(s, [-90, 180], [.75, 2.15])), .52) * lisse(s, -110, 10) * lisse(s, 230, 90)
     # le creux entre lui et la pointe du coude, puis la pointe, arrondie
-    R = R - .0016 * bosse(w(.30), .34) * bosse(s - 62, 46) + .0014 * bosse(w(.05), .45) * bosse(s - 4, 30)
+    R = R - .0016 * bosse(w(.30), .34) * bosse(s - 62, 46) + .0006 * bosse(w(.05), .60) * bosse(s - 4, 44)
     # le biceps, qui finit au pli
     R = R + .0018 * bosse(w(1.95), .75) * bosse(s + 170, 80) - .0012 * bosse(w(2.35), .45) * bosse(s + 62, 34)
-    # le pli : une ligne courte, de l'intérieur vers nous
-    return R - .0016 * bosse(s - 6 - 26 * np.maximum(np.pi - np.abs(a), 0), 15) * lisse(np.abs(w(np.pi)), 1.05, .15)
+    return R - .0026 * pli(s, a)
 def rayons(o, d, A, B, C):  # la distance de o, dans la direction d, à la dernière peau traversée
     e1, e2 = B - A, C - A; out = np.full(len(o), np.nan)
     for i in range(len(o)):
@@ -62,7 +64,7 @@ def sculpter():
     a = np.arange(NA) * 2 * np.pi / NA; c = np.stack([np.interp(S, SC, CC[:, i]) for i in (0, 1)], 1); t = np.stack([np.interp(S, SC, TC[:, i]) for i in (0, 1)], 1); p = np.stack([t[:, 1], -t[:, 0]], 1)  # p : vers le dehors
     f = doux(lambda x: cle(x, FOND), S, 26); s, A = np.meshgrid(S, a, indexing='ij'); R = rayon(s, np.angle(np.exp(1j * A)))
     # sous la manche et au poignet, la peau d'origine
-    k = np.maximum(1 - lisse(s, -345, -285), lisse(s, 280, 372)); C3 = np.concatenate([c, f[:, None]], 1); V = vers(Z0); o = vers(C3); D = np.cos(A)[..., None] * (vers(C3 + np.c_[p * ECH, 0 * f]) - o)[:, None] + np.sin(A)[..., None] * PLAN[:, 2]; D /= np.linalg.norm(D, axis=-1, keepdims=True)
+    k = 1 - lisse(s, -345, -285); C3 = np.concatenate([c, f[:, None]], 1); V = vers(Z0); o = vers(C3); D = np.cos(A)[..., None] * (vers(C3 + np.c_[p * ECH, 0 * f]) - o)[:, None] + np.sin(A)[..., None] * PLAN[:, 2]; D /= np.linalg.norm(D, axis=-1, keepdims=True)
     m = k > 0; O = np.repeat(o[:, None], NA, 1); r = np.full(R.shape, np.nan); r[m] = rayons(O[m], D[m], *(V[T0[:, i]] for i in range(3)))
     for i in range(len(S)):  # un rayon perdu : ses voisins
         b = np.isnan(r[i]) & m[i]

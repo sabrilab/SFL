@@ -83,7 +83,7 @@ function creerSemelle() {
 /** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
 const POIGNET = 0.676;
 /** Là où le poing se pose sur la cuisse, sous l'index et sous le petit doigt (au repos, poingplie.py les affiche). */
-const APPUI = [[0.7772, 1.3485, -0.0144], [0.7777, 1.3998, -0.0539]];
+const APPUI = [[0.7728, 1.3516, -0.0151], [0.7733, 1.4007, -0.0530]];
 /** Une pièce sculptée à part, montée comme celle du corps qu'elle remplace : même matière, mêmes os, même lumière. */
 const monter = (de, g, n, avant = 'Bola_') => { const o = new THREE.SkinnedMesh(g, de.material); o.name = avant + n; o.castShadow = de.castShadow; o.receiveShadow = de.receiveShadow; o.frustumCulled = false; o.position.copy(de.position); o.quaternion.copy(de.quaternion); o.scale.copy(de.scale); de.parent.add(o); o.bind(de.skeleton, de.bindMatrix); return o; };
 function creerMains(perso, G, carrure = 0) {

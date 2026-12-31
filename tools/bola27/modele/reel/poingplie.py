@@ -5,7 +5,7 @@
    Repère : le zoom de brasplie.py (x, y en pixels, y vers le bas), la profondeur en mm vers la caméra."""
 import sys, numpy as np
 from mains import cone, doux, mailler, ombre
-from brasplie import SC, CC, TC, S, NA, ECH, FF, PLAN, vers, lisse, sculpter, bras, ranger, ecrire
+from brasplie import SC, CC, TC, S, NA, ECH, FF, PLAN, vers, lisse, sculpter, bras, ranger, ecrire, pli
 DOIGTS = {  # la naissance du doigt, puis ses trois articulations ; les rayons (mm)
     'index': ([(378, 646, 84), (303, 692, 99), (287, 792, 90), (306, 808, 52)], (15.0, 14.0, 13.8, 12.0)),
     'majeur': ([(424, 676, 93), (353, 732, 112), (344, 812, 101), (360, 822, 62)], (15.4, 14.4, 14.0, 12.2)),
@@ -14,7 +14,7 @@ DOIGTS = {  # la naissance du doigt, puis ses trois articulations ; les rayons (
 # (la quatrième ligne affichée : la crête des articulations, sous laquelle les doigts sont dans l'ombre)
 PLIS = [((416, 654), (326, 712)), ((460, 694), (376, 752)), ((502, 732), (428, 790))]  # les lignes entre les doigts, sur le dos de la main
 POUCE = ([(452, 716, 40), (356, 712, 54), (282, 712, 68), (244, 752, 68)], (18, 15.5, 13.6, 12.2))
-POIGNET, TAILLE = np.array([545, 671, 5.]), .93  # (jury 183, « une main trop grosse ») relevée sur l'image, puis ramenée d'un quatorzième autour du poignet
+POIGNET, TAILLE = np.array([545, 671, 5.]), .89  # (jury 183, « une main trop grosse ») relevée sur l'image, puis ramenée d'un quatorzième autour du poignet
 place = lambda p: POIGNET[:len(p)] + (np.array(p, float) - POIGNET[:len(p)]) * TAILLE
 m = lambda p: np.array(p, float) / [ECH, ECH, 1000]
 def axe(p):  # où l'on est le long du bras : la distance (pixels du zoom), le rayon et l'angle autour de son axe
@@ -66,7 +66,8 @@ def lignes():  # au repos : un point, la normale du plan qui porte la ligne et l
     for a, b in [*PLIS, (DOIGTS['index'][0][1][:2], DOIGTS['auriculaire'][0][1][:2])]: A, B = r((*place(a), .1)), r((*place(b), .1)); u = B - A; l = np.linalg.norm(u); c = np.cross(u, e); print('PLI(', f'vec3( {f(A)} ), vec3( {f(c / np.linalg.norm(c))} ), vec3( {f(u / l)} ), {l:.4f} )')
     print('contact', [f(r(place(q) / [1, 1, 1000])) for q in ((300, 824, 75), (466, 848, 92))], 'dehors', f(e / np.linalg.norm(e)), 'bas', f((lambda v: v / np.linalg.norm(v))(np.linalg.solve(R, PLAN[:, 1]))))
 if __name__ == '__main__':
-    X, n, T, s = bras(); H, h, U, z, o, _ = faire(); nb, np_ = fondre(X, n, s, H, h, z); P, a, W, oo = ranger(X, nb); Q, b, V, oh = ranger(H, np_, lisse(z, 350, 410)); k = lisse(z, 350, 385)
+    X, n, T, s = bras(); H, h, U, z, o, _ = faire(); nb, np_ = fondre(X, n, s, H, h, z); P, a, W, oo = ranger(X, nb); u = np.tile(np.arange(NA) * 2 * np.pi / NA, len(X) // NA); oo = np.maximum(oo, .85) * (1 - .50 * pli(s + 2, np.angle(np.exp(1j * u)), 38, 13));  # l'ombre du pli : douce sur le biceps, nette sur l'avant-bras
+    Q, b, V, oh = ranger(H, np_, lisse(z, 350, 410)); k = lisse(z, 350, 385)
     a_, b_, c_ = (H[U[:, i]] for i in range(3)); U = U if (np.cross(b_ - a_, c_ - a_) * h[U[:, 0]]).sum() > 0 else U[:, ::-1]
     ecrire(sys.argv[1], {'plie': (P, a, W, oo, T), 'poing': (Q, b, V, oh * (1 - k) + o * k, U)}); lignes()
     if len(sys.argv) > 2: np.savez(f'{sys.argv[2]}/poingplie.npz', X=X, n=nb, T=T, H=H, h=np_, U=U, P=P, Q=Q)
