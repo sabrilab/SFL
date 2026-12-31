@@ -17,7 +17,7 @@ const TETE = DOSSIER_JEU + '/tete.bin';
 /** Les épaules du personnage : la clavicule s'allonge d'autant, et l'épaule tombe (m) : la ligne descend du cou au bras, comme sous un vrai maillot. */
 const CARRURE = 0.92, EPAULE = 0.006;
 /** (23/12, « encore caricatural ») la tête, un peu plus petite sur le corps : un adulte, comme sur ses images. L'os la porte : traits, cheveux et expressions suivent. */
-const TAILLE_TETE = 0.84, TAILLE_MAIN = 0.86, COU = 0.006; // (29/12, mesuré par le fil corps sur l'image de l'objectif : 7,3 à 7,7 têtes de haut, nous 6,2 à 6,5 à 0,95 ; six juges sur six préfèrent 0,84, ne pas descendre plus bas) (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
+const TAILLE_TETE = 0.91, TAILLE_MAIN = 0.86, COU = 0.006; // (29/12, mesuré par le fil corps sur l'image de l'objectif : 7,3 à 7,7 têtes de haut, nous 6,2 à 6,5 à 0,95 ; six juges sur six préfèrent 0,84, ne pas descendre plus bas) (24/12) mesurée sur ses images en pied : un peu plus de sept têtes dans la hauteur ; elle monte de 8 mm : on voit le cou, le menton reste près du col
 
 const caches = new Map(), une = (k, f) => { if (!caches.has(k)) caches.set(k, f()); return caches.get(k); };
 const lin = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace);
@@ -632,7 +632,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     if (genre === 'yeux') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.1 ), ombreO ); /* (27/12) le reflet du ciel y faisait un filet blanc au-dessus des cils */ { vec3 pl = vec3( 0.30, 0.59, 0.11 ); outgoingLight = mix( outgoingLight, diffuseColor.rgb * dot( outgoingLight, pl ) / max( dot( diffuseColor.rgb, pl ), 0.001 ), 0.85 ); float loin = smoothstep( 2.0, 5.0, vViewPosition.z ); outgoingLight = mix( outgoingLight, clamp( outgoingLight, diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25 ), 0.9 * loin ) * mix( vec3( 1.0 ), vec3( 0.92, 0.76, 0.62 ), loin * smoothstep( 0.40, 0.20, dot( diffuseColor.rgb, pl ) ) ); if ( vOeil < 0.5 ) outgoingLight = mix( outgoingLight, min( outgoingLight, diffuseColor.rgb * 1.2 ), smoothstep( 1.3, 2.7, vViewPosition.z ) ); } // (en match, les projecteurs délavaient l\'iris, et l\'image du stade le bleuissait)\n#include <opaque_fragment>');
     if (jeu && genre === 'bas') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ vec3 gl = cross( dFdx( vPose ), dFdy( vPose ) ); float dessus = smoothstep( 0.4655, 0.4675, vPose.y ) * smoothstep( 0.30, 0.70, abs( gl.y ) / max( length( gl ), 1e-12 ) ); outgoingLight *= mix( 1.0, mix( 0.24, 0.72, step( 0.2, cFond.g ) ), dessus ); }\n#include <opaque_fragment>'); // (30/12) la lèvre de la chaussette, vue par-dessus de l'autre côté de la jambe : dans l'ombre, pas un croissant gris
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v963:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v964:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
