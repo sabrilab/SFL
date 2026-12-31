@@ -25,7 +25,7 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.06, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
 // (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
 const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
