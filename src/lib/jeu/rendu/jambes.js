@@ -86,6 +86,8 @@ export const PAS = {
   elan: 230, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ((31/12) 340 avant : un vrai pied filmé ne dépasse
                                     // presque jamais 230 hors d'une frappe, même en plein sprint) ; dans un geste, vers la balle
   lache: 9, rend: 5.5,              // m/s : (31/12) à quelle vitesse au plus, vue du corps, un pied quitte la balle ; et celle à laquelle il revient à sa foulée
+  versBalle: 13,                    // m/s : (31/12) vu de sa hanche, un pied ne va pas plus vite que ça, en moyenne, vers la balle : appelé au dernier moment, il
+                                    // va aussi près qu'il peut. Sans cette borne il partait à 30 m/s et s'envolait devant le joueur
   elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
   talonElan: 32000 * DEG,           // rad/s² : (26/12) le talon d'un pied posé ne change pas de sens d'une image à l'autre (deux fois plus vif à 5,5 m/s : un sprinteur pousse)
@@ -968,6 +970,8 @@ export function creerJambes(perso) {
           const L = P.H.y - P.A.y, pl = pX * ux + pZ * uz, D = placer(P, ux * bP + (L * (pX - ux * pl) + dLx) * kE, uz * bP + (L * (pZ - uz * pl) + dLz) * kE, dt), da = D.x * ux + D.z * uz;
           const x = da - ((P.out.x - P.H.x) * ux + (P.out.z - P.H.z) * uz), m0 = x > 0.08 ? x : x > -0.08 ? (x + 0.08) * (x + 0.08) / 0.32 : 0, kp = lisse((u - EQ.vers[0]) / EQ.vers[1]), c = m0 + (x - m0) * kEq;
           P.out.x += (ux * c + D.x - ux * da) * kp; P.out.z += (uz * c + D.z - uz * da) * kp;
+          // (31/12, lot 61) où ce pas se poserait, vu du monde : unGeste s'en sert pour finir au bon endroit après la balle
+          { const r = (1 - u) * Math.max(P.tMin, P.duree); (P.pl ??= V()).set(P.H.x + ux * s * r + D.x, y0 + EQ.cheville, P.H.z + uz * s * r + D.z); P.plT = r; P.plVu = image; }
           // (29/12) il freine : le pied ne repasse pas derrière lui comme dans une foulée de course ; il va tout droit se reposer devant, au ras de l'herbe
           // (il part et il arrive à la vitesse de l'herbe, −s vue de la hanche : une courbe de Hermite ; sinon la jambe sursaute aux deux bouts)
           if (P.kF > 0.01) {
@@ -1052,7 +1056,9 @@ export function creerJambes(perso) {
       }
       v4.copy(P.out);
       if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx, dt); degager(P, ctx, C, y0, 0, true); }
-      else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); }
+      // (hors d'une fiche, si unGeste a déjà sorti ce pied de la balle cette image-ci, on ne fait que rattraper ce que l'élan aurait remis
+      // dedans : le même côté, sans retourner, dt 0)
+      else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, FG || !(P.ge && P.ge.oui) ? dt : 0); }
       // (30/12) planté dans l'herbe, il ne s'écarte pas plus vite que PAS.ecarte : une passe à 11 m/s qui lui filait entre les jambes le faisait sauter
       // de 18 cm pour une seule image, et revenir ; le genou claquait. Si vite passée, elle ne se voit pas dans la chaussure
       v2.copy(P.out).sub(v4); P.ecarte ??= V();
@@ -1299,6 +1305,7 @@ export function creerJambes(perso) {
    */
   function toucher(P, ctx, C, y0, dt) {
     vitesseDuPied(P, ctx, dt);
+    if (unGeste(P, ctx, C, y0, dt)) return;
     const vers = P.veutTouche && ctx.rayon > 0;
     // (un écart encore en cours — le contact d'avant — s'efface pendant que le nouveau monte : pas de saut)
     if (vers !== P.enTouche) {
@@ -1346,6 +1353,61 @@ export function creerJambes(perso) {
     }
     P.out.add(P.cur); composer(P, P.lv + P.cL, P.tv + P.cT, P.kR * (1 - P.cR), P.qOut);
     const b = bas(P, P.out, P.qOut) - y0; if (b < 0.004) P.out.y += 0.004 - b;
+  }
+  /** Le point, dt plus loin, de la courbe qui va de p (à la vitesse v) à q (à la vitesse w) en T : la plus douce qui le fasse. */
+  function versPoint(p, v, q, w, T, dt, out) {
+    const u = Math.min(1, dt / T), n = 1 - u;
+    return out.set(0, 0, 0).addScaledVector(p, (1 + 2 * u) * n * n).addScaledVector(v, u * n * n * T).addScaledVector(q, u * u * (3 - 2 * u)).addScaledVector(w, -u * u * n * T);
+  }
+  /**
+   * (31/12, lot 61) Aller à la balle, la toucher, se poser : un seul geste. De là où le pied est, à la vitesse qu'il a, la courbe la plus douce qui
+   * passe par la balle à l'instant du contact et finit où ce pas l'aurait posé (P.pl) ; refaite à chaque image, elle suit la balle et le corps sans
+   * sursaut. Repris, plus bas (degager), par la même correction qui l'écarte du ballon : une seule fois par image, pas deux, sinon son repère tourne
+   * deux fois trop vite et le pied repart d'un coup. Un pied posé, en l'air (ctx.saut), ou une touche « vive » (une passe, un tir : VIF) gardent
+   * l'ancien trajet (toucher, plus bas) : cette fonction ne traite que la touche ordinaire de conduite, de contrôle ou de prise.
+   */
+  function unGeste(P, ctx, C, y0, dt) {
+    const G = (P.ge ??= { oui: false, t: 0, n: 0, d: 0, L: 0, T: 0, R: 0, pl: V(), m: V(), img: -2 });
+    if (!(dt > 0) || ctx.saut || P.sol || (C && C.vif && P.veutTouche) || P.elanOk === false) { G.oui = false; return false; }
+    // (une fiche, dessinée, a pu passer entre-temps sans jamais appeler cette fonction : son état n'est plus à jour, on repart de zéro)
+    if (G.oui && G.img !== image - 1) G.oui = false;
+    const base = (P.geB ??= V()).copy(P.out); // (la place du pas ordinaire, avant que ce geste n'y touche : l'écart se mesure depuis elle)
+    const vers = P.veutTouche && ctx.rayon > 0 && C.tau > -0.5 * dt;
+    if (vers) {
+      if (P.plVu !== image) { G.oui = false; return false; }
+      const w = P.wC = Math.min(lisse(1 - Math.max(0, C.tau) / C.avant), P.wC + dt / 0.05), T = Math.max(dt, C.tau + dt);
+      if (!G.oui || G.n >= 0) { P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; G.n = -1; G.d = 0; }
+      G.d += dt; { const k = 1 - lisse(G.d / 0.1); P.cL = P.oL * k; P.cT = P.oT * k; P.cR = P.oR * k; }
+      poseContact(P, C.surface, C.b, C.d.x, C.d.z, ctx.rayon, ctx.cap, but);
+      v0.copy(P.H).addScaledVector(ctx.dir, ctx.vitesse * Math.max(0, C.tau)); // (la hanche, là où elle sera)
+      v3.copy(but.A).sub(v0); const lm = (P.lc + P.lt) * 0.995 + 0.05, D = v3.length(); if (D > lm) but.A.copy(v0).addScaledVector(v3, lm / D);
+      // (appelé trop tard pour y être : il va vers elle, sans dépasser PAS.versBalle)
+      v4.copy(P.prec).addScaledVector(ctx.dir, ctx.vitesse * T); v3.copy(but.A).sub(v4); { const d = v3.length(), l = PAS.versBalle * T; if (d > l) but.A.copy(v4).addScaledVector(v3, l / d); }
+      const b0 = bas(P, but.A, but.q) - y0; if (b0 < 0.01) but.A.y += 0.01 - b0;
+      // (après la balle, il lui reste h2 pour se poser ; trop peu, il se pose plus près d'elle)
+      const h2 = Math.max(0.09, P.plT - C.tau), pl = v4.copy(P.pl).sub(but.A); pl.y = 0; { const l = pl.length(), m = 3.2 * h2; if (l > m) pl.multiplyScalar(m / l); }
+      G.pl.copy(but.A).add(pl); G.pl.y = P.pl.y;
+      // la vitesse à la balle : celle qui rend la courbe continue jusqu'à la force
+      G.m.copy(G.pl).sub(but.A).multiplyScalar(3 / (h2 * h2)); v3.copy(but.A).sub(P.prec); G.m.addScaledVector(v3, 3 / (T * T)).addScaledVector(P.vA, -1 / T).multiplyScalar(0.5 / (1 / T + 1 / h2)); G.m.y = 0;
+      { const l = G.m.length(); if (l > 9) G.m.multiplyScalar(9 / l); }
+      versPoint(P.prec, P.vA, but.A, G.m, T, dt, v2);
+      P.out.copy(v2); degager(P, ctx, C, y0, dt); v2.copy(P.out); // (une fois, avant l'élan : la correction de plus bas n'y ajoute plus rien)
+      G.oui = true; G.img = image; G.t = C.tau + h2;
+      P.cL += (angle(but.lacet - P.lv) - P.cL) * w; P.cT += (angle(but.tangage - P.tv) - P.cT) * w; P.cR += (1 - P.cR) * w; G.L = P.cL; G.T = P.cT; G.R = P.cR; G.n = -1;
+      diag.contact = w; P.enTouche = true; P.offT = 0; P.apres = C.apres; P.fouet = null;
+    } else if (G.oui) {
+      // la balle est partie : il va se poser
+      G.img = image;
+      G.t -= dt; G.n = Math.max(0, G.n) + dt; P.wC = 0; P.enTouche = false;
+      if (G.t <= 0) { G.oui = false; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; return false; }
+      versPoint(P.prec, P.vA, G.pl, v0.set(0, 0, 0), G.t + dt, dt, v2);
+      P.out.copy(v2); degager(P, ctx, C ?? null, y0, dt); v2.copy(P.out);
+      const k = 1 - lisse(G.n / P.apres); P.cL = G.L * k; P.cT = G.T * k; P.cR = G.R * k;
+    } else return false;
+    P.cur.copy(v2).sub(base); P.off0.copy(P.cur); // (rendu à toucher, plus bas, si ce geste s'arrête en route : pas de saut)
+    P.out.copy(v2); composer(P, P.lv + P.cL, P.tv + P.cT, P.kR * (1 - P.cR), P.qOut);
+    const b1 = bas(P, P.out, P.qOut) - y0; if (b1 < 0.004) P.out.y += 0.004 - b1;
+    return true;
   }
   /**
    * Hors du contact, le pied reste hors de la balle : il en fait le tour. Le côté par où il l'évite (P.nA, un angle dans le

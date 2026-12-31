@@ -1,7 +1,7 @@
-"""Les mains de l'accueil (31/12/2026), sculptées : des doigts en capsules fondues les unes dans les autres (un champ de distances), puis un maillage lisse.
+"""La main de l'accueil qui pend (31/12/2026), sculptée : des doigts en capsules fondues les unes dans les autres (un champ de distances), puis un maillage lisse.
    python3 tools/bola27/modele/reel/mains.py public/jeu/chars/sculpte/mains.bin [pas, 0.0034]      (numpy)
-   Deux pièces, dans la pose de repos du corps : « poing » (la gauche, sur la cuisse) et « detendue » (la droite, qui pend). Le poignet reprend celui de joueur.bin,
-   rayon, lumière et os : à relancer si le bras change. rendu/pose-accueil.js les monte à la place des mains du match, à l'accueil seulement."""
+   Une pièce, dans la pose de repos du corps : « detendue » (la droite). Le poignet reprend celui de joueur.bin, rayon, lumière et os : à relancer si le bras change.
+   rendu/pose-accueil.js la monte à la place de la main du match, à l'accueil seulement. L'autre main, le poing sur la cuisse : poingplie.py, qui se sert des outils d'ici."""
 import sys, json, struct, pathlib, numpy as np
 V = lambda *a: np.array(a, float)
 def doux(a, b, k): h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * k * .25  # union fondue
@@ -13,7 +13,8 @@ def lire_bras(p=pathlib.Path(__file__).resolve().parents[4] / 'public/jeu/chars/
         n = v['n']; q = np.frombuffer(b, '<u2', n * 3, o).reshape(-1, 3) / 65535 * v['b'] + v['a']; o += al(n * 6); m = np.frombuffer(b, 'i1', n * 3, o).reshape(-1, 3) / 127; o += al(n * 3); o += al(n); J = np.frombuffer(b, 'u1', n * 4, o).reshape(-1, 4); o += n * 4; W = np.frombuffer(b, 'u1', n * 4, o).reshape(-1, 4) / 255; o += n * 4; o += al(v['t'] * 6)
         if k == 'bras': return q, m, J, W
 BRAS = lire_bras(); m = (BRAS[0][:, 0] > .60) & (BRAS[0][:, 0] < .72); POIGNET = [a[m] for a in BRAS]; AXE = (1.4172, -.0345); OS_D = (24, 23)
-def tube(p, sens=1):
+POIGNET_PLEIN = .0026  # (31/12) le poing : le poignet aussi plein que l'avant-bras sculpté qui y arrive (brasplie.py), comme sur l'image de Bola
+def tube(p):
     """le poignet du corps, tel quel : son rayon autour de l'os, lu sur le maillage ; il commence sous la peau et finit juste au-dessus"""
     q = POIGNET[0]; r = np.hypot(q[:, 1] - AXE[0], q[:, 2] - AXE[1]); a = np.arctan2(q[:, 1] - AXE[0], q[:, 2] - AXE[1]); ok = np.abs(q[:, 0] - .665) < .03
     x = np.clip(p[:, 0], .650, .684); R = np.hypot(p[:, 1] - AXE[0], p[:, 2] - AXE[1]); A = np.arctan2(p[:, 1] - AXE[0], p[:, 2] - AXE[1]); out = np.empty(len(p))
@@ -27,13 +28,6 @@ def doigt(m, longs, plis, z, r, spire=0):
     for L, f in zip(longs, plis):
         a += np.radians(f); P.append(P[-1] + L * V(np.cos(a) * np.cos(z), -np.sin(a), np.sin(z)))
     return P, r
-def poing():
-    D = {'index': doigt(MCP['index'], (.0370, .0270, .0170), (38, 92, 66), -.045, (.0127, .0121, .0116, .0104)),
-         'majeur': doigt(MCP['majeur'], (.0400, .0290, .0180), (42, 92, 66), -.01, (.0129, .0123, .0118, .0106)),
-         'annulaire': doigt(MCP['annulaire'], (.0370, .0275, .0180), (46, 92, 64), .03, (.0125, .0119, .0114, .0102)),
-         'auriculaire': doigt(MCP['auriculaire'], (.0310, .0230, .0160), (50, 90, 62), .09, (.0117, .0110, .0104, .0094))}
-    pouce = ([V(.7000, 1.3950, .0010), V(.7300, 1.3790, .0135), V(.7620, 1.3640, .0190), V(.7800, 1.3545, .0212)], (.0165, .0140, .0124, .0108))
-    return D, pouce
 def detendue():
     D = {'index': doigt(MCP['index'], (.0400, .0260, .0210), (16, 30, 18), -.02, (.0118, .0106, .0098, .0082)),
          'majeur': doigt(MCP['majeur'], (.0440, .0290, .0220), (24, 34, 20), -.01, (.0120, .0108, .0100, .0084)),
@@ -93,13 +87,13 @@ def poids(P):  # au poignet, les os de la peau d'origine ; plus loin, la main se
 def ecrire(sortie, pieces):
     E, B = {}, []; bourre = lambda x: x + b'\0' * (-len(x) % 4)
     for nom, (P, n, o, m, T, os) in pieces.items():
-        a, e = P.min(0), np.ptp(P, axis=0); N = len(P); J = np.zeros((N, 4), 'u1'); J[:] = [*os, 0, 0]; w = np.zeros((N, 4), 'u1'); w[:, 0] = np.round(m * 255); w[:, 1] = 255 - w[:, 0]; E[nom] = {'n': N, 't': len(T), 'a': a.tolist(), 'b': e.tolist()}
+        a, e = P.min(0), np.ptp(P, axis=0); N = len(P); J = np.zeros((N, 4), 'u1'); J[:, 0] = os[0]; J[:, 1] = os[1]; w = np.zeros((N, 4), 'u1'); w[:, 0] = np.round(m * 255); w[:, 1] = 255 - w[:, 0]; E[nom] = {'n': N, 't': len(T), 'a': a.tolist(), 'b': e.tolist()}
         B += [np.round((P - a) / e * 65535).astype('<u2').tobytes(), np.round(n * 127).astype('i1').tobytes(), np.round(np.clip(o, 0, 1) * 255).astype('u1').tobytes(), J.tobytes(), w.tobytes(), T.astype('<u2').tobytes()]
     h = json.dumps(E, separators=(',', ':')).encode(); h += b' ' * (-(len(h)) % 4); open(sortie, 'wb').write(struct.pack('<I', len(h)) + h + b''.join(bourre(x) for x in B)); print({k: (v['n'], v['t']) for k, v in E.items()})
 if __name__ == '__main__':
     R = {}
-    for nom, (D, po) in {'poing': poing(), 'detendue': detendue()}.items():
-        f = lambda p: champ(p, D, po); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = ombre(f, P, n) ** (2.4 if nom == 'poing' else 1.7); m = poids(P); os = (13, 12)
+    for nom, (D, po) in {'detendue': detendue()}.items():
+        f = lambda p: champ(p, D, po); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = ombre(f, P, n) ** 1.7; m = poids(P); os = (13, 12)
         k = np.clip((P[:, 0] - .668) / .016, 0, 1)
         for i in np.flatnonzero(k < 1):  # au poignet, la lumière de la peau d'origine
             g = np.exp(-((POIGNET[0] - P[i]) ** 2).sum(1) / .005 ** 2) + 1e-12; q = (g[:, None] * POIGNET[1]).sum(0); n[i] = n[i] * k[i] + (1 - k[i]) * q / np.linalg.norm(q); o[i] = o[i] * k[i] + (1 - k[i])
