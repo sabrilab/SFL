@@ -18,7 +18,7 @@ const POSE = {
   righthandmiddle1: [.1453, -.0003, -.0172, .9892], righthandmiddle2: [.3319, .0008, -.0228, .943], righthandmiddle3: [.0237, -.0005, -.0095, .9997],
   righthandring1: [.2366, .0048, -.028, .9712], righthandring2: [.3076, .0004, -.0273, .9511], righthandring3: [.06, -.0004, -.0107, .9981], righthandpinky1: [.2386, .0078, -.0311, .9706],
   righthandpinky2: [.3613, .0018, -.029, .932], righthandpinky3: [.1753, 0, -.0133, .9844], leftupleg: [.2241, .5917, .7615, -.1405], leftleg: [-.4219, -.079, .0305, .9027],
-  leftfoot: [.3357, -.1207, .1303, .9251], lefttoebase: [.2826, -.0253, .0056, .9589], rightupleg: [.1076, -.0616, -.9909, .0528], rightleg: [-.1074, -.1418, -.0325, .9835],
+  leftfoot: [.3669, -.1341, .1051, .9145], lefttoebase: [.2826, -.0253, .0056, .9589], rightupleg: [.1076, -.0616, -.9909, .0528], rightleg: [-.1074, -.1418, -.0325, .9835],
   rightfoot: [.548, .0699, -.0266, .8331], righttoebase: [.2801, .0291, -.0083, .9595],
 };
 const HANCHES = [-.0016, .9244, .0262];
@@ -54,7 +54,7 @@ export function creerPoseAccueil() {
       // le pied sur le ballon : à la hauteur du ballon, quelle que soit la taille du joueur, et il le fait rouler de deux centimètres
       const A = O.leftupleg, B = O.leftleg, C = O.leftfoot, T = O.lefttoebase; if (!A || !B || !C || !T) return;
       roule = 0.011 * Math.sin((2 * Math.PI * t) / 5.3); C.getWorldQuaternion(pied); A.getWorldPosition(a); B.getWorldPosition(b); C.getWorldPosition(c); T.getWorldPosition(g);
-      perso.racine.worldToLocal(but.copy(g)); const monte = 2 * rayon + 0.009 - but.y;
+      perso.racine.worldToLocal(but.copy(g)); const monte = 2 * rayon + 0.016 - but.y;
       but.set(0, monte, 2 * roule).applyQuaternion(qr).add(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
       const x = (L1 * L1 - L2 * L2 + D * D) / (2 * D), h = Math.sqrt(Math.max(L1 * L1 - x * x, 0)), p = b.clone().sub(a); p.addScaledVector(dir, -p.dot(dir)).normalize();
@@ -62,6 +62,6 @@ export function creerPoseAccueil() {
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
-    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.045, rayon, sortie.z - 0.055 - roule); return roule / rayon; },
+    balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },
   };
 }
