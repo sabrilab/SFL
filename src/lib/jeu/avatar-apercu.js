@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { creerPersonnage } from './personnage.js';
-import { STADE, SALON, CONTACT } from './joueur-sculpte.js';
+import { STADE, SALON, CONTACT, BRAS_POSES } from './joueur-sculpte.js';
 import { airDePres } from './personnage-bola.js';
 import { creerPoseRepos, miroirDe, attitudeDe } from './pose-repos.js';
+import { ecrireJoints } from './rendu/lumiere.js';
 
 /** (26/12, le jury : « il flotte ») L'ombre de contact : une tache douce sous chaque pied et une plus large entre les deux. */
 // (31/12) l'accueil, derrière, laisse son réglage de peau (SALON) allumé : ici, la vraie teinte du joueur
@@ -24,6 +25,9 @@ export function creerOmbreSol() {
     /** Pose les taches sous les pieds de ce joueur-là. */
     poser(perso) {
       perso.racine.updateMatrixWorld(true);
+      // (31/12, un directeur artistique : « les chaussures s'enfoncent dans le sol, une ligne les coupe ») en match les crampons entrent dans l'herbe ; ici, le sol est dur : il passe sous eux
+      let sous = 0; perso.racine.traverse((o) => { if (o.name !== 'Bola_crampons') return; const P = o.geometry.attributes.position; sous = Infinity; for (let i = 0; i < P.count; i++) sous = Math.min(sous, groupe.parent.worldToLocal(o.localToWorld(o.applyBoneTransform(i, v.fromBufferAttribute(P, i)))).y); });
+      groupe.position.y = sous;
       // (31/12, le jury : « l'ombre est derrière les talons, le pied de devant flotte ») sous le pied entier, tournée avec lui
       ['left', 'right'].forEach((n, i) => {
         const b = perso.os[`${n}foot`], o = perso.os[`${n}toebase`]; if (!b) return; groupe.worldToLocal(b.getWorldPosition(v)); const x = v.x, z = v.z; let dx = 0, dz = 1;
@@ -67,7 +71,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   pm.dispose();
   scene.environmentIntensity = 0.22;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8f8880, 0.70));
+  scene.add(new THREE.HemisphereLight(0xffeedd, 0x9a8c7c, 0.70));
   const cle = new THREE.DirectionalLight(0xfff0e0, 1.75); cle.position.set(3.2, 3.0, 2.0); scene.add(cle);
   const face = new THREE.DirectionalLight(0xfff6ec, 0.55); face.position.set(-1.2, 0.6, 3.4); scene.add(face); // sans elle, l'ombre du short tombait d'un coup sur les genoux
   const contre = new THREE.DirectionalLight(0xffe6cc, 3.2); contre.position.set(-2.8, 2.4, -2.6); scene.add(contre);
@@ -94,7 +98,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
         const detendu = creerPoseRepos(p, miroirDe(a), attitudeDe(a)); detendu.poser(); p.majTete();
         const F = p.corps?.userData.visage; if (F) { const air = airDePres(a.photo?.forme ?? a); F.v.set(air.v); [F.travers[0], F.travers[1]] = air.travers; F.maj(); } // (24/12) il te regarde, avec son air à lui
         if (perso) jeter(perso);
-        perso = p; pose = detendu; pivot.add(p.racine); ombre.poser(p);
+        perso = p; pose = detendu; pivot.add(p.racine); ombre.poser(p); sol.mesh.position.y = ombre.groupe.position.y;
         surPret?.();
       } catch (e) { console.warn('[bola27] aperçu du joueur', e); }
     }
@@ -142,7 +146,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     }
     const k = reduit ? 1 : Math.min(1, dt * 7); y += (but.y - y) * k; h += (but.h - h) * k; placer();
     pivot.rotation.y = angle;
-    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); regarder(); rendre(() => renderer.render(scene, camera)); }
+    if (perso) { if (!reduit) { pose.retirer(); perso.mixer.update(dt); pose.poser(); } perso.majTete(); regarder(); ecrireJoints(perso); rendre(() => renderer.render(scene, camera)); }
     boucle = requestAnimationFrame(image);
   };
   boucle = requestAnimationFrame(image);
@@ -151,7 +155,7 @@ export function creerApercu(conteneur, { reduit = false, tenue = 'blancs', surPr
     montrer,
     cadrer(plan) { but = CADRES[plan] ?? CADRES.tete; },
     detruire() {
-      vivant = false; STADE.value = 1; CONTACT.forEach((C) => { C.de.value.w = 0; });
+      vivant = false; STADE.value = 1; for (const C of [...CONTACT, ...BRAS_POSES]) C.de.value.w = 0;
       cancelAnimationFrame(boucle); obs.disconnect();
       if (perso) jeter(perso);
       ombre.liberer(); sol.liberer(); scene.environment?.dispose();
