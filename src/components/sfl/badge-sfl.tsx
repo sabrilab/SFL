@@ -10,16 +10,20 @@
 // Entre les deux, sur le profil d'un autre (03/11/2026) : sa carte
 // d'entraîneur de Bola Team, s'il entraîne ou a entraîné une équipe, en
 // pastille (48 px, l'écusson de son équipe pour signe), qui s'ouvre en grand.
-// Sur Ma carte, elle a sa tuile (ma-carte/rubriques.tsx).
+// Sur Ma carte, elle a sa tuile (ma-carte/rubriques.tsx). De même les cartes
+// Coach et Arbitre qu'un admin donne (31/12/2026, lib/sfl/cartes-role.ts).
 
 import { useMemo } from "react";
 import { SigleLigue } from "@/components/sfl/choix-ligue";
 import { EquipeDuJoueur } from "@/components/sfl/equipe/equipe-du-joueur";
 import { CarteEntraineurDe } from "@/components/sfl/carte-entraineur-de";
+import { CarteRole, useOuvrirCarteRole } from "@/components/sfl/carte-role";
 import { FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { useSeason } from "@/components/sfl/season-provider";
 import { useCarteEntraineur } from "@/hooks/use-carte-entraineur";
+import { useCartesRole } from "@/hooks/use-cartes-role";
 import { useEquipeDe } from "@/hooks/use-equipes";
+import { NOM_DU_ROLE } from "@/lib/sfl/cartes-role";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
 
@@ -51,13 +55,27 @@ export function BadgeSfl({ nom, className }: { nom: string; className?: string }
   );
 }
 
-/** Sa carte d'entraîneur en pastille, s'il entraîne aujourd'hui ou a entraîné (sa carte gardée) ; rien sinon. */
-function CarteEntraineurDuJoueur({ nom }: { nom: string }) {
+/** Ses autres cartes en pastilles : celle d'entraîneur, s'il entraîne aujourd'hui ou a entraîné (sa carte gardée), sinon celle de coach ; celle d'arbitre. */
+function AutresCartes({ nom }: { nom: string }) {
   const carte = useCarteEntraineur({ nom });
   const sienne = useEquipeDe(nom);
   const entraine = sienne?.membre.role === "entraineur";
-  if (!carte && !entraine) return null;
-  return <CarteEntraineurDe nom={nom} id={carte?.joueur ?? sienne?.membre.id} equipe={entraine ? sienne!.equipe : null} size={FORMAT_CARTE.petite} />;
+  const entraineur = !!carte || entraine;
+  const { rolesDe } = useCartesRole();
+  const ouvrir = useOuvrirCarteRole();
+  return (
+    <>
+      {entraineur && <CarteEntraineurDe nom={nom} id={carte?.joueur ?? sienne?.membre.id} equipe={entraine ? sienne!.equipe : null} size={FORMAT_CARTE.petite} />}
+      {rolesDe(nom).map(
+        (role) =>
+          (role !== "coach" || !entraineur) && (
+            <button key={role} type="button" aria-label={`Voir sa carte ${NOM_DU_ROLE[role]}`} onClick={() => ouvrir(nom, role)} className="flex shrink-0 transition-transform active:scale-95">
+              <CarteRole nom={nom} role={role} size={FORMAT_CARTE.petite} />
+            </button>
+          ),
+      )}
+    </>
+  );
 }
 
 /** L'équipe Bola Team, la carte d'entraîneur et le badge SFL, côte à côte sous le nom du joueur. */
@@ -66,7 +84,7 @@ export function AppartenancesJoueur({ nom, className, entraineur = true, sfl = t
   return (
     <div className={cn("flex max-w-full flex-wrap items-center justify-center gap-[var(--fib-8)] empty:hidden", className)}>
       <EquipeDuJoueur nom={nom} className="min-w-0" />
-      {entraineur && <CarteEntraineurDuJoueur nom={nom} />}
+      {entraineur && <AutresCartes nom={nom} />}
       {sfl && <BadgeSfl nom={nom} />}
     </div>
   );

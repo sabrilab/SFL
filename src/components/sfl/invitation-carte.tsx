@@ -21,7 +21,8 @@
 //   d'annoncer, une fois par joueur, chacune à son tour (lib/sfl/nouveautes,
 //   components/sfl/nouveautes). Ni « Plus tard » ni retour : fermée, elle est vue.
 // · L'arbitre, ensuite (Sabri, 24/10) : une fois, sa carte d'arbitre et
-//   « Tu es arbitre » (annonce-arbitre.tsx).
+//   « Tu es arbitre » (annonce-arbitre.tsx). De même, la carte Coach ou
+//   Arbitre que l'admin donne à un joueur (31/12/2026, cartes-role.ts).
 // 0. L'annonce des divisions, jusqu'au soir de la J3 (annonce-divisions.tsx) :
 //    une fois dans la semaine, une fois le dimanche même. Pendant la fenêtre
 //    de sa notification (la veille dès 18 h, le dimanche matin), l'ouverture
@@ -102,7 +103,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Bell, Check, Sparkles, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { AnnonceArbitre, annonceArbitreVue } from "@/components/sfl/annonce-arbitre";
+import { AnnonceArbitre, annonceArbitreVue, roleAAnnoncer } from "@/components/sfl/annonce-arbitre";
 import { AnnonceDivisions } from "@/components/sfl/annonce-divisions";
 import { AnnonceFinale, annonceFinaleVue } from "@/components/sfl/annonce-finale";
 import { fenetreFinale } from "@/lib/sfl/finale";
@@ -128,6 +129,7 @@ import { useIdentites } from "@/hooks/use-identites";
 import { useSession } from "@/hooks/use-session";
 import { useSuivis } from "@/hooks/use-suivis";
 import { etatArbitres, rafraichirArbitres } from "@/lib/sfl/arbitres";
+import { rafraichirCartesRole, type RoleDeCarte } from "@/lib/sfl/cartes-role";
 import { idDe } from "@/lib/sfl/comptes";
 import { editionAnnonce, fenetreNotification, type EditionAnnonce } from "@/lib/sfl/divisions";
 import { annonceVue, annoncerDivisions, noterAnnonceVue } from "@/lib/sfl/divisions-annonce";
@@ -162,7 +164,7 @@ import { aSuivre, enPause, mettreEnPause, type Invitation } from "@/lib/sfl/invi
 /** Après le splash, et après la cérémonie des nouvelles cartes si elle passe. */
 const DELAI_MS = 2600;
 
-const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "premier-match" | "divisions" | "equipe" | "charte" | "nouveaute" | "arbitre" | "finale">, { titre: string; ligne: string; bouton: string }> = {
+const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "premier-match" | "divisions" | "equipe" | "charte" | "nouveaute" | "arbitre" | "role" | "finale">, { titre: string; ligne: string; bouton: string }> = {
   carte: {
     titre: "Ta carte officielle",
     ligne: "Ton visage, le maillot Bola. Elle apparaît sur ta carte, chez tout le monde.",
@@ -185,12 +187,12 @@ const TEXTES: Record<Exclude<Invitation, "carton" | "resultat" | "ville" | "prem
   },
 };
 
-/** En dev, `?invitation`, `?invitation=notifs`, `?invitation=ville`, `?invitation=premier-match`, `?invitation=suivre`, `?invitation=divisions`, `?invitation=equipe`, `?invitation=charte`, `?invitation=nouveaute` (la dernière annoncée), `?invitation=manga`, `?invitation=resultat`, `?invitation=arbitre`, `?invitation=finale`, `?invitation=carton` (un 2e jaune) `?invitation=carton-rouge` (le 3e jaune, puis le rouge) ou `?invitation=carton-direct` (un rouge de l'admin, avec son message) la montre sans compte vérifié (captures). */
+/** En dev, `?invitation`, `?invitation=notifs`, `?invitation=ville`, `?invitation=premier-match`, `?invitation=suivre`, `?invitation=divisions`, `?invitation=equipe`, `?invitation=charte`, `?invitation=nouveaute` (la dernière annoncée), `?invitation=manga`, `?invitation=resultat`, `?invitation=arbitre`, `?invitation=role` (la carte Coach), `?invitation=finale`, `?invitation=carton` (un 2e jaune) `?invitation=carton-rouge` (le 3e jaune, puis le rouge) ou `?invitation=carton-direct` (un rouge de l'admin, avec son message) la montre sans compte vérifié (captures). */
 function apercu(): Invitation | null {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
   const v = new URLSearchParams(window.location.search).get("invitation");
   if (v === "carton" || v === "carton-rouge" || v === "carton-direct") return "carton";
-  return v === null ? null : v === "notifs" || v === "ville" || v === "premier-match" || v === "suivre" || v === "divisions" || v === "equipe" || v === "charte" || v === "nouveaute" || v === "arbitre" || v === "finale" || v === "manga" || v === "resultat" ? v : "carte";
+  return v === null ? null : v === "notifs" || v === "ville" || v === "premier-match" || v === "suivre" || v === "divisions" || v === "equipe" || v === "charte" || v === "nouveaute" || v === "arbitre" || v === "role" || v === "finale" || v === "manga" || v === "resultat" ? v : "carte";
 }
 
 /** Les cartons de l'aperçu (captures) : un 2e jaune, ou le 3e jaune et son rouge. */
@@ -223,6 +225,8 @@ export function InvitationCarte() {
   const [equipe, setEquipe] = useState<EquipeAOuvrir | null>(null);
   /** La nouveauté annoncée à cette ouverture. */
   const [nouveaute, setNouveaute] = useState<string | null>(null);
+  /** La carte Coach ou Arbitre qu'il vient de recevoir. */
+  const [role, setRole] = useState<RoleDeCarte>("coach");
   const [edition, setEdition] = useState<EditionAnnonce>("avant");
   const [flux, setFlux] = useState(false);
   const [etatNotifs, setEtatNotifs] = useState<Awaited<ReturnType<typeof etatNotifications>>>("indisponible");
@@ -299,6 +303,7 @@ export function InvitationCarte() {
         rafraichirIdentites(),
         rafraichirSuivis(),
         rafraichirArbitres().catch(() => {}),
+        rafraichirCartesRole(),
         rafraichirAccord(nom, true),
       ]);
       if (annule) return;
@@ -367,7 +372,13 @@ export function InvitationCarte() {
       if (annule) return;
       const annonce = editionAnnonce(ligue.current.saison, maintenant);
       // Un arbitre apprend qu'il l'est (annonce-arbitre.tsx), une fois.
+      const recu = roleAAnnoncer(nom);
       if (etatArbitres().arbitres.includes(nom) && !annonceArbitreVue(nom)) setVisible("arbitre");
+      // Un joueur à qui l'admin a donné la carte Coach ou Arbitre, de même.
+      else if (recu) {
+        setRole(recu);
+        setVisible("role");
+      }
       // La finale de Péronne (lib/sfl/finale.ts), une fois, aux joueurs de la SFL.
       else if (fenetreFinale(maintenant) && !horsSflRef.current && !supporterRef.current && !annonceFinaleVue(nom)) setVisible("finale");
       else if (annonce && !annonceVue(annonce, nom) && !horsSflRef.current) {
@@ -495,7 +506,7 @@ export function InvitationCarte() {
     setVisible(null);
   }
 
-  const texte = visible && visible !== "carton" && visible !== "resultat" && visible !== "ville" && visible !== "premier-match" && visible !== "divisions" && visible !== "equipe" && visible !== "charte" && visible !== "nouveaute" && visible !== "arbitre" && visible !== "finale" ? TEXTES[visible] : null;
+  const texte = visible && visible !== "carton" && visible !== "resultat" && visible !== "ville" && visible !== "premier-match" && visible !== "divisions" && visible !== "equipe" && visible !== "charte" && visible !== "nouveaute" && visible !== "arbitre" && visible !== "role" && visible !== "finale" ? TEXTES[visible] : null;
   const Icone = visible === "notifs" ? Bell : visible === "suivre" ? UserPlus : Sparkles;
   const choisis = proposes.filter((n) => !decoches.has(n)).length;
 
@@ -551,6 +562,7 @@ export function InvitationCarte() {
           />
         )}
         {visible === "arbitre" && <AnnonceArbitre key="arbitre" nom={nom} etat={etatNotifs} onFermer={() => setVisible(null)} />}
+        {visible === "role" && <AnnonceArbitre key="role" nom={nom} role={role} etat={etatNotifs} onFermer={() => setVisible(null)} />}
         {visible === "finale" && <AnnonceFinale key="finale" nom={nom} onFermer={() => setVisible(null)} />}
         {visible === "divisions" && <AnnonceDivisions key="divisions" player={player} edition={edition} onFermer={annonceFermee} />}
         {visible === "ville" && (

@@ -30,7 +30,9 @@
 // l'arbitre (les fluos, la craie blanche et l'ardoise grise de ses tenues,
 // leurs rayures, le damier, le chrono, le sifflet), ni bronze ni cuivre (des
 // rangs). L'étiquette dit ENTRAÎNEUR : « coach » est le mot de Bola Agent.
-// Rien de Football Manager. Pas de trame d'écran (Matiere.trame = 0) : sur
+// Seule la carte Coach qu'un admin donne à un joueur (Bola, 31/12/2026,
+// lib/sfl/cartes-role.ts) dit COACH, le nom de sa place au 11 contre 11 : le
+// même Tableau. Rien de Football Manager. Pas de trame d'écran (Matiere.trame = 0) : sur
 // une matière, les lignes de scan du gabarit se lisaient comme un écran.
 //
 // Ce fichier n'importe que des types de finitions-carte.ts : c'est elle qui
@@ -40,10 +42,10 @@ import type { Matiere } from "@/components/sfl/finitions-carte";
 import type { TraitEcusson } from "@/components/sfl/ecusson-entraineur";
 
 /**
- * Les éditions de la carte d'entraîneur : le Tableau seul pour l'instant ;
- * le type reste pour les suivantes (la carte « Champion », par exemple).
+ * Les éditions de la carte d'entraîneur : le Tableau, et le même au nom de
+ * COACH ; le type reste pour les suivantes (la carte « Champion », par exemple).
  */
-export type FinitionEntraineur = "tableau";
+export type FinitionEntraineur = "tableau" | "coach";
 
 /** Le motif de la carte d'entraîneur (motifs-entraineur.tsx le dessine). */
 export type MotifEntraineur = { type: "tableau-craie"; craie: string };
@@ -131,4 +133,4 @@ export function tableau(r: ReglagesTableau): Matiere {
 export const MATIERE_ENTRAINEUR: Matiere = tableau({ nom: "entraineur", ardoise: ["#2d3f36", "#22332c", "#141f1a"], craie: "#eceee6", cadre: "#9aa0a3" });
 
 /** La matière de chaque édition. */
-export const MATIERES_ENTRAINEUR: Record<FinitionEntraineur, Matiere> = { tableau: MATIERE_ENTRAINEUR };
+export const MATIERES_ENTRAINEUR: Record<FinitionEntraineur, Matiere> = { tableau: MATIERE_ENTRAINEUR, coach: { ...MATIERE_ENTRAINEUR, titre: "COACH" } };

@@ -8,12 +8,18 @@
 // invitations de l'ouverture après l'équipe (invitation-carte.tsx) : sa carte
 // d'arbitre, jaune fluo, arrive, et un bouton active ses notifications quand
 // ce téléphone peut en recevoir, ou ouvre sa carte sinon.
+//
+// Le même écran dit à un joueur que l'admin lui a donné la carte Coach ou
+// Arbitre (`role` ; Bola, 31/12/2026, lib/sfl/cartes-role.ts). Reprise puis
+// redonnée, elle s'annonce de nouveau.
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CarteArbitre } from "@/components/sfl/carte-arbitre";
+import { CarteRole } from "@/components/sfl/carte-role";
+import { carteRoleDe, ROLES_DE_CARTE, type RoleDeCarte } from "@/lib/sfl/cartes-role";
 import { activerNotifications, type EtatNotifications } from "@/lib/sfl/notifications";
 import { ranger } from "@/lib/sfl/rangements";
 
@@ -27,16 +33,34 @@ export function annonceArbitreVue(nom: string): boolean {
   }
 }
 
-/** Vue ici, vue sur tous ses appareils (rangements.ts, 12/12). */
-function noterVue(nom: string) {
-  ranger(VUE(nom), String(Date.now()));
+const VUE_ROLE = (role: RoleDeCarte, nom: string) => `sfl-annonce-carte-${role}-${nom}`;
+
+/** La carte Coach ou Arbitre qu'il a reçue et pas encore vue ; la vue garde le moment du don. */
+export function roleAAnnoncer(nom: string): RoleDeCarte | null {
+  const neuve = (role: RoleDeCarte) => {
+    const carte = carteRoleDe(nom, role);
+    try {
+      return !!carte && (localStorage.getItem(VUE_ROLE(role, nom)) ?? "") < carte.le;
+    } catch {
+      return false;
+    }
+  };
+  return ROLES_DE_CARTE.find(neuve) ?? null;
 }
 
-export function AnnonceArbitre({ nom, etat, onFermer }: { nom: string; etat: EtatNotifications; onFermer: () => void }) {
+/** Vue ici, vue sur tous ses appareils (rangements.ts, 12/12). */
+function noterVue(nom: string, role?: RoleDeCarte) {
+  if (!role) return ranger(VUE(nom), String(Date.now()));
+  const carte = carteRoleDe(nom, role);
+  if (carte) ranger(VUE_ROLE(role, nom), carte.le);
+}
+
+export function AnnonceArbitre({ nom, role, etat, onFermer }: { nom: string; role?: RoleDeCarte; etat: EtatNotifications; onFermer: () => void }) {
   const router = useRouter();
   const reduit = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const notifs = etat === "inactives";
+  const titre = `Tu es ${role ?? "arbitre"}`;
   const entre = (delai: number) => ({
     initial: reduit ? false : { opacity: 0, y: 12 },
     animate: { opacity: 1, y: 0 },
@@ -44,7 +68,7 @@ export function AnnonceArbitre({ nom, etat, onFermer }: { nom: string; etat: Eta
   });
 
   function fermer() {
-    noterVue(nom);
+    noterVue(nom, role);
     onFermer();
   }
 
@@ -75,7 +99,7 @@ export function AnnonceArbitre({ nom, etat, onFermer }: { nom: string; etat: Eta
       exit={{ opacity: 0 }}
       role="dialog"
       aria-modal="true"
-      aria-label="Tu es arbitre"
+      aria-label={titre}
       className="dark fixed inset-0 z-[55] flex flex-col items-center justify-center gap-6 bg-black/92 px-6 text-foreground backdrop-blur-sm"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
@@ -84,13 +108,13 @@ export function AnnonceArbitre({ nom, etat, onFermer }: { nom: string; etat: Eta
         animate={{ scale: 1, y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 240, damping: 22 }}
       >
-        <CarteArbitre nom={nom} size={0.82} />
+        {role ? <CarteRole nom={nom} role={role} size={0.82} /> : <CarteArbitre nom={nom} size={0.82} />}
       </motion.div>
 
       <motion.div {...entre(0.3)} className="flex flex-col items-center gap-1.5 text-center">
-        <h2 className="text-titre-g leading-tight font-extrabold tracking-tight text-white">Tu es arbitre</h2>
+        <h2 className="text-titre-g leading-tight font-extrabold tracking-tight text-white">{titre}</h2>
         <p className="max-w-[290px] text-ligne leading-snug text-white/60">
-          Les joueurs de tes matchs te notent : ta satisfaction devient la note de ta carte.
+          {role ? "Dans les matchs amicaux." : "Les joueurs de tes matchs te notent : ta satisfaction devient la note de ta carte."}
         </p>
       </motion.div>
 

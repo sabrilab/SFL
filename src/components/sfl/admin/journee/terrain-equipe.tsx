@@ -24,7 +24,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { PlayerCard } from "@/components/sfl/player-card";
-import { CarteDe } from "@/components/sfl/mini-carte";
+import { CarteALaPlace } from "@/components/sfl/carte-role";
 import { PastilleVient } from "@/components/sfl/matchs/terrain-places";
 import { useSeason } from "@/components/sfl/season-provider";
 import { direConsignes, DIRE_PLACEMENT, DIRE_PRESSING, placementDe, pressingDe } from "@/lib/sfl/consignes";
@@ -212,7 +212,7 @@ export function TerrainEquipe({
       <button key={cle} {...props} className={classe ? `te__assise ${classe}` : "te__assise"}>
         {nom ? (
           <span className="relative flex">
-            <CarteDe name={nom} size={44 / 254} inerte />
+            <CarteALaPlace cle={cle} nom={nom} size={44 / 254} />
             {vient(nom) && <PastilleVient echelle={1} />}
             {rotation?.sortent.has(nom) && <FlecheSort className="absolute -top-1.5 -right-1.5" />}
           </span>

@@ -2,7 +2,7 @@
 
 // La fiche d'un joueur dans l'onglet Joueurs de l'admin (24/11/2026) : ce qui
 // était éparpillé entre Les accès, l'Effectif et le tableau complet, au
-// toucher de sa ligne. Sa carte, son identifiant, son mot de passe (choisi,
+// toucher de sa ligne. Ses cartes (cartes-du-joueur.tsx), son identifiant, son mot de passe (choisi,
 // à choisir, pas de compte), Joue ou Ne joue pas, et le tableau complet pour
 // le reste (poste fin, profil, stats).
 //
@@ -15,12 +15,13 @@ import { toast } from "sonner";
 import { Feuille } from "@/components/sfl/admin/journee/ui";
 import { Confirmer, type Confirmation } from "@/components/sfl/admin/confirmer";
 import { supabase } from "@/lib/supabase";
-import { neJouePas } from "@/lib/sfl/hidden";
+import { isArbitre, neJouePas } from "@/lib/sfl/hidden";
 import { poserJoue } from "@/lib/sfl/non-joueurs";
 import { famillePoste, libelleVu, texteDAcces } from "@/lib/sfl/admin-joueurs";
 import { haptique } from "@/lib/sfl/haptique";
 import { cn } from "@/lib/utils";
-import { Ligne, Liste, SegmenteClair, SURFACE, Tete } from "../ui-admin";
+import { Ligne, Liste, SegmenteClair, SURFACE } from "../ui-admin";
+import { CartesDuJoueur } from "./cartes-du-joueur";
 import { appelAdmin, type Compte } from "./donnees";
 
 export function FicheJoueur({
@@ -159,8 +160,15 @@ export function FicheJoueur({
         }
       >
         <div className="flex flex-col items-center gap-2 pt-1">
-          <Tete nom={n} cote={78} />
-          <span className="text-corps text-encre-3">{[famille, vu ? libelleVu(new Date(vu), new Date()) : null].filter(Boolean).join(" · ")}</span>
+          <CartesDuJoueur
+            key={n}
+            nom={n}
+            affiche={affiche ?? n}
+            metier={isArbitre(n) ? "Arbitre" : (famille ?? "Joueur")}
+            donnable={!compte?.sansCompte}
+            onConfirmer={setConfirmation}
+          />
+          {vu && <span className="text-corps text-encre-3">{libelleVu(new Date(vu), new Date())}</span>}
         </div>
         <div className={cn(SURFACE, "divide-y divide-border/60 overflow-hidden")}>
           <div className="flex min-h-12 items-center justify-between gap-3 px-4">

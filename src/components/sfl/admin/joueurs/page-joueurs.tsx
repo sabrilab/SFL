@@ -25,6 +25,7 @@ import { useSession } from "@/hooks/use-session";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSaisieAdmin } from "@/hooks/use-saisie-admin";
 import { useArbitres } from "@/hooks/use-arbitres";
+import { useCartesRole } from "@/hooks/use-cartes-role";
 import { useIdentites } from "@/hooks/use-identites";
 import { Inscriptions } from "@/components/sfl/admin/inscriptions";
 import { Nom } from "@/components/sfl/nom";
@@ -61,6 +62,7 @@ export function PageJoueurs() {
   const partage = !!(session?.server && session.admin);
   const { saison, isClient, commit } = useSaisieAdmin();
   useArbitres(); // les arbitres relus : le filtre et l'état les suivent
+  const { rolesDe } = useCartesRole();
   const ids = useIdentites();
   const { comptes, relire } = useComptes();
   const bola = useJoueursBola();
@@ -78,11 +80,11 @@ export function PageJoueurs() {
   const liste = useMemo(() => {
     const garde = saison.roster.filter((r) => {
       const c = comptes?.get(r.name.toLowerCase());
-      return filtre === "joue" ? !neJouePas(r.name) && !isArbitre(r.name) : filtre === "arbitres" ? isArbitre(r.name) : filtre === "sans-acces" ? sansAcces(c) : true;
+      return filtre === "joue" ? !neJouePas(r.name) && !isArbitre(r.name) : filtre === "arbitres" ? isArbitre(r.name) || rolesDe(r.name).includes("arbitre") : filtre === "sans-acces" ? sansAcces(c) : true;
     });
     const range = [...garde].sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return chercherTolerant(range, (r) => [r.name, ids.nom(r.name), ids.pseudo(r.name), r.poste], q);
-  }, [saison.roster, comptes, filtre, q, ids]);
+  }, [saison.roster, comptes, filtre, q, ids, rolesDe]);
 
   // Un joueur entré dans la SFL quitte la liste Bola aussitôt, sans attendre le serveur.
   const joueursBola = useMemo(() => bola.joueurs?.filter((j) => !rosterHasName(saison, j.name)) ?? null, [bola.joueurs, saison]);
@@ -113,7 +115,7 @@ export function PageJoueurs() {
   const ligneSfl = (r: (typeof liste)[number]) => {
     const c = comptes?.get(r.name.toLowerCase());
     const etat = etatDe(c, r.name, vus.get(r.name.toLowerCase()), maintenant);
-    const sous = [famillePoste(r.poste), etat.texte].filter(Boolean).join(" · ");
+    const sous = [famillePoste(r.poste), ...rolesDe(r.name), etat.texte].filter(Boolean).join(" · ");
     return (
       <Ligne
         key={r.name}

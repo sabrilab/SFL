@@ -74,7 +74,7 @@ import {
 import { CARRIERE_DEMO, EQUIPE_DEMO } from "../src/lib/sfl/entraineur-demo";
 import type { MatchCompteTeam, MatchTeam } from "../src/lib/sfl/championnat-team";
 import { FINITIONS, MATIERES } from "../src/components/sfl/finitions-carte";
-import { MATIERES_ENTRAINEUR } from "../src/components/sfl/skins-entraineur";
+import { MATIERE_ENTRAINEUR, MATIERES_ENTRAINEUR } from "../src/components/sfl/skins-entraineur";
 
 function mulberry32(a: number) {
   return () => {
@@ -462,11 +462,11 @@ const moy = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   assert.equal(inscrit(m, numeroDuJour("2027-01-09")), false, "60 jours après");
 }
 
-// 13 · Le Tableau seul : ni les Aimants ni le Manteau de l'étude (ils restent dans l'historique, efb7fbd et 1476fcd).
+// 13 · Le Tableau, et le même au nom de COACH (Bola, 31/12/2026, cartes-role.ts) : ni les Aimants ni le Manteau de l'étude (ils restent dans l'historique, efb7fbd et 1476fcd).
 {
   assert.ok("entraineur" in MATIERES);
   for (const nom of ["aimants", "manteau", "tableau"]) assert.ok(!(nom in MATIERES), `${nom} ne part pas en ligne`);
-  assert.deepEqual(Object.keys(MATIERES_ENTRAINEUR), ["tableau"]);
+  assert.deepEqual(MATIERES_ENTRAINEUR, { tableau: MATIERE_ENTRAINEUR, coach: { ...MATIERE_ENTRAINEUR, titre: "COACH" } });
   assert.equal(MATIERES.entraineur.motif?.type, "tableau-craie");
   const fichiers = ["skins-entraineur.ts", "motifs-entraineur.tsx", "ecusson-entraineur.tsx", "bola-card.tsx"].map((f) =>
     readFileSync(new URL(`../src/components/sfl/${f}`, import.meta.url), "utf8")

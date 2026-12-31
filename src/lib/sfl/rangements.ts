@@ -4,7 +4,7 @@
 // tout le temps les mêmes notifications […] il faut que tu arrêtes ça »).
 //
 // Le « Plus tard » des invitations (invitations.ts), l'annonce des divisions
-// vue (divisions-annonce.ts), l'annonce d'arbitre (annonce-arbitre.tsx),
+// vue (divisions-annonce.ts), l'annonce d'arbitre ou de coach (annonce-arbitre.tsx),
 // « Ton premier match » du jour (activation.ts) et les rappels Bola Plus du
 // jour (bola-plus-rappels.tsx) restent des clés du localStorage, lues comme
 // avant ; mais chaque écriture part aussi dans la base (table rangements,
@@ -32,6 +32,7 @@ const PREFIXES = [
   "sfl-invitation-",
   "sfl-annonce-divisions-",
   "sfl-annonce-arbitre-",
+  "sfl-annonce-carte-",
   "bola-premier-match-vu-",
   "bola-plus-bandeau-",
   "bola-plus-ouverture-",

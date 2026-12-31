@@ -135,6 +135,11 @@
   --t: 172 204 186;
   --t-sombre: #22332c;
 }
+/* La carte Arbitre d'un joueur : le jaune fluo de la chasuble. */
+.tuile--arbitre {
+  --t: 214 236 40;
+  --t-sombre: #4a5210;
+}
 /* Son objet n'est pas une image : le dos de sa carte d'entraîneur (76 px,
    rubriques.tsx, CarteDeTuile), penché dans le coin comme les objets, sous
    le texte, et assez haut pour laisser la ligne de ses trois en clair. */

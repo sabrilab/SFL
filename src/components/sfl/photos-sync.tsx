@@ -20,6 +20,7 @@ import { rafraichirFelicitations } from "@/lib/sfl/felicitations";
 import { envoyerPhotosEnAttente, rafraichirPhotos } from "@/lib/sfl/photos";
 import { rafraichirSuivis } from "@/lib/sfl/suivis";
 import { rafraichirArbitres } from "@/lib/sfl/arbitres";
+import { rafraichirCartesRole } from "@/lib/sfl/cartes-role";
 import { rafraichirNonJoueurs } from "@/lib/sfl/non-joueurs";
 import { REFUS_EVENT } from "@/lib/sfl/saisie/store";
 import { libelleEcart, type Ecart } from "@/lib/sfl/saisie/integrite";
@@ -52,6 +53,7 @@ export function PhotosSync() {
     void rafraichirSuivis();
     void rafraichirFelicitations();
     void rafraichirArbitres();
+    void rafraichirCartesRole();
     void rafraichirNonJoueurs();
     // Au retour sur l'app : neuf lectures d'un coup (dont la liste des
     // photos, ~110 ms côté base). Un aller-retour de quelques secondes vers
@@ -71,6 +73,7 @@ export function PhotosSync() {
       void rafraichirSuivis();
       void rafraichirFelicitations();
       void rafraichirArbitres();
+      void rafraichirCartesRole();
       void rafraichirNonJoueurs();
     };
     document.addEventListener("visibilitychange", auRetour);

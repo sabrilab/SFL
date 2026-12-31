@@ -12,7 +12,9 @@
 // /profil/evolution, /profil/badges, /profil/cartes. Chez qui entraîne (ou a
 // entraîné) une équipe de Bola Team, une tuile « Entraîneur » à côté de mes
 // cartes, le dos de sa carte d'entraîneur pour objet : /profil/entraineur
-// (03/11/2026). Chaque page reprend tel
+// (03/11/2026). Un joueur à qui l'admin a donné la carte Coach ou Arbitre
+// (31/12/2026, lib/sfl/cartes-role.ts) a de même sa tuile, qui ouvre la carte
+// en grand. Chaque page reprend tel
 // quel le bloc qui était dans Ma carte (ma-saison.tsx, le mode Passe,
 // carriere-joueur.tsx, vitrine.tsx), sous le retour de toute l'app
 // (bouton-retour.tsx), qui ramène à Ma carte là où on l'avait laissée.
@@ -56,7 +58,12 @@ import type { BilanXp } from "@/lib/sfl/missions";
 import { palierAAnnoncer } from "@/lib/sfl/xp-acquis";
 import { cn } from "@/lib/utils";
 import { DosCarte } from "@/components/sfl/dos-carte";
+import type { Matiere } from "@/components/sfl/finitions-carte";
+import { useOuvrirCarteRole } from "@/components/sfl/carte-role";
+import { MATIERE_ARBITRE } from "@/components/sfl/skins-arbitre";
 import { MATIERE_ENTRAINEUR } from "@/components/sfl/skins-entraineur";
+import { useCartesRole } from "@/hooks/use-cartes-role";
+import { NOM_DU_ROLE, type RoleDeCarte } from "@/lib/sfl/cartes-role";
 import { statsDe, useCarteEntraineur } from "@/hooks/use-carte-entraineur";
 import { useEquipeDe } from "@/hooks/use-equipes";
 import { noteEntraineur } from "@/lib/sfl/entraineur";
@@ -113,7 +120,7 @@ export function useMaCarte() {
 
 /* ------------------------------- Les tuiles ------------------------------- */
 
-type Ton = "saison" | "xp" | "evolution" | "badges" | "cartes" | "flair" | "personnaliser" | "inviter" | "entraineur";
+type Ton = "saison" | "xp" | "evolution" | "badges" | "cartes" | "flair" | "personnaliser" | "inviter" | "entraineur" | "arbitre";
 
 /** L'objet en relief d'une tuile (public/objets/<ton>.webp), sous son texte. */
 export function ObjetDeTuile({ ton }: { ton: Ton }) {
@@ -225,6 +232,7 @@ export function RubriquesMaCarte() {
   // Ma carte d'entraîneur (gardée par le serveur), ou ma place d'entraîneur aujourd'hui.
   const carteEntraineur = useCarteEntraineur({ nom: player.name });
   const entraine = useEquipeDe(player.name)?.membre.role === "entraineur";
+  const { rolesDe } = useCartesRole();
   const identite = useIdentites();
   // Mes badges comptent aussi mes matchs Bola validés : MVP en Bola, la tuile le dit.
   const paliers = useMemo(
@@ -483,7 +491,10 @@ export function RubriquesMaCarte() {
 
   // 5 bis. Entraîneur (lot B2, 03/11/2026) : ma carte d'entraîneur, si j'entraîne ou si j'ai entraîné ;
   // sa note et ses trois, le dos de la carte pour objet (pas d'image). Ma carte de joueur reste en tête.
-  if (carteEntraineur || entraine) tuiles.push(<TuileEntraineur key="entraineur" nom={player.name} />);
+  const entraineur = !!carteEntraineur || entraine;
+  if (entraineur) tuiles.push(<TuileEntraineur key="entraineur" nom={player.name} />);
+  // Ma carte Coach (une seule par personne : celle d'entraîneur l'emporte), ma carte Arbitre.
+  for (const role of rolesDe(player.name)) if (role !== "coach" || !entraineur) tuiles.push(<TuileRole key={role} nom={player.name} role={role} />);
 
   // 6. Le Flair (Sabri, 30/10) : ma dernière journée jugée, mes choix, l'XP ;
   // sinon la journée ouverte, pour aller choisir sur sa feuille de match.
@@ -697,11 +708,40 @@ export function TuileEntraineur({ nom, seule }: { nom: string; seule?: boolean }
   return seule ? <div className="grid grid-cols-2 gap-[var(--fib-13)]">{tuile}</div> : tuile;
 }
 
-/** L'objet de la tuile Entraîneur : le dos de sa carte (le Tableau, la lune et BOLA à la craie), penché dans le coin. */
-function CarteDeTuile({ nom }: { nom: string }) {
+/** Ma carte Coach ou Arbitre : les matchs tenus, le dos de la carte dans le coin ; la toucher l'ouvre en grand. */
+function TuileRole({ nom, role }: { nom: string; role: RoleDeCarte }) {
+  const ouvrir = useOuvrirCarteRole();
+  const n = useCartesRole().matchs(nom, role);
+  const mot = n > 1 ? "matchs" : "match";
+  return (
+    <Tuile
+      href="/profil/cartes"
+      onClick={(e) => {
+        e.preventDefault();
+        ouvrir(nom, role);
+      }}
+      ton={role === "coach" ? "entraineur" : "arbitre"}
+      nom={NOM_DU_ROLE[role]}
+      label={`Ma carte ${NOM_DU_ROLE[role]}${n ? ` : ${n} ${mot}` : ""}`}
+      objet={<CarteDeTuile nom={nom} matiere={role === "coach" ? MATIERE_ENTRAINEUR : MATIERE_ARBITRE} />}
+    >
+      <span className="mt-auto flex flex-col gap-1">
+        {n > 0 && (
+          <span style={{ ...NOMBRE, fontSize: 34 }} className="tabular-nums">
+            {n}
+          </span>
+        )}
+        <span className="text-[12px] leading-tight font-semibold">{n > 0 ? mot : "Match amical"}</span>
+      </span>
+    </Tuile>
+  );
+}
+
+/** L'objet d'une tuile de carte : son dos (la lune et BOLA, dans sa matière), penché dans le coin. */
+function CarteDeTuile({ nom, matiere = MATIERE_ENTRAINEUR }: { nom: string; matiere?: Matiere }) {
   return (
     <span aria-hidden className="tuile__carte">
-      <DosCarte matiere={MATIERE_ENTRAINEUR} nom={nom} size={0.3} />
+      <DosCarte matiere={matiere} nom={nom} size={0.3} />
     </span>
   );
 }

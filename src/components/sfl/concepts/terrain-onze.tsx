@@ -11,8 +11,11 @@
 
 import { useId, type CSSProperties } from "react";
 import { useSeason } from "@/components/sfl/season-provider";
+import { CarteALaPlace } from "@/components/sfl/carte-role";
+import { useCartesRole } from "@/hooks/use-cartes-role";
 import { Pastille } from "@/components/sfl/matchs/feuille-de-match";
 import { placesDe } from "@/lib/sfl/formations";
+import { roleDeLaPlace } from "@/lib/sfl/cartes-role";
 import { ARBITRE, capitaineDe, cleDe, formationDe, ONGLET, tailleDuBanc, type Places } from "@/lib/sfl/onze";
 import type { Camp } from "@/lib/sfl/maillots";
 import "./concepts.css";
@@ -32,15 +35,21 @@ const TRACE =
 
 export function TerrainOnze({ places, moi }: { places: Places; moi?: string }) {
   const { allPlayers } = useSeason();
+  const cartes = useCartesRole();
   const id = useId().replace(/:/g, "");
   /** Une place : son joueur, ou son signe et son rôle si ce n'est pas un joueur du champ. */
   const place = (cle: string, x: number, y: number, camp: Camp, cote: number, signe: string, role?: string, classe = "") => {
     const nom = places[cle];
+    const fonction = roleDeLaPlace(cle);
     return (
       <span key={cle} className={`onze__place ${classe}`} data-camp={camp} style={{ left: `${x}cqw`, top: `${y}cqw` } as CSSProperties}>
         {nom ? (
           <>
-            <Pastille player={allPlayers.find((p) => p.name === nom)} nom={nom} cote={cote} onglet={ONGLET[camp]} maillot={camp} />
+            {fonction && cartes.a(nom, fonction) ? (
+              <CarteALaPlace cle={cle} nom={nom} size={cote / 254} />
+            ) : (
+              <Pastille player={allPlayers.find((p) => p.name === nom)} nom={nom} cote={cote} onglet={ONGLET[camp]} maillot={camp} />
+            )}
             {capitaineDe(places, camp) === nom && <b className="onze__brassard">C</b>}
             <span className="onze__nom">{nom === moi ? "Toi" : nom.split(" ")[0]}</span>
           </>
