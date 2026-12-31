@@ -27,7 +27,7 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, notre photo superposée à l'image de Bola, même échelle, calée sur la chaussure d'appui) tout ce qui n'y tombait pas à sa place : les cuisses 4 cm plus longues et le buste d'autant plus court (la distance
 // de chaque os au sien, au repos ; l'ourlet, le short et l'entrejambe montent avec), le cou un peu plus long, le bassin vers sa gauche, entre ses deux pieds, et le pied sur le ballon un peu moins en avant (m)
-const PROPORTIONS = { leftleg: 1.10, rightleg: 1.10, spine: 0.895, spine1: 0.895, spine2: 0.895, head: 1.2 }, BASSIN = 0.05, SOUS_LE_PIED = { x: 0.01, z: -0.05 };
+const PROPORTIONS = { leftleg: 1.10, rightleg: 1.10, spine: 0.895, spine1: 0.895, spine2: 0.895, head: 1.2 }, BASSIN = 0.05, SOUS_LE_PIED = { x: 0.01, z: -0.16 };
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
 const TAILLES = { rightfoot: 1.16, leftfoot: 1.03, lefthand: 1.26, righthand: 1.22, neck: 1.05 };
@@ -78,7 +78,7 @@ function calotte(rayon, talon, bout) {
   const G = new THREE.SphereGeometry(rayon * 1.006, 64, 36, 0, 2 * Math.PI, 0, 1.5), P = G.attributes.position, C = new Float32Array(P.count * 4), l = new THREE.Vector2().subVectors(bout, talon), k = new THREE.Vector2();
   for (let i = 0; i < P.count; i++) {
     k.set(P.getX(i), P.getZ(i)).sub(talon); const d = k.addScaledVector(l, -THREE.MathUtils.clamp(k.dot(l) / l.lengthSq(), 0, 1)).length(), jour = Math.max(rayon - P.getY(i), 0);
-    C[4 * i + 3] = (1 - (0.02 + 0.98 * THREE.MathUtils.smoothstep(d, 0.044, 0.108)) ** 1.4) * Math.exp(-((jour / 0.066) ** 2.4)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40); // (le cuir blanc est bien au-dessus du blanc de l'écran : à 60 %, l'ombre ne s'y voyait pas)
+    C[4 * i + 3] = 1 - (1 - (1 - (0.02 + 0.98 * THREE.MathUtils.smoothstep(d, 0.044, 0.108)) ** 1.4) * Math.exp(-((jour / 0.066) ** 2.4)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40)) ** 1.5; // (le cuir blanc est bien au-dessus du blanc de l'écran : à 60 %, l'ombre ne s'y voyait pas)
   }
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
 }
@@ -138,7 +138,7 @@ function creerCol(perso, forme) {
 
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const places = {}; const mains = new WeakMap(); Promise.all([lireMains(), lireBras().catch(() => null)]).then(([G, bras]) => { formes = { ...G, ...bras }; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
+  const droit = new THREE.Group(); let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const places = {}; const mains = new WeakMap(); Promise.all([lireMains(), lireBras().catch(() => null)]).then(([G, bras]) => { formes = { ...G, ...bras }; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
   /** (31/12, tous les juges : « le bout fait un bec, la cheville se fond dans la chaussure, le talon est un bloc ») les chaussures du match laissent la place à une paire sculptée, à l'accueil seulement. */
   const chausser = (perso, oui) => {
     if (oui && paire && !pieds.has(perso)) { const o = perso.racine.getObjectByName('Bola_crampons'); pieds.set(perso, o && { o, neuve: monter(o, paire, 'chaussures', 'Accueil_') }); }
@@ -211,8 +211,9 @@ export function creerPoseAccueil() {
     /** L'ombre du pied sur le ballon affiché (son repère : celui du joueur, roulé de très peu). */
     ombrer(balle, rayon) {
       const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;
-      if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.07)); }
-      if (ombre.parent !== balle) balle.add(ombre); ombre.visible = true;
+      droit.quaternion.copy(balle.quaternion).invert(); if (droit.parent !== balle) balle.add(droit); droit.updateWorldMatrix(true, false); // (31/12) le ballon tourné pour montrer son nom, son ombre reste dessus
+      if (!ombre) { const k = [C, T].map((o) => { const p = droit.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.07)); }
+      if (ombre.parent !== droit) droit.add(ombre); ombre.visible = true;
       // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt. Posée ici, une fois le joueur à sa place : calculée dans `poser`, elle tombait sur l'autre hanche
       const M = qui.os.lefthand, K = mains.get(qui)?.bras.skeleton, i = K ? K.bones.indexOf(M) : -1;
       if (i >= 0) { const [d, f] = APPUI.map((p, k) => (k ? v : u).set(...p).applyMatrix4(K.boneInverses[i]).applyMatrix4(M.matrixWorld)); CONTACT[0].de.value.set(d.x, d.y, d.z, 0.9); CONTACT[0].a.value.set(f.x, f.y, f.z, 0); }
