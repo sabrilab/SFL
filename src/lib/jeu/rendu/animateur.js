@@ -63,7 +63,7 @@ import { creerExpression } from './visage.js';
 import { creerDemarche, demarcheDe } from './demarche.js';
 import { creerAttente } from './attente.js';
 import { creerCorpsFete } from './fetes.js';
-import { CHOC, appuiDepart, creerChoc, elanCorps, forceAllure, penche, EQUILIBRE } from './elan.js';
+import { CHOC, PENTES, appuiDepart, creerChoc, elanCorps, forceAllure, penche, EQUILIBRE } from './elan.js';
 import { courbe, lacetFigure } from '../sim/figures.js';
 
 // (21/12) les allures du joueur de champ, de l'arrêt au sprint : deux attentes (pret, repos), la marche, le trot, l'allure
@@ -803,9 +803,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (bousculé, son pied le rattrape et le ramène, mais son buste, lui, ne se rejette pas aussitôt sur celui qui vient de le pousser)
     let aC = al, tC = at; const Bo = e.bousc;
     if (Bo && Bo.age < 0.7) { const bt = Bo.x * cv - Bo.z * sv, bv = Bo.x * sv + Bo.z * cv, r = -(at * bt + al * bv); if (r > 0) { const f = 0.8 * r * (1 - lisse((Bo.age - 0.35) / 0.35)); tC += bt * f; aC += bv * f; } }
-    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA));
+    const wS = lo.start * (1 - W), vA = e.veut == null ? 9 : Math.max(s, e.veut, etat.vP ?? 0), E = elanCorps(aC, tC, wS, bande(s, 2.8, 4.6), elanE, forceAllure(vA), gardien);
     const bascule = ressort(etat, 'bA', E.bascule * kG * kD, dt, 13);
-    const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, 13);
+    const roule = ressort(etat, 'bR', E.roule * kG * kD, dt, gardien ? 13 : 16);
     // le buste, au-dessus : il s'engage au départ, se replie vers l'avant quand les jambes freinent
     const dosV = ressort(etat, 'bD', E.dos * kG * kD, dt, 11);
     const redresse0 = ressort(etat, 'rd', E.redresse * kD, dt, 12);
@@ -920,7 +920,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     const redresse = -(corps.rotation.x + dos * 0.8) * 0.55 * kT, penche = -corps.rotation.z * 0.6 * kT;
     // (22/12) le lacet se prend surtout en haut du cou : la base reste dans le col
     for (const [o, kl] of [[os.neck, 0.25], [os.head, 0.75]]) if (o) { tournerMonde(o, lateral, (bas + redresse) * 0.5); tournerMonde(o, avant, penche * 0.5); tournerMonde(o, haut, lacet * kl); }
-    if (kY > 0.002) yeux.poser(0.92 * kY, avant, 0.25 * corps.rotation.z + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0);
+    if (kY > 0.002) yeux.poser(0.92 * kY, avant, (gardien ? 0.25 * corps.rotation.z : 0) + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0, gardien ? 0 : PENTES.tete * corps.rotation.z);
     if (En && (En.nuque || En.nuqueC)) for (const o of [os.neck, os.head]) if (o) { tournerMonde(o, lateral, 0.5 * En.nuque * amp); tournerMonde(o, avant, -0.5 * En.nuqueC * amp); }
     // les bras s'écartent pour l'équilibre : celui de l'extérieur dans un virage, les deux au freinage
     const bg = ressort(etat, 'bg', E.gauche * kG * kD, dt, 11), bd = ressort(etat, 'bd', E.droite * kG * kD, dt, 11);

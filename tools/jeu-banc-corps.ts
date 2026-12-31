@@ -18,7 +18,8 @@
 //     travers l'autre ;
 //   · le pas d'élan : avant une passe ou une frappe, le joueur a un pied dans l'herbe ; il ne plane pas ;
 //   · les visages (rendu/visage.js) : ils clignent, leurs yeux sont sur ce qu'ils regardent, rien n'y saute ; le buteur crie, l'autre camp non.
-//   · courir droit (30/12) : sans la balle, un joueur lancé ne pousse pas d'un côté puis de l'autre, à gauche, à droite, sans raison.
+//   · courir droit (30/12) : sans la balle, un joueur lancé ne pousse pas d'un côté puis de l'autre, à gauche, à droite, sans raison ;
+//   · virer d'un bloc (31/12) : dans une course en rond, le buste penche avec les jambes, la tête de la moitié.
 //
 //   npx tsx tools/jeu-banc-corps.ts            environ 20 s
 //   npx tsx tools/jeu-banc-corps.ts --detail   et les pires cas, un par un
@@ -375,6 +376,27 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     }
   }
   verifier('Courir droit', min > 10 && zig / min <= 19, `${min.toFixed(0)} minutes de course lancée, sans la balle : il pousse d'un côté puis de l'autre ${(zig / min).toFixed(1)} fois par minute (19 au plus ; 22 avant)`);
+}
+
+// ── (31/12) virer d'un bloc : le stick tourne, le joueur tenu court en rond. Un vrai coureur penche tout entier de l'angle d'équilibre (captures de
+//    course en courbe, 4 à 5 m/s² de côté : appuis, buste et tête à 24°) ; le nôtre ne partait que des jambes, comme un patineur ──
+{
+  const R: { eq: number; b: number; t: number }[] = [];
+  for (const [w, sprint] of [[0.9, 1], [-0.9, 1], [1.1, 0], [-1.1, 0], [0.6, 1], [-0.6, 1]]) {
+    const m = creerMonde({ graine: 5, duree: 60, humains: [true, false], aides: [1, 0] }); demarrer(m, { intro: false }); m.controleFixe = [1, null]; m.phase = 'jeu'; m.phaseT = 0;
+    for (const q of m.joueurs) { q.v.x = q.v.z = 0; if (q.i !== 1 && !q.gardien) q.absent = true; }
+    const j = m.joueurs[1], b = m.balle; j.p.x = -5 * Math.sign(w); j.p.z = 0; j.cap = 0; b.p.x = 8.4; b.p.z = -14.6; b.v.x = b.v.y = b.v.z = 0; b.possesseur = b.recepteur = null; // (la balle au loin, personne d'autre)
+    let n = 0, eq = 0, bu = 0, te = 0, vx = 0, vz = 0, a = 0; const t0 = m.t;
+    filmer(m, 3.2, [1], ({ persos }) => {
+      const v = H(j.v.x, j.v.z), s = Math.sign(w), lx = (s * j.v.z) / v, lz = (-s * j.v.x) / v, at = ((j.v.x - vx) * lx + (j.v.z - vz) * lz) * 60; vx = j.v.x; vz = j.v.z;
+      if (m.t - t0 < 1.4) return;
+      const P = persos[1], h = place(P, 'hips'), c = place(P, 'neck'), e = P.os.head.matrixWorld.elements, l = H(e[4], e[5], e[6]);
+      n++; eq += Math.atan(at / 9.81); bu += Math.atan2((c[0] - h[0]) * lx + (c[2] - h[2]) * lz, c[1] - h[1]); te += Math.atan2((e[4] * lx + e[6] * lz) / l, e[5] / l);
+    }, { entrees: () => { a = w * Math.max(0, m.t - t0 - 0.5); return [{ dx: Math.sin(a), dz: Math.cos(a), allure: 1, sprint, action: null }, null]; } });
+    R.push({ eq: eq / n / DEG, b: bu / n / DEG, t: te / n / DEG });
+  }
+  const part = R.map((r) => r.b / r.eq), tete = R.map((r) => r.t / r.b), pire = Math.min(...part), moy = tete.reduce((x, y) => x + y, 0) / tete.length;
+  verifier("Virer d'un bloc", pire >= 0.65 && Math.max(...part) <= 1.1 && moy >= 0.42 && moy <= 0.85, `équilibre ${R.map((r) => r.eq.toFixed(0)).join(', ')}° : le buste penche de ${R.map((r) => r.b.toFixed(0)).join(', ')}° (65 % au moins ; 44 avant), la tête de ${(100 * moy).toFixed(0)} % de ce que fait le buste (42 à 85 ; 30 avant)`);
 }
 
 console.log(echecs ? `${echecs} échec(s)` : 'tout est bon');

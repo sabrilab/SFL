@@ -25,7 +25,7 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.26, righthand: 1.10, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
 // (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
 const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
@@ -35,6 +35,13 @@ const AGRANDIS = [...new Set([...Object.keys(TAILLES), ...DE_LA_TETE])];
 const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.28;
+// (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
+const CARRURE = 1.15, BRAS = ['leftarm', 'rightarm'];
+// (31/12, tous les juges : « le poing flotte devant la cuisse » ; bras contre bras avec l'image) le poing repose sur la cuisse levée, où qu'elle soit : le dos de la main vers le haut et vers nous, les doigts
+// repliés devant, le petit doigt sur le short. Sa place : le long de la cuisse, au-dessus d'elle et vers le dehors (parts de sa longueur) ; la main tournée autour de chaque axe du joueur, et le coude (rad)
+const POING = { long: 0.36, haut: 0.28, dehors: -0.21, main: [['z', -0.3], ['x', 0.3], ['y', 0.5], ['z', 0.2]], coude: -0.75 };
+// (31/12, les trois juges : « une main en pince ») la main droite pend comme sur l'image : le pouce le long de la paume, les doigts ensemble
+const MAIN = [['righthand', 'y', -0.1], ['righthandthumb1', 'z', -0.4], ['righthandthumb1', 'x', -0.3]];
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
@@ -63,7 +70,7 @@ export function creerPoseAccueil() {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
     retirer(perso = qui) {
       if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
-      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; qui = null;
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; qui = null;
     },
     /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
     accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) tailles[`ami ${n}`] = agrandir(o, n); } perso.racine.updateMatrixWorld(true); },
@@ -71,7 +78,7 @@ export function creerPoseAccueil() {
     poser(perso, dt, rayon) {
       this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
       hanches.copy(O.hips.position); NOMS.forEach((n, i) => { const o = O[n]; if (!o) return; avant[i].copy(o.quaternion); o.quaternion.fromArray(POSE[n]).normalize(); });
-      O.hips.position.fromArray(HANCHES); for (const n of AGRANDIS) if (O[n]) tailles[n] = agrandir(O[n], n);
+      O.hips.position.fromArray(HANCHES); for (const n of BRAS) if (O[n]) O[n].userData.ecart = CARRURE; for (const n of AGRANDIS) if (O[n]) tailles[n] = agrandir(O[n], n);
       perso.racine.updateMatrixWorld(true); perso.racine.getWorldQuaternion(qr);
       // (31/12, tous les juges : « un pied d'appui sans semelle ni crampons lisibles ») il était enfoncé de 15 mm sous la pelouse, et montait et descendait avec l'attente du match, qui
       // remonte le joueur entier : à plat, ses crampons sur l'herbe, il ne bouge plus. Le bassin suit
@@ -84,19 +91,29 @@ export function creerPoseAccueil() {
       // il respire : le buste s'ouvre, les épaules montent, la nuque compense ; le poids va et vient
       plier(O.spine, Z, 0.010 * l); plier(O.spine1, X, -0.014 * s); plier(O.spine2, X, -0.012 * s); plier(O.neck, X, 0.018 * s); plier(O.neck, Z, -0.008 * l);
       plier(O.leftshoulder, Z, 0.014 * s); plier(O.rightshoulder, Z, -0.014 * s); plier(O.rightarm, X, 0.022 * d); plier(O.rightforearm, X, -0.020 * d);
+      for (const [n, axe, angle] of MAIN) plier(O[n], { x: X, y: Y, z: Z }[axe], angle);
       // le pied sur le ballon : à la hauteur du ballon, quelle que soit la taille du joueur, et il le fait rouler de deux centimètres
       const A = O.leftupleg, B = O.leftleg, C = O.leftfoot, T = O.lefttoebase; if (!A || !B || !C || !T) return;
       roule = 0.011 * Math.sin((2 * Math.PI * t) / 5.3); C.getWorldQuaternion(pied); A.getWorldPosition(a); B.getWorldPosition(b); C.getWorldPosition(c); T.getWorldPosition(g);
-      perso.racine.worldToLocal(but.copy(g)); const monte = 2 * rayon + 0.016 - but.y;
+      perso.racine.worldToLocal(but.copy(g)); const monte = 2 * rayon + 0.008 - but.y;
       but.set(0, monte, 2 * roule).applyQuaternion(qr).add(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
       const x = (L1 * L1 - L2 * L2 + D * D) / (2 * D), h = Math.sqrt(Math.max(L1 * L1 - x * x, 0)), p = b.clone().sub(a); p.addScaledVector(dir, -p.dot(dir)).normalize();
       p.applyAxisAngle(dir, GENOU);
       const genou = a.clone().addScaledVector(dir, x).addScaledVector(p, h), fin = a.clone().addScaledVector(dir, D);
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
-      // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt
-      const I = O.lefthandindex2, P = O.lefthandpinky2;
-      if (I && P) { I.getWorldPosition(u); P.getWorldPosition(v); CONTACT[0].de.value.set(u.x, u.y, u.z, 0.9); CONTACT[0].a.value.set(v.x, v.y, v.z, 0); }
+      // le poing sur la cuisse : l'épaule et le coude suivent, la main garde sa direction
+      const E = O.leftarm, V = O.leftforearm, M = O.lefthand, J = O.lefthandmiddle2;
+      if (E && V && M && J) {
+        for (const [axe, angle] of POING.main) plier(M, { x: X, y: Y, z: Z }[axe], angle);
+        const main = M.getWorldQuaternion(new THREE.Quaternion()), e = E.getWorldPosition(new THREE.Vector3()), f = V.getWorldPosition(new THREE.Vector3()), m = M.getWorldPosition(new THREE.Vector3()), cuisse = genou.clone().sub(A.getWorldPosition(a));
+        const haut = Y.clone().applyQuaternion(qr); haut.addScaledVector(cuisse, -haut.dot(cuisse) / cuisse.lengthSq()).normalize();
+        const vers = a.clone().addScaledVector(cuisse, POING.long).addScaledVector(haut, L1 * POING.haut).addScaledVector(X.clone().applyQuaternion(qr), L1 * POING.dehors).sub(J.getWorldPosition(b).sub(m)).sub(e);
+        const M1 = e.distanceTo(f), M2 = f.distanceTo(m), loin = Math.min(vers.length(), (M1 + M2) * 0.985), pli = f.sub(e); vers.normalize();
+        const y = (M1 * M1 - M2 * M2 + loin * loin) / (2 * loin); pli.addScaledVector(vers, -pli.dot(vers)).normalize().applyAxisAngle(vers, POING.coude);
+        viser(E, V, e.clone().addScaledVector(vers, y).addScaledVector(pli, Math.sqrt(Math.max(M1 * M1 - y * y, 0)))); viser(V, M, e.clone().addScaledVector(vers, loin));
+        M.quaternion.copy(V.getWorldQuaternion(w).invert().multiply(main)); M.updateWorldMatrix(false, true);
+      }
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
     balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },
@@ -105,6 +122,9 @@ export function creerPoseAccueil() {
       const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;
       if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.05)); }
       if (ombre.parent !== balle) balle.add(ombre); ombre.visible = true;
+      // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt. Posée ici, une fois le joueur à sa place : calculée dans `poser`, elle tombait sur l'autre hanche
+      const I = qui.os.lefthandindex2, P = qui.os.lefthandpinky2;
+      if (I && P) { I.getWorldPosition(u); P.getWorldPosition(v); CONTACT[0].de.value.set(u.x, u.y, u.z, 0.9); CONTACT[0].a.value.set(v.x, v.y, v.z, 0); }
     },
   };
 }

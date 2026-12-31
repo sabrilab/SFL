@@ -520,6 +520,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const filet = creerFilet(monde, pl.scene);
   const miettes = creerMiettes(monde, LIEU.surface, { reduit }); // (24/12) ce qu'un appui fort arrache au synthétique
   if (sable) { marques.objet.visible = false; ombres.ton(0.05, 0.038, 0.04, 0.7, 0.4, 1, 1); }
+  else if (LIEU.soleil) ombres.ton(0, 0, 0, 1, 0.62, 1, 1); // (31/12) en plein air, son ombre portée le tient déjà au sol : la tache noire sous le bassin, moins forte
   const son = creerSon({ reduit });
   const sons = [];
 

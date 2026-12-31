@@ -27,7 +27,11 @@ const ecartCap = (a) => { let d = a; while (d > Math.PI) d -= 2 * Math.PI; while
 
 /** Les parts de l'angle d'équilibre que prend le corps, et ce que prennent les genoux et les bras. */
 export const PENTES = {
-  pousse: 0.5, frein: 0.42, coupe: 0.52,        // le corps entier : vers l'avant, en arrière, dans le virage
+  pousse: 0.5, frein: 0.42,                     // le corps entier : vers l'avant, en arrière
+  // (31/12, un match filmé : ton joueur virait comme un patineur, les jambes parties au dehors, le buste et la tête droits comme un piquet)
+  // dans le virage, il penche D'UN BLOC : mesuré sur les captures de course en courbe, 4 à 5 m/s² de côté, appuis, buste et tête à 24°,
+  // l'angle d'équilibre. Le nôtre n'en prenait que la moitié. couche (rad) : ce qu'il ne dépasse pas ; coupeG : la part du gardien, comme avant
+  coupe: 1.1, couche: 35 * DEG, coupeG: 0.52, tete: 0.5, // tete : ce que sa tête garde de cette pente (ses yeux restent presque à l'horizontale)
   dosPousse: 0.2, dosFrein: 0.04,               // le buste, au-dessus : il s'engage au départ ; il se replie quand les jambes freinent
   // (24/12, Bola : « quand on accélère ») déjà lancé, il accélère encore : du trot au sprint, son buste ne plongeait que de 9° ; les deux ou
   // trois premiers pas se font couché. seuil m/s² : ce qu'il met encore à pleine vitesse ne compte pas ; corps, dos : les parts en plus
@@ -47,11 +51,11 @@ export const forceAllure = (v) => lisse(part(v, PENTES.force[0], PENTES.force[1]
  * redresse (de combien relever la capture du départ), assis (m), gauche et droite (les bras).
  * (25/12) vite, de 0 à 1 : ce que son allure demande de force (forceAllure).
  */
-export function elanCorps(al, at, start, lance, out, vite = 1) {
+export function elanCorps(al, at, start, lance, out, vite = 1, gardien = false) {
   const P = PENTES, av = al > 0 ? Math.atan(al / G) : 0, ar = al < 0 ? Math.atan(-al / G) : 0, lat = Math.atan(Math.abs(at) / G);
   const re = lance * Math.atan(Math.max(0, al - P.relance.seuil) / G) * (1 - start);
   out.bascule = av * P.pousse * (1 - start) + re * P.relance.corps - ar * P.frein;
-  out.roule = -Math.sign(at) * lat * P.coupe;
+  out.roule = -Math.sign(at) * (gardien ? lat * P.coupeG : P.couche * Math.tanh((lat * P.coupe) / P.couche));
   out.dos = av * P.dosPousse * (1 - start) + re * P.relance.dos + ar * P.dosFrein;
   out.redresse = start * Math.max(0, P.depart - P.course - P.engage * av);
   out.assis = assisPour(al * (1 - start), at) * vite;
