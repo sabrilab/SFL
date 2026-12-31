@@ -82,6 +82,8 @@ function creerSemelle() {
 
 /** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
 const POIGNET = 0.676;
+/** Là où le poing se pose sur la cuisse, sous l'index et sous le petit doigt (au repos, poingplie.py les affiche). */
+const APPUI = [[0.7772, 1.3485, -0.0144], [0.7777, 1.3998, -0.0539]];
 /** Une pièce sculptée à part, montée comme celle du corps qu'elle remplace : même matière, mêmes os, même lumière. */
 const monter = (de, g, n, avant = 'Bola_') => { const o = new THREE.SkinnedMesh(g, de.material); o.name = avant + n; o.castShadow = de.castShadow; o.receiveShadow = de.receiveShadow; o.frustumCulled = false; o.position.copy(de.position); o.quaternion.copy(de.quaternion); o.scale.copy(de.scale); de.parent.add(o); o.bind(de.skeleton, de.bindMatrix); return o; };
 function creerMains(perso, G, carrure = 0) {
@@ -119,7 +121,7 @@ function creerCol(perso, forme) {
 
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const mains = new WeakMap(); Promise.all([lireMains(), lireBras().catch(() => null)]).then(([G, plie]) => { formes = plie ? { ...G, plie } : G; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
+  let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const mains = new WeakMap(); Promise.all([lireMains(), lireBras().catch(() => null)]).then(([G, bras]) => { formes = { ...G, ...bras }; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
   /** (31/12, tous les juges : « le bout fait un bec, la cheville se fond dans la chaussure, le talon est un bloc ») les chaussures du match laissent la place à une paire sculptée, à l'accueil seulement. */
   const chausser = (perso, oui) => {
     if (oui && paire && !pieds.has(perso)) { const o = perso.racine.getObjectByName('Bola_crampons'); pieds.set(perso, o && { o, neuve: monter(o, paire, 'chaussures', 'Accueil_') }); }
@@ -191,8 +193,8 @@ export function creerPoseAccueil() {
       if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.05)); }
       if (ombre.parent !== balle) balle.add(ombre); ombre.visible = true;
       // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt. Posée ici, une fois le joueur à sa place : calculée dans `poser`, elle tombait sur l'autre hanche
-      const I = qui.os.lefthandindex2, P = qui.os.lefthandpinky2;
-      if (I && P) { I.getWorldPosition(u); P.getWorldPosition(v); CONTACT[0].de.value.set(u.x, u.y, u.z, 0.9); CONTACT[0].a.value.set(v.x, v.y, v.z, 0); }
+      const M = qui.os.lefthand, K = mains.get(qui)?.bras.skeleton, i = K ? K.bones.indexOf(M) : -1;
+      if (i >= 0) { const [d, f] = APPUI.map((p, k) => (k ? v : u).set(...p).applyMatrix4(K.boneInverses[i]).applyMatrix4(M.matrixWorld)); CONTACT[0].de.value.set(d.x, d.y, d.z, 0.9); CONTACT[0].a.value.set(f.x, f.y, f.z, 0); }
     },
   };
 }
