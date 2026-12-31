@@ -122,7 +122,7 @@ void main() {
     + texture2D( tSource, vUv + vec2( h.x, -h.y ) ).rgb + texture2D( tSource, vUv - h ).rgb );
   gl_FragColor = vec4( s / 12.0 * uPoids, 1.0 );
 }`;
-const F_FINAL = `uniform sampler2D tScene; uniform sampler2D tHalo; uniform vec2 uPas; uniform float uExpo; uniform float uHalo; uniform float uLissage;
+const F_FINAL = `uniform sampler2D tScene; uniform sampler2D tHalo; uniform vec2 uPas; uniform float uExpo; uniform float uHalo; uniform float uLissage; uniform float uFin;
 uniform float uContraste; uniform float uCouleur; uniform float uVignette; uniform float uNettete; uniform float uTemps;
 uniform vec3 uFroid; uniform vec3 uChaud; uniform vec3 uNoir; varying vec2 vUv;
 #ifdef FLOU
@@ -185,6 +185,11 @@ void main() {
       }
       bool bon = ( ( dA < dB ? eA : eB ) >= 0.0 ) != ( M - mil >= 0.0 );
       float f = max( flou, bon ? 0.5 - min( dA, dB ) / ( dA + dB ) : 0.0 );
+      #ifdef FLOU
+      // (31/12, à côté de son image : « SFL » et « BOLA » baveux) à la page du début, quatre échantillons par pixel lissent déjà les bords : FXAA ne garde
+      // toute sa force que là où le joueur se découpe sur le fond flou ; sur lui, il brouillait les lettres et les bandes
+      if ( uFin > 0.0 ) { float ici = part( vUv ), la = max( max( abs( part( vUv + vec2( 0.0, uPas.y ) ) - ici ), abs( part( vUv - vec2( 0.0, uPas.y ) ) - ici ) ), max( abs( part( vUv + vec2( uPas.x, 0.0 ) ) - ici ), abs( part( vUv - vec2( uPas.x, 0.0 ) ) - ici ) ) ); f *= mix( 1.0, smoothstep( 0.02, 0.12, la * uDisque ), uFin ); }
+      #endif
       c = mix( c, developper( brute( vUv + trav ) * uExpo, halo ), f );
     } else {
       // pas un bord : un peu de netteté (ce que le pixel a de plus que ses voisins), bornée
@@ -234,7 +239,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
   const mClair = passage(F_CLAIR, { tSource: source(), uPas: pas(), uSeuil: { value: 1 }, uExpo });
   const mBas = passage(F_BAS, { tSource: source(), uPas: pas() });
   const mHaut = passage(F_HAUT, { tSource: source(), uPas: pas(), uPoids: { value: 1 } }, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-  const u = { tScene: { value: scene.texture }, tHalo: { value: tailles[0].texture }, uPas: pas(), uExpo, uHalo: { value: 0 }, uLissage: { value: 1 }, uTemps: { value: 0 },
+  const u = { tScene: { value: scene.texture }, tHalo: { value: tailles[0].texture }, uPas: pas(), uExpo, uHalo: { value: 0 }, uLissage: { value: 1 }, uFin: { value: 0 }, uTemps: { value: 0 },
     uContraste: { value: 0 }, uCouleur: { value: 0 }, uVignette: { value: 0 }, uNettete: { value: 0 }, uFroid: { value: new THREE.Vector3(1, 1, 1) }, uChaud: { value: new THREE.Vector3(1, 1, 1) }, uNoir: { value: new THREE.Vector3() } };
   const mFinal = passage(F_FINAL, u);
   // le flou d'arrière-plan : force (0 à 1), net (la distance où l'image cesse d'être nette, en m), rayon (celui d'un point à l'infini, en
@@ -314,7 +319,7 @@ export function creerImage(renderer, { largeur = 1, hauteur = 1, msaa = 0, lissa
     // l'écrire en mémoire (trois mégaoctets par image). Pas chez Apple (JETER)
     if (JETER && !floute && !scene.samples) { renderer.setRenderTarget(scene); gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
     uExpo.value = renderer.toneMappingExposure; u.uTemps.value = t % 64;
-    u.uLissage.value = lisse.enabled ? 1 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
+    u.uLissage.value = lisse.enabled ? 1 : 0; u.uFin.value = scene.samples > msaa ? 0.65 : 0; u.uHalo.value = halo.enabled ? reglages.halo / tailles.length : 0;
     if (halo.enabled) passerHalo();
     if (floute) passerFlou(camera);
     dessiner(floute ? mFlou : mFinal, null);
