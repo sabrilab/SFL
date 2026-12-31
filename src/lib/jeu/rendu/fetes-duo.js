@@ -24,7 +24,7 @@ export function creerPrises(pose, Mb) {
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
   // l'autre : ses hanches (gauche, droite), ses genoux, ses chevilles, l'avant de ses pieds, ses épaules, sa tête
   const HA = [V(), V()], GE = [V(), V()], PI = [V(), V()], OR = [V(), V()], EP = [V(), V()], TE = V(), B = V(), E = V(), la = V(), av = V();
-  const C = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), u = V(), A = V(), K = V(), qM = Q(), qP = Q(), kM = pose.tailleMain;
+  const C = V(), PT = V(), N = V(), d = V(), pole = V(), M = V(), w = V(), u = V(), A = V(), K = V(), qM = Q(), qP = Q(), kM = pose.tailleMain;
   const NOMS = [['leftupleg', 'rightupleg', HA], ['leftleg', 'rightleg', GE], ['leftfoot', 'rightfoot', PI], ['lefttoebase', 'righttoebase', OR], ['leftarm', 'rightarm', EP]];
   let va = 0; // (le chiffon du cireur : de quel côté il est tiré, -1 à 1)
   /** L'autre, vu d'ici ; false s'il n'est pas là. */
@@ -39,6 +39,10 @@ export function creerPrises(pose, Mb) {
   /** La main i à plat en C, sur une peau tournée vers N, les doigts vers d. */
   function aPlat(i) { N.normalize(); d.addScaledVector(N, -d.dot(N)).normalize(); M.copy(C).addScaledVector(N, 0.026 * kM).addScaledVector(d, -0.082 * kM); w.copy(N).negate(); pose.mainVers(i, d, w, qM); }
   const OU = {
+    /** (31/12, la main tendue) Sa main dans la mienne, paume contre paume : le bras va droit vers elle, les doigts se referment dessus. */
+    saMain(i, sg) {
+      C.copy(PT); d.subVectors(PT, pose.lieu(i ? 'rightarm' : 'leftarm', w)).normalize(); d.x -= sg * 0.12; N.set(sg, 0.1, 0); aPlat(i); pole.set(sg * 0.55, -0.8, -0.15).normalize();
+    },
     /** Sous sa cuisse, celle qui est de mon côté : la main vient de l'extérieur et la soulève. (il me fait face : ma gauche tient sa droite) */
     sousCuisse(i, sg) {
       const q = 1 - i; u.subVectors(GE[q], HA[q]); C.copy(HA[q]).addScaledVector(u, 0.4); u.normalize();
@@ -65,6 +69,10 @@ export function creerPrises(pose, Mb) {
     sonEpaule(i, sg) {
       C.copy(EP[1 - i]).addScaledVector(la, sg * 0.035).addScaledVector(av, -0.03); C.y += 0.062; N.set(sg * 0.15, 1, 0); d.copy(av).multiplyScalar(-0.95); d.y -= 0.25; aPlat(i); pole.set(sg * 0.95, -0.2, 0);
     },
+    /** (31/12, la main tendue) Une tape sur le rond de son épaule, celle qui est de mon côté : la paume dessus, les doigts vers son dos. */
+    sonBras(i, sg) {
+      C.copy(EP[1 - i]).addScaledVector(la, -sg * 0.045).addScaledVector(av, -0.005); C.y += 0.03; N.copy(la).multiplyScalar(-sg * 0.8); N.y += 0.7; d.copy(av).multiplyScalar(-0.95); d.y -= 0.2; aPlat(i); pole.set(sg * 0.85, -0.5, 0);
+    },
     /** Autour de son cou : la main sur l'épaule d'en face, derrière la nuque. */
     sonCou(i, sg) {
       C.copy(E).addScaledVector(la, sg * 0.1).addScaledVector(av, -0.085); C.y += 0.03; N.copy(av).multiplyScalar(-0.75); N.y += 0.66; d.copy(la).multiplyScalar(sg * 0.95); d.y -= 0.3; aPlat(i); pole.set(sg * 0.9, 0.25, 0.1);
@@ -80,8 +88,10 @@ export function creerPrises(pose, Mb) {
     },
   };
   const M2 = V(), pole2 = V(), qM2 = Q();
+  /** (31/12) Où les deux mains se tiennent, devant moi : à y de haut, à z (rendu/fetes.js, POIGNEE). */
+  const ici = (y, z) => PT.set(0, y, z);
   // le chemin d'une main qui vient prendre : elle fait le tour par dehors, au lieu de traverser ce qu'elle va tenir (m, de côté, en haut, devant)
-  const TOURNE = { sousCuisse: [0.3, -0.25, 0], sesCuisses: [0.45, -0.32, 0], saTaille: [0.55, 0, 0.12], sonDos: [0.32, 0.2, 0], sonCou: [0.3, 0.22, 0], sonEpaule: [0.1, 0.12, 0], saPoitrine: [0.26, 0.12, 0.3], saChaussure: [0.14, 0.16, -0.06] };
+  const TOURNE = { saMain: [0.05, -0.02, -0.08], sonBras: [0.12, 0.04, 0], sousCuisse: [0.3, -0.25, 0], sesCuisses: [0.45, -0.32, 0], saTaille: [0.55, 0, 0.12], sonDos: [0.32, 0.2, 0], sonCou: [0.3, 0.22, 0], sonEpaule: [0.1, 0.12, 0], saPoitrine: [0.26, 0.12, 0.3], saChaussure: [0.14, 0.16, -0.06] };
   /** La main i va à l'endroit ou de l'autre, avec ce poids ; puis de là à l'endroit puis, à mesure que vers va de 0 à 1. frotte : où en est le chiffon. */
   function main(ou, i, poids, puis = null, vers = 0, frotte = 0) {
     const sg = i ? -1 : 1; va = frotte; OU[ou](i, sg);
@@ -125,5 +135,5 @@ export function creerPrises(pose, Mb) {
     const sg = i ? -1 : 1; pose.lieu(i ? 'rightarm' : 'leftarm', M); M.x += sg * 0.035; M.y -= 0.135 - 0.3 * pousse; M.z += 0.3 + pousse;
     d.set(-sg * 0.24, 0.3, 0.92).normalize(); w.set(-sg, 0.06, -0.26); pose.mainVers(i, d, w, qM); pole.set(sg * 0.62, -0.8, -0.1); pose.main(i, M, pole, qM, poids);
   }
-  return { lire, main, tour, surSaCuisse, maHanche, maCuisse, monPouce };
+  return { lire, ici, main, tour, surSaCuisse, maHanche, maCuisse, monPouce };
 }

@@ -1046,6 +1046,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     tirerMaillot(e, dt);
     // (31/12) il tombe, il se relève : rien sous l'herbe (le gardien : renversé seulement ; ses plongeons ont leur propre sol, gardien-corps.js)
     if (surHerbe && (e.mode === 'sol' || e.mode === 'releve') && (!gardien || /^(trip|fall|getup)/.test(e.geste?.nom ?? ''))) { if (e.mode === 'releve') surHerbe.poser(total, false); surHerbe.maj(total, dt); }
+    else if (surHerbe && e.glisse?.D?.fete === 'seReleve') surHerbe.maj(total, dt); // (la main tendue : il part d'assis, une main posée derrière lui)
     else if (surHerbe) surHerbe.poser(total, true); // (il vient de se relever : la fin de ce qui le séparait de l'herbe)
     if (perso.majTete) perso.majTete();
   }

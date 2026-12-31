@@ -2245,6 +2245,16 @@ Le pied d'appui d'un joueur qu'on fauche cède dans la seconde moitié du passag
 
 Une chute n'arrive qu'une fois tous les quelques matchs entre ordinateurs, un relevé de ciseau ou de tacle un peu plus souvent. `npx tsx tools/jeu-banc-anim.ts --chutes` rejoue 15 chutes (cinq façons, trois vitesses) jusqu'au relevé : au plus 3 cm sous l'herbe (30 avant, 1 maintenant), aucun os de plus de 40° en 1/60 s (90 avant, 33 maintenant), et jamais plus de 4,5 cm entre l'herbe et lui quand il se relève (16,5 avant, 3 maintenant). Le relevé du gardien renversé est revenu dans le contrôle « pieds au sol » de `tools/jeu-banc-gestes.ts`, d'où il était sorti le 29/12.
 
+## La main tendue (31/12/2026)
+
+Après une faute qui donne un coup franc, celui qui était fauché se retrouvait debout, à sa place, à l'image d'après. Maintenant, quand il est encore au sol, celui qui l'a fait tomber le relève (`sim/main-tendue.js`) : l'arbitre siffle et montre, une coupe, les deux de près ; l'un est assis, une main derrière lui, l'autre se penche et lui tend la sienne, se laisse aller en arrière, le lève, lui tape deux fois sur l'épaule ; une coupe, et le coup franc se joue.
+
+- **La simulation** (`ouvrirMain`, appelée par `pasArret`, `sim/monde.js`, à l'instant où le coup franc s'installe) cherche une place près de la faute et un angle de profil, sans personne entre eux et la caméra ; elle pose les deux corps à `MAIN.e` l'un de l'autre et leur lance la même horloge ; les autres sortent du cadre (`sortirDuCadre`). C'est un plan de coupe (`m.coupe`, genre `main`, `avec` : l'autre) : une touche le passe. L'horloge du match et celle du coup franc sont arrêtées pendant ce temps ; à la fin, `installer` remet chacun à sa place. Il faut qu'il soit encore au sol, `MAIN.repos` (40 s) depuis la dernière fois, et 85 fois sur 100.
+- **Les deux gestes** sont deux fiches de `rendu/fetes.js`, `seReleve` et `tendLaMain`, écrites ensemble. Leurs mains se tiennent en un point qu'elles se partagent (`POIGNEE`, compté des pieds de celui qui se relève) : il suit le milieu des deux épaules, sinon l'un tend le bras à fond pendant que l'autre le plie, et les mains se lâchent de 20 cm au plus fort de l'effort. `rendu/au-sol.js` pose à plat la main qui porte.
+- **La caméra** (`MAIN_TELE`, `rendu/camera.js`) est celle des plans de coupe. Tant qu'il est assis, il tient toute sa longueur derrière ses pieds : elle est tournée vers lui et, au téléphone tenu droit, plus ouverte ; elle se resserre pendant qu'il se lève.
+
+C'est rare : un coup franc avec le joueur encore au sol n'arrive presque jamais entre ordinateurs, un peu plus quand on tacle beaucoup. `npx tsx tools/jeu-banc-fetes.ts --partie=jeu --main` (ou `--partie=corps`) rejoue douze fautes : les paumes à moins de 10 cm l'une de l'autre tant qu'elles se tiennent, 1,5 cm au plus sous l'herbe, les corps à 5 cm au plus l'un dans l'autre, personne devant eux, l'horloge arrêtée, et le coup franc joué ensuite.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
