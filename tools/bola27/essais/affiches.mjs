@@ -2,7 +2,7 @@
 // <map>-p.webp tenu droit). Prises dans le jeu : on laisse jouer l'IA sans dessiner, on s'arrête quand le porteur court vers la caméra, le beau
 // côté du lieu dans son dos, et on photographie.
 //   node essais/affiches.mjs --t=plage --port=3957 [--vue=640x360] [--dpr=1] [--n=8] [--graine=7] [--pas=812,1440] [--recul=5] [--haut=1.2] [--cote=0] --out=/tmp/plage
-// Les quatre en place (31/12, sim/ de 9798cf7c, joueurs de 6559cc58), --graine=11 --qualite=ultra --png, en largeur --vue=1600x900, tenu droit --vue=900x1600,
+// Les quatre en place (31/12, sim/ de 4c152eec, joueurs de 6559cc58), --graine=11 --qualite=ultra --png, en largeur --vue=1600x900, tenu droit --vue=900x1600,
 // la vignette --vue=960x720 (à part : le ballon y finit au-dessus du nom écrit en bas, et un téléphone tenu droit n'en montre que la moitié du milieu) :
 //   salle 11117       en largeur --recul=5.1 --haut=0.7 --vise=-0.95,1.36 --cote=-0.4 ; tenu droit --recul=5.4 --haut=0.9 --vise=-0.55,0.04 --cote=-0.8
 //                     vignette --recul=5.4 --haut=0.75 --vise=-0.48,1.12 --cote=-0.9
