@@ -1061,6 +1061,8 @@ const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044, JOUE_ETROITE = 0.0050, BARBE_FINE = 0.11;
+const NEZ_PROFIL = 0.24, MENTON_PROFIL = 0.0040;
+const PROFIL = [0.13, 0.0050, 0.0030]; // (l'arrière du crâne, le haut du front, l'arcade)
 const NU_COURT = 0.12; // (31/12, mesuré sur quatre de ses images) sans barbe, de l'œil au menton le visage prenait 0,58 de la tête ; 0,50 sur les images
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0.0065, MACHOIRE_RONDE = 0.0060;
 const MENTON_ROND = [0.07, 0.0030];
@@ -1226,7 +1228,15 @@ function barbeLisse(A, g) {
 export function teteStudio(base, A) {
   return memoire('s' + JSON.stringify([A.forme, A.joues, A.machoire, A.menton, A.nez, A.sourcils, A.levres, A.bouche, A.regard, A.oreilles, A.cheveux, A.barbe, A.lunettes, A.photo?.forme, A.portrait, A.photo?.haut, A.photo?.longue, A.photo?.volume, A.photo?.sourcils]), 60, () => {
     const cDes = A.cheveux === 'rase' ? 0.110 : CRANE_DES, cBas = A.cheveux === 'rase' ? 0.34 : CRANE_BAS; // (31/12, les quatre juges) un crâne rasé montre tout son front : un cran plus court
-    const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); if (p[1] > cDes) { const d = p[1] - cDes; p[0] *= (1 - 0.09 * lisse(d, 0.004, 0.050)) * (1 - (A.cheveux === 'rase' ? 0 : DOME) * Math.min(1.1, Math.max(0, (d - 0.030) / 0.058)) ** 2); p[1] -= cBas * d * d / (d + 0.012); } { const X = Math.abs(p[0]); p[1] += QUEUE * lisse(X, 0.036, 0.054) * (1 - lisse(X, 0.064, 0.074)) * lisse(p[1], 0.106, 0.114) * (1 - lisse(p[1], 0.126, 0.144)) * lisse(p[2], 0.020, 0.040); { const X = Math.abs(p[0]), Y = p[1]; p[1] -= TETE_SOURCIL * (1 - lisse(X, 0.018, 0.040)) * lisse(Y, 0.100, 0.110) * (1 - lisse(Y, 0.120, 0.152)) * lisse(p[2], 0.020, 0.040); } } // (30/12, les trois juges : « un regard triste ») la queue du sourcil remonte avec la peau qui la porte
+    const nuP = !/pleine|courte|bouc/.test(A.barbe ?? '');
+    const t = traitsStudio(A), globe = traitsStudio(A, true), dans = (f) => (p) => { p[0] /= ECHELLE; p[1] = (p[1] - HAUT) / ECHELLE; p[2] = (p[2] - AVANT) / ECHELLE; f(p); if (p[1] > cDes) { const d = p[1] - cDes; p[0] *= (1 - 0.09 * lisse(d, 0.004, 0.050)) * (1 - (A.cheveux === 'rase' ? 0 : DOME) * Math.min(1.1, Math.max(0, (d - 0.030) / 0.058)) ** 2); p[1] -= cBas * d * d / (d + 0.012); }
+      if (nuP) { const X = Math.abs(p[0]), Y = p[1]; // (31/12, les quatre juges, vu de profil : « un nez trop long et pointu, un menton en retrait »)
+        const n = lisse(0.026 - X, 0, 0.012) * lisse(Y, 0.034, 0.048) * lisse(0.100 - Y, 0, 0.030); if (n && p[2] > 0.098) p[2] -= NEZ_PROFIL * n * (p[2] - 0.098);
+        p[2] += MENTON_PROFIL * lisse(0.012 - Y, 0, 0.018) * lisse(Y, -0.052, -0.030) * lisse(p[2], 0.030, 0.070); }
+      if (A.cheveux === 'rase') { const X = Math.abs(p[0]), Y = p[1]; // (31/12, huit juges sur huit, vu de profil : « un crâne trop long, un front qui fuit derrière une bosse »)
+        if (p[2] < -0.020) p[2] = -0.020 + (p[2] + 0.020) * (1 - PROFIL[0] * lisse(Y, 0.030, 0.075));
+        const av = lisse(p[2], Y > 0.140 ? -0.020 : 0.030, 0.060); p[2] += av * (PROFIL[1] * Math.exp(-(((Y - 0.140) / (Y > 0.140 ? 0.036 : 0.0165)) ** 2)) - PROFIL[2] * Math.exp(-(((Y - 0.1200) / 0.0125) ** 2)) * (1 - lisse(X, 0.040, 0.060))); }
+      { const X = Math.abs(p[0]); p[1] += QUEUE * lisse(X, 0.036, 0.054) * (1 - lisse(X, 0.064, 0.074)) * lisse(p[1], 0.106, 0.114) * (1 - lisse(p[1], 0.126, 0.144)) * lisse(p[2], 0.020, 0.040); { const X = Math.abs(p[0]), Y = p[1]; p[1] -= TETE_SOURCIL * (1 - lisse(X, 0.018, 0.040)) * lisse(Y, 0.100, 0.110) * (1 - lisse(Y, 0.120, 0.152)) * lisse(p[2], 0.020, 0.040); } } // (30/12, les trois juges : « un regard triste ») la queue du sourcil remonte avec la peau qui la porte
     { const X = Math.abs(p[0]); p[0] -= Math.sign(p[0]) * YEUX_SERRES * (lisse(X, 0.010, 0.022) + (lisse(X, 0, 0.034) - lisse(X, 0.010, 0.022)) * lisse(p[1], 0.104, 0.122)) * (1 - lisse(X, 0.050, 0.068)) * lisse(p[1], 0.066, 0.086) * (1 - lisse(p[1], 0.116, 0.156)) * lisse(p[2], 0.030, 0.050); p[1] -= VISAGE_COURT * Math.max(0, Math.min(1, (p[1] - 0.032) / 0.0665)); } { const g = GRANDE_TETE * lisse(p[1], -0.062, -0.012); p[0] *= 1 + g; p[1] = -0.035 + (p[1] + 0.035) * (1 + g); p[2] = -0.008 + (p[2] + 0.008) * (1 + g); } p[0] *= ECHELLE; p[1] = p[1] * ECHELLE + HAUT; p[2] = p[2] * ECHELLE + AVANT; };
     const poser = (g, f = t) => repos(g, deformer(g, dans(f))), souder = (L) => (L.length > 1 ? mergeGeometries(L) : L[0]);
     // les dents et la langue sont dans la pièce des yeux : elles suivent la bouche, pas l'œil
