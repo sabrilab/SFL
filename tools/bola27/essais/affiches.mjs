@@ -2,12 +2,16 @@
 // <map>-p.webp tenu droit). Prises dans le jeu : on laisse jouer l'IA sans dessiner, on s'arrête quand le porteur court vers la caméra, le beau
 // côté du lieu dans son dos, et on photographie.
 //   node essais/affiches.mjs --t=plage --port=3957 [--vue=640x360] [--dpr=1] [--n=8] [--graine=7] [--pas=812,1440] [--recul=5] [--haut=1.2] [--cote=0] --out=/tmp/plage
-// Les quatre en place (30/12 au soir, sim/ de 3fd1647e : têtes plus courtes, tenue qui blouse), --graine=11 --qualite=ultra --png, en largeur
-// --vue=1600x900, tenu droit --vue=900x1600 :
-//   salle 16799      en largeur --recul=4.8 --haut=0.7 --vise=-0.9,1.27 --cote=-0.4 ; tenu droit --recul=4.7 --haut=0.9 --vise=-0.3,0.08 --cote=-0.5
-//   hippodrome 1683  en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.2 --cote=0.22 ; tenu droit --recul=4.4 --haut=0.95 --vise=-0.2,0.1 --cote=0.45
-//   futsal 20807     en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.15 --cote=0 ; tenu droit --recul=5.2 --haut=0.95 --vise=-0.62,0.05 --cote=0.6
-//   plage 20762      en largeur --recul=4.8 --haut=1.42 --vise=-0.85,1.2 --cote=0.5 ; tenu droit --recul=4.8 --haut=1.42 --vise=-0.4,0.06 --cote=0.2
+// Les quatre en place (31/12, sim/ de 9798cf7c, joueurs de 6559cc58), --graine=11 --qualite=ultra --png, en largeur --vue=1600x900, tenu droit --vue=900x1600,
+// la vignette --vue=960x720 (à part : le ballon y finit au-dessus du nom écrit en bas, et un téléphone tenu droit n'en montre que la moitié du milieu) :
+//   salle 11117       en largeur --recul=5.1 --haut=0.7 --vise=-0.95,1.36 --cote=-0.4 ; tenu droit --recul=5.4 --haut=0.9 --vise=-0.55,0.04 --cote=-0.8
+//                     vignette --recul=5.4 --haut=0.75 --vise=-0.48,1.12 --cote=-0.9
+//   hippodrome 13390  en largeur --recul=4.5 --haut=0.95 --vise=-0.8,1.2 --cote=0.7 ; tenu droit --recul=4.8 --haut=0.95 --vise=-0.1,0.07 --cote=0.75
+//                     vignette --recul=5.0 --haut=0.95 --vise=-0.05,0.82 --cote=0.7
+//   futsal 21609      en largeur --recul=4.6 --haut=0.95 --vise=-0.8,1.15 --cote=0 ; tenu droit --recul=5.0 --haut=0.95 --vise=-0.55,0.04 --cote=0
+//                     vignette --recul=4.9 --haut=0.95 --vise=-0.32,0.86 --cote=0
+//   plage 1398        en largeur --recul=4.8 --haut=1.42 --vise=-0.36,1.2 --cote=0.5 ; tenu droit --recul=5.3 --haut=1.42 --vise=-0.55,0.03 --cote=1.1
+//                     vignette --recul=5.0 --haut=1.42 --vise=-0.2,0.85 --cote=0.8
 // (Futsal 17444, essayé et rejeté : le porteur longe la rambarde, la caméra recule derrière, et la rambarde effacée trace une ligne en travers des maillots.)
 // (Marcq : au-delà de --cote=0.9, la caméra passe la barrière. --vise : plus petit, le second nombre remonte les joueurs dans l'image.)
 // Ce que le menu fait de l'image (menu.tsx, `Affiche`) : en largeur object-position 50% 72% puis un zoom lent jusqu'à 1,07 ; sur un téléphone couché les
@@ -15,14 +19,15 @@
 // descendre derrière le joueur sans que lui bouge ; --cote glisse le fond par rapport au porteur (une enseigne coupée par le bord revient dans le cadre).
 // L'affiche de la map choisie est aussi le fond de l'accueil, sans titre pour cacher le coin gauche : rien de coupé par le bord (un joueur à terre y
 // traînait), porteur vers 62 à 68 % de la largeur.
+// Tenu droit, un téléphone rogne 9 % de chaque côté (390×844 dans du 900×1600) : joueurs et enseigne entre 10 et 90 % de la largeur, rien en haut à gauche (le bouton retour).
 // Tenu droit, le grand titre commence à 55 % de la hauteur : le ballon finit au-dessus (jamais derrière un titre). Regarder aussi qu'aucun joueur ne soit caché
 // derrière un autre (dix pas de simulation avant ou après suffisent souvent). Un porteur différent par map autant que possible (la console donne `j`).
 // Sans --pas : n moments trouvés, leur pas de simulation écrit dans la console. Avec : ces moments-là, en grand.
-// Des PNG aux fichiers (Pillow, RGB, method=6) : <map>.webp qualité 80 ; <map>-p.webp 78 ; la vignette <map>-v.webp est un recadrage de la grande,
-// (460, 60, 1580, 900), futsal (300, 60, 1420, 900), puis 720×540 en LANCZOS, qualité 76. Les instants sont ceux
+// Des PNG aux fichiers (Pillow, RGB, method=6) : <map>.webp qualité 80 ; <map>-p.webp 78 ; la vignette <map>-v.webp : 960×720 réduite à
+// 720×540 en LANCZOS, qualité 76. Les instants sont ceux
 // d'un match rejoué : si sim/ change, en chercher d'autres (sans --pas, --n=36 couvre le match ; au-delà du pas 26000 le match est fini).
-// deux.webp (la tuile « À deux ») ne vient pas d'ici : page ?terrain=salle&banc&equipes&qualite=plein en 900×620, Math.random semé à 11 comme ci-dessous,
-// window.__bolaJeu.vitrine({ equipe: 0, pote: true }), 2,5 s, interface cachée, capture ; puis recadrage (0, 40, 900, 600), 640×398, qualité 78.
+// deux.webp (la tuile « À deux ») ne vient pas d'ici : page ?terrain=salle&banc&equipes&qualite=plein en 1800×620, Math.random semé à 11 comme ci-dessous,
+// window.__bolaJeu.vitrine({ equipe: 0, pote: true }), 2,5 s, interface cachée, capture ; puis recadrage (128, 78, 968, 600), 640×398, qualité 78 (le pied sur le ballon : le ballon à droite du titre de la tuile, jamais derrière).
 // À refaire toutes les treize quand les corps, la tête, les maillots ou un décor changent (29/12 : tête à 0,84 ; 30/12 : têtes plus étroites, puis plus courtes).
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
