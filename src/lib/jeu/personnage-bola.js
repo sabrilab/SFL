@@ -1059,7 +1059,7 @@ export const epaules = (carrure) => 1 + (carrure > 0 ? 0.05 : 0.04) * Math.round
 const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
-const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020;
+const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044;
 const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
@@ -1111,6 +1111,7 @@ function traitsStudio(A, globe = false) {
       const cr = Math.exp(-(((X - 0.050) / 0.014) ** 2) - (((p[1] - 0.034) / 0.017) ** 2)) * lisse(p[2], 0.010, 0.040); p[2] -= 0.0016 * cr; p[0] -= g * 0.0022 * cr; // (31/12, sept juges sur huit : « visage large et plat ») le creux sous la pommette
       const na = lisse(0.024 - X, 0, 0.008) * lisse(p[1], 0.038, 0.048) * lisse(0.080 - p[1], 0, 0.016) * lisse(p[2], 0.085, 0.100); p[0] *= 1 - NEZ_FIN * na;
       const ar = Math.exp(-((X / 0.0065) ** 2)) * lisse(p[1], 0.056, 0.070) * lisse(0.108 - p[1], 0, 0.014) * lisse(p[2], 0.070, 0.090); p[2] += ARETE * ar;
+      { const k = lisse(0.052 - X, 0, 0.028) * lisse(p[1], -0.022, 0.010) * lisse(0.098 - p[1], 0, 0.046) * lisse(p[2], 0.040, 0.070); p[1] += NEZ_COURT * k; } // (31/12, mesuré sur son image, deux juges sur quatre) un nez un peu plus court ; la bouche monte avec lui, la moustache garde sa hauteur
       // (30/12, à côté du joueur en noir de son image) le haut du nez se pince entre deux flancs, l'arcade avance au-dessus de l'œil, le coin de l'orbite se creuse
       const pf = lisse(0.022 - X, 0, 0.009) * lisse(p[1], 0.066, 0.078) * lisse(0.112 - p[1], 0, 0.012) * lisse(p[2], 0.066, 0.084); p[0] *= 1 - PONT_FIN * pf;
       const ac = Math.exp(-(((p[1] - 0.1190) / 0.0075) ** 2)) * lisse(X, 0.008, 0.018) * lisse(0.060 - X, 0, 0.018) * lisse(p[2], 0.045, 0.066); p[2] += ARCADE * ac;
