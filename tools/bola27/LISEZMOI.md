@@ -2385,6 +2385,40 @@ moyenne : 472 → 439. Le dessin seul change : la simulation, donc le jeu, est l
 - **Reste à faire** : le contact lui-même. Ce qui y reste est un écart de côté, dans les dernières images : le tour de la balle (`degager`, 5 à 12 cm) et
   l'écart entre les deux jambes (`ecarterJambes`, 1 à 8 cm). Et le même geste pour les passes et les frappes en course (`vif`).
 
+## La garde du défenseur, des bras qui vivent (31/12/2026)
+
+Celui qui défend face au porteur gardait les bras pendants, les mêmes pendant une seconde (six joueurs regardés de près par plan). Mesuré à côté de
+vraies captures de pas chassés (`jog_strafe_left`, `jog_strafe_right`) : sa main, vue de l'épaule, bougeait de 0,55 m/s au lieu de 1,05, et son bras se
+balançait de 19° d'avant en arrière au lieu de 40 à 68. Partout ailleurs (marche, trot, recul, de côté sans la garde), nos bras bougent autant que les
+vrais, ou plus : rien n'y a changé.
+
+`GARDE_CORPS.bras` (`rendu/duels.js`) : les bras s'ouvrent, plus encore de tout près ; ils balancent avec les pas glissés, comme dans les captures (les
+pieds écartés, le bras du côté où il va est devant et l'autre derrière ; les pieds rapprochés, l'inverse ; le coude se plie quand le bras passe devant,
+l'épaule suit) ; ils se jettent du côté d'où il part. Maintenant : 1,06 m/s, et 38° d'avant en arrière.
+
+Trois pièges :
+
+- **Un rythme passé par le ressort qui tient la pose s'y perd** : à 2,3 pas par seconde, un ressort de 12 à 15 rad/s n'en laisse que la moitié. Le ressort
+  tient la place du bras, le balancement s'ajoute après lui.
+- **Les autres captures de déplacement de côté (`strafe_*`) sont des gardes de boxeur**, les mains hautes et presque immobiles : pas un modèle ici.
+- **Tout s'ajoute** (de près, un petit pont, un centre, un départ de côté) : `max` empêche le bras de monter à l'horizontale.
+
+### Deux jambes qui s'écartent sans à-coup
+
+Le pied en l'air s'écarte de l'autre jambe pour ne pas la traverser (`ecarterJambes`, `rendu/jambes.js`). Il le faisait à 6 m/s dès la première image,
+puis s'arrêtait net. L'écart passe maintenant par un ressort (`COTE.vite`, `COTE.rend`) et se prévoit 0,03 et 0,06 s à l'avance (`ecartPrevu`, le même
+calcul un peu plus loin). Sur quatre matchs entre ordinateurs, il ajoutait plus de 230 m/s² au pied 0,68 % du temps ; 0,03 % maintenant. La secousse du
+pied entier, elle, ne baisse que de 4 % : le reste vient d'ailleurs. Les tibias se rentrent dedans aussi rarement qu'avant (0,38 et 0,39 % des images).
+
+Deux pièges, trouvés par les bancs :
+
+- **Un écart qui dure plus longtemps pousse le pied dans la balle** (6 cm au début d'un « talon talon ») : `sansBalle` en rend juste ce qu'il faut pour
+  que le pied reste au bord.
+- **Au-dessus d'un joueur couché**, il le poussait sur lui : là, l'écart garde l'ancienne règle, tout de suite et sans rien prévoir (`COTE.couche`).
+
+- **Le banc** : « Les bras de la garde » (`npx tsx tools/jeu-banc-anim.ts`), 0,8 à 1,6 m/s. Les deux pièges sont jugés par des contrôles déjà là
+  (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
