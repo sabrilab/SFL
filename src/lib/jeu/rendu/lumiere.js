@@ -150,7 +150,7 @@ const ECLAIRER = (G, peau) => `
   ${peau === 'toute' ? '' : `vec3 direct = parLampe( force * saturate( ( nl + ${nb(G.W)} ) * ${nb(1 / (1 + G.W))} ) ), creux = vec3( vCiel );`}
   ${peau === 'partie' ? 'if ( partPeau > 0.01 ) {' : ''}
   ${peau ? `vec3 sang = vec3( dot( uER * force, saturate( ( nl + 0.24 ) * 0.806 ) ), dot( uEG * force, saturate( ( nl + 0.15 ) * 0.870 ) ), dot( uEB * force, saturate( ( nl + 0.11 ) * 0.901 ) ) );
-  vec3 rose = vec3( sqrt( vCiel ), vCiel, vCiel * ( 0.4 + 0.6 * vCiel ) );` : ''}
+  vec3 rose = vec3( sqrt( max( vCiel, 0.0 ) ), vCiel, vCiel * ( 0.4 + 0.6 * vCiel ) ); // (31/12 : au bord d'un triangle, la valeur lue passe un peu sous zéro ; sa racine n'existe pas : un point noir, à l'accueil)` : ''}
   ${peau === 'partie' ? 'direct = mix( direct, sang, partPeau ); creux = mix( creux, rose, partPeau ); rug = mix( rug, 0.52, partPeau ); }' : peau ? 'vec3 direct = sang, creux = rose;' : ''}
   // le ciel (le plafond de la salle), et le sol qui renvoie sa couleur
   vec3 sol = ${G.SOL == null ? 'uRebond' : `mix( vec3( dot( uRebond, vec3( 0.2126, 0.7152, 0.0722 ) ) ), uRebond, ${nb(G.SOL)} )`};
@@ -209,7 +209,7 @@ export function eclairer(m, genre, { tete = false, zone = 'corps' } = {}) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>${APRES_THREE(genre)}\n#endif`);
     if (genre === 'peau' && PEAU_THREE) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', PEAU_THREE);
   };
-  m.customProgramCacheKey = () => `bola-lumiere-v4:${genre}:${tete ? 't' : ''}:${Z.join('')}`;
+  m.customProgramCacheKey = () => `bola-lumiere-v5:${genre}:${tete ? 't' : ''}:${Z.join('')}`;
   m.onBeforeRender = avantRendu;
   m.needsUpdate = true;
   return m;

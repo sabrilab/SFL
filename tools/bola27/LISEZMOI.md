@@ -2354,6 +2354,39 @@ Ce qui n'a servi qu'un temps repart de rien quand un geste s'est glissé entre d
 
 - **Le banc** : « Des pieds sans coup sec » (`npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6`, environ 2 min) : 6 % des images du joueur tenu au plus, 3 % de celles des autres ; l'ancien jeu le rate.
 
+## Le pied qui va à la balle, un seul geste (31/12/2026)
+
+Avant une touche ordinaire (une conduite, un contrôle, une prise), le pied suivait le chemin de son pas, puis on l'en écartait vers la balle, et une
+autre correction l'empêchait d'y entrer (`degager`). Prévenue trop tard, la première le faisait partir d'un coup : 343 m/s² au pire de l'approche,
+une touche sur deux au-dessus, quand un vrai pied filmé ne dépasse presque jamais 230 (hors passes et frappes).
+
+Aller à la balle, la toucher, se poser : `unGeste` (`rendu/jambes.js`) trace une seule courbe, refaite à chaque image depuis l'endroit où est le pied
+et la vitesse qu'il a. Elle arrive à la balle au moment dit, à une vitesse qui ne demande pas de cassure, puis repart vers la place où ce pas allait se
+poser (`P.pl`, à l'instant `P.plT`). Une passe ou une frappe en course (`vif`), un pied déjà posé, un saut et une fiche dessinée gardent l'ancien trajet.
+
+Quatre pièges :
+
+- **Une fiche dessinée peut passer entre deux touches** : `toucher` n'est pas appelé pendant ce temps, l'état du geste restait accroché, et le pied
+  n'était plus écarté de la balle (12 cm dedans sur un cruyff). Le geste repart de zéro s'il n'a pas servi à l'image d'avant (`G.img`).
+- **L'écart au pas ordinaire se mesure depuis la place du pas ordinaire**, gardée à l'entrée (`P.geB`) ; mesuré après l'avoir remplacée, il vaut zéro, et le
+  pied revient d'un coup quand le geste s'arrête.
+- **La borne d'élan (`suivre`) peut remettre le pied dans la balle** après la correction faite dans la courbe : `degager` repasse derrière elle, avec un
+  temps nul, pour que son angle et son compte n'avancent pas deux fois.
+- **Une balle appelée au dernier moment** (0,03 à 0,06 s avant le contact) demandait au pied jusqu'à 30 m/s vu de sa hanche : il filait devant le joueur,
+  à hauteur de genou, et revenait d'un coup. Vu au ralenti (166 images par seconde de jeu), mais déjà vrai avant ce lot. `PAS.versBalle` borne la
+  vitesse moyenne qu'on lui demande (13 m/s) ; il va aussi près de la balle qu'il peut. Sur 164 touches (huit matchs, les joueurs de champ des deux
+  équipes), un pied au-dessus de 20 m/s en y allant : 5 fois avant, plus jamais ; une cheville restée à plus de 40 cm de la balle au contact : 4 et 4.
+
+Mesuré sur 191 touches de conduite du joueur tenu (huit matchs d'une minute, deux par terrain, pouce simulé), au pire moment de chaque phase, en
+médiane : en allant à la balle, 343 → 254 m/s² ; à l'instant du contact, 313 → 314, inchangé ; juste après, 257 → 225. Le pire de chaque touche, en
+moyenne : 472 → 439. Le dessin seul change : la simulation, donc le jeu, est la même.
+
+- **Le banc** : pas de contrôle dédié pour l'instant ; le pied dans la balle et la jambe qui la traverse restent jugés par les contrôles déjà là
+  (« Aucun pied dans la balle », « Rien ne la traverse », `jeu-banc-contacts.ts`), mêmes limites. Sur ses six matchs : un pied ou un tibia à plus de
+  6 cm dans la balle, 5,2 → 4,3 fois par minute de jeu.
+- **Reste à faire** : le contact lui-même. Ce qui y reste est un écart de côté, dans les dernières images : le tour de la balle (`degager`, 5 à 12 cm) et
+  l'écart entre les deux jambes (`ecarterJambes`, 1 à 8 cm). Et le même geste pour les passes et les frappes en course (`vif`).
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
