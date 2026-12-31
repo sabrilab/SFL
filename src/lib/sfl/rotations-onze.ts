@@ -52,6 +52,12 @@ function deuxGroupes(places: Places, camp: Camp, poste: PosteDe) {
   return { depart, gardiens, champ: [...CHAMP.flatMap((n) => depart[n] ?? []), ...banc.filter((nom) => !garde(poste, nom))] };
 }
 
+/** Deux gardiens ou plus : ils se partagent le but, pas le temps de jeu des autres. */
+export function partagentLeBut(places: Places, camp: Camp, poste: PosteDe): string[] {
+  const { gardiens } = deuxGroupes(places, camp, poste);
+  return gardiens.length > 1 ? gardiens : [];
+}
+
 /** La minute d'une fraction de match : 11,25 se dit 11, 33,75 se dit 34, 22,5 se dit 22. */
 const minute = (part: number, miTemps: number) => Math.ceil(part * 2 * miTemps - 0.5);
 /** « 0′ », « 15′ », « Mi-temps ». */
@@ -210,7 +216,8 @@ function calculer({ depart, gardiens, champ }: ReturnType<typeof deuxGroupes>, f
 
   return Array.from({ length: decoupe }, (_, t) => {
     const onze: Onze = Array(12).fill(undefined);
-    onze[1] = gardiens[Math.floor((t * gardiens.length) / decoupe)];
+    // Au départ, celui de la feuille, même s'il n'y en a pas.
+    onze[1] = t ? gardiens[Math.floor((t * gardiens.length) / decoupe)] : depart[1];
     noms.forEach((nom, i) => {
       if (nom && rang[i][t] !== BANC) onze[CHAMP[rang[i][t]]] = nom;
     });
@@ -234,11 +241,15 @@ export function planDe(places: Places, camp: Camp, decoupe: number, poste: Poste
     const asseoir = (de: (n: number) => string | undefined) => {
       for (const n of NUMEROS) if (!onze[n] && libre(de(n))) onze[n] = de(n);
     };
+    // Le gardien prévu est parti : le but est à celui de la compo, avant toute autre place.
+    onze[1] = [places[cleDuTour(t, cleDe(camp, 1))], places[cleDe(camp, 1)]].find((nom) => nom && equipe.includes(nom));
     asseoir((n) => places[cleDuTour(t, cleDe(camp, n))]);
     // Au but, personne d'autre qu'un gardien : sans lui, la place reste vide.
     asseoir((n) => {
       const reste = equipe.filter((nom) => libre(nom) && garde(poste, nom) === (n === 1));
-      const joues = (nom: string) => tours.filter((o) => o.includes(nom)).length;
+      // Ses périodes d'avant, et celles que le plan lui garde encore.
+      const promis = (nom: string) => Array.from({ length: decoupe - 1 - t }, (_, i) => t + 1 + i).filter((u) => NUMEROS.some((k) => places[cleDuTour(u, cleDe(camp, k))] === nom)).length;
+      const joues = (nom: string) => tours.filter((o) => o.includes(nom)).length + promis(nom);
       const va = (nom: string) => accord(poste(nom), roleDe(f, n)) ?? 1;
       return reste.sort((a, b) => joues(a) - joues(b) || va(b) - va(a))[0];
     });

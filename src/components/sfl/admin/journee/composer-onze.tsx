@@ -190,7 +190,10 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     faire(retirer(places, nom));
   };
   const defaire = () => {
-    if (!passe.length) return;
+    const g = passe[passe.length - 1];
+    if (!g) return;
+    // Un geste des rotations se défait sous ses yeux, pas derrière la compo.
+    if (Object.keys({ ...g.avant, ...g.apres }).every((cle) => cle[0] === "R" || g.avant[cle] === g.apres[cle])) setMode("rotations");
     haptique.retrait();
     setChoix(null);
     annuler();
@@ -202,6 +205,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   // Quelqu'un au banc : les rotations ont un sens.
   const tournent = CAMPS.some((camp) => joueursDe(places, camp).some((nom) => Number(placeDe(places, nom)!.slice(1)) > 11));
   const enRotation = mode === "rotations" && tournent;
+  // Le banc s'est vidé : retour à la compo, pour de bon.
+  if (mode === "rotations" && !tournent) {
+    setMode("compo");
+    setRythme(false);
+  }
   const miTemps = miTempsDuConcept(c);
   const calcul = useMemo(() => {
     if (!enRotation) return null;
@@ -225,7 +233,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   const allerAu = (t: number) => {
     haptique.choix();
     setTourVoulu(t);
-    if (choix && "place" in choix) setChoix(null);
+    setChoix(null);
   };
   const changerDeMode = (m: "compo" | "rotations") => {
     if (m === mode) return;
@@ -241,8 +249,10 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
 
   const toucherPlace = (cle: string) => {
     const nom = vue[cle];
-    if (nomChoisi && nomChoisi !== nom) return placer(nomChoisi, cle);
-    if (nom && placeChoisie && placeChoisie !== cle) return placer(nom, placeChoisie);
+    // Pendant les rotations, on n'échange qu'entre coéquipiers : toucher quelqu'un d'en face, c'est le choisir.
+    const enFace = !!r && !!nom && !(placeChoisie && memeEquipe(placeChoisie, cle));
+    if (!enFace && nomChoisi && nomChoisi !== nom) return placer(nomChoisi, cle);
+    if (!enFace && nom && placeChoisie && placeChoisie !== cle) return placer(nom, placeChoisie);
     haptique.choix();
     // Le « + » au bout du banc : personne à y poser, on va le chercher.
     const chercherLa = !r && !nom && auBoutDuBanc(places, cle);
@@ -404,7 +414,9 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
         type="button"
         onClick={() => {
           haptique.ajout();
-          faire(rendreAuto(places, camp));
+          // Le nombre de rotations à l'écran reste, qu'il l'ait choisi ou non.
+          const suite = rendreAuto(places, camp);
+          faire(decoupeDe(suite, r.poste, miTemps) === r.decoupe ? suite : choisirDecoupe(suite, r.decoupe));
         }}
         className={cn("bouton-secondaire shrink-0 font-semibold", classe)}
       >
@@ -417,13 +429,13 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     <section
       ref={racine}
       className={cn(
-        "rounded-[28px] border-[1.5px] p-2.5 pb-4 select-none lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-6 lg:p-5 xl:grid-cols-[minmax(0,1fr)_236px_minmax(0,1fr)]",
+        "rounded-[28px] border-[1.5px] p-2.5 pb-4 select-none lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-6 lg:p-5 lg:max-xl:grid-rows-[auto_auto_1fr] xl:grid-cols-[minmax(0,1fr)_236px_minmax(0,1fr)]",
         // Au téléphone, ce que la réserve posée en bas de l'écran recouvre, plus haute avec un joueur choisi.
         choisi ? "max-lg:mb-16" : r ? "max-lg:mb-0" : "max-lg:mb-7",
         enLigne ? "border-transparent bg-card" : "border-dashed border-foreground/30",
       )}
     >
-      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0 xl:col-start-1 xl:col-end-2 xl:pr-0">
+      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0">
         <span className="flex min-w-0 flex-col max-lg:flex-1">
           <span className="flex items-center justify-between gap-3 lg:justify-start">
             <span className="truncate text-lecture font-semibold">{titreDuConcept(c)}</span>
@@ -440,7 +452,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
         </span>
       </div>
 
-      {modes("mb-2.5 lg:max-xl:hidden xl:col-start-2 xl:row-start-1 xl:mb-3")}
+      {modes("mb-2.5 lg:hidden")}
 
       {/* Une équipe à la fois : ses onglets, sa formation. */}
       <div className="mb-2.5 flex gap-2 lg:col-start-1 lg:row-start-2 xl:hidden">
@@ -456,8 +468,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
                 if (equipe === camp) return;
                 haptique.choix();
                 setEquipe(camp);
-                // Une place choisie ne se voit plus ; un joueur choisi, si : sa ligne reste sous le pouce.
-                if (choix && "place" in choix) setChoix(null);
+                // Une place choisie ne se voit plus ; un joueur choisi, si : dans la compo, sa ligne reste sous le pouce.
+                if (r || (choix && "place" in choix)) setChoix(null);
               }}
               className={cn("flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-ligne font-semibold", equipe === camp ? "bouton-principal" : "text-encre-3")}
             >
@@ -509,7 +521,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
       ))}
 
       <div className={cn("flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-2 xl:row-span-1", !r && "lg:h-0 lg:min-h-full")}>
-        {modes("hidden lg:max-xl:flex")}
+        {modes("hidden lg:flex")}
 
         {r && (
           <>

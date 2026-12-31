@@ -14,7 +14,7 @@ import { roleDe, type Role } from "@/lib/sfl/formations";
 import { haptique } from "@/lib/sfl/haptique";
 import type { Camp } from "@/lib/sfl/maillots";
 import { formationDe, joueursDe, type Places } from "@/lib/sfl/onze";
-import { changementsDe, DECOUPES, direTour, minimumDe, tempsDeJeu, type Decoupe, type Plan } from "@/lib/sfl/rotations-onze";
+import { changementsDe, DECOUPES, direTour, minimumDe, partagentLeBut, tempsDeJeu, type Decoupe, type Plan } from "@/lib/sfl/rotations-onze";
 import { cn } from "@/lib/utils";
 import { FlecheEntre, FlecheSort } from "./fleches-onze";
 
@@ -39,9 +39,12 @@ function prenoms(places: Places, camp: Camp) {
   };
 }
 
-/** Le moins qu'un joueur de champ joue, avec les plans tels qu'ils sont ; null sans personne. */
-export function minimumDesPlans({ places, plans, miTemps }: Rotations): number | null {
-  const minutes = (Object.keys(plans) as Camp[]).flatMap((camp) => tempsDeJeu(places, camp, plans[camp], miTemps).map((x) => x.minutes));
+/** Le moins qu'un joueur joue, avec les plans tels qu'ils sont, sans ceux qui se partagent le but ; null sans personne. */
+export function minimumDesPlans({ places, plans, miTemps, poste }: Rotations): number | null {
+  const minutes = (Object.keys(plans) as Camp[]).flatMap((camp) => {
+    const but = partagentLeBut(places, camp, poste);
+    return tempsDeJeu(places, camp, plans[camp], miTemps).flatMap((x) => (but.includes(x.nom) ? [] : x.minutes));
+  });
   return minutes.length ? Math.min(...minutes) : null;
 }
 
@@ -89,7 +92,7 @@ function Changements({ r, camp, tour }: { r: Rotations; camp: Camp; tour: number
   return (
     <ul className="grid gap-1.5 text-corps">
       {changements.map(({ entre, sort, numero }) => (
-        <li key={`${entre}${sort}`} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2">
+        <li key={`${entre}${sort}`} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-center gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
             {entre && (
               <>
@@ -164,6 +167,7 @@ export function TempsDeJeuOnze({ r, camp, choisi, className }: { r: Rotations; c
   const court = prenoms(r.places, camp);
   const f = formationDe(r.places, camp);
   const juste = minimumDe(r.places, r.decoupe, r.poste, r.miTemps);
+  const but = partagentLeBut(r.places, camp, r.poste);
   /** La mi-temps se voit : un blanc entre les deux moitiés. */
   const moitie = `repeat(${r.decoupe / 2}, minmax(0, 1fr))`;
   const colonnes = { gridTemplateColumns: `minmax(0, 80px) ${moitie} 2px ${moitie} 30px` };
@@ -188,14 +192,14 @@ export function TempsDeJeuOnze({ r, camp, choisi, className }: { r: Rotations; c
               return (
                 <span
                   key={t}
-                  className={cn("grid h-5 place-items-center rounded-[5px] text-[9.5px] leading-none font-bold", !role && "shadow-[inset_0_0_0_1px_var(--border)]", r.tour !== t && role && "opacity-70")}
+                  className={cn("grid h-5 place-items-center rounded-[5px] text-[9.5px] leading-none font-bold max-[379px]:text-[8.5px]", !role && "shadow-[inset_0_0_0_1px_var(--border)]", r.tour !== t && role && "opacity-70")}
                   style={{ ...apresLaPause(t), ...(role && (camp === "Noirs" ? { background: "#ffe13a", color: "#0b0b0c" } : { background: "#0b0b0c", color: "#ffe13a" })) }}
                 >
                   {role}
                 </span>
               );
             })}
-            <span className={cn("text-right text-corps font-bold tabular-nums", minutes < juste && "text-[#d9372c]")}>{minutes}′</span>
+            <span className={cn("text-right text-corps font-bold tabular-nums", minutes < juste && !but.includes(nom) && "text-[#d9372c]")}>{minutes}′</span>
           </li>
         ))}
       </ul>

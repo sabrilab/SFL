@@ -182,6 +182,8 @@ export function rejouer(places: Places, { avant, apres }: Geste): Places {
     // Le nouveau capitaine vient de partir : l'ancien garde le brassard.
     else if (!ROLE_DE.test(cle) || joue(suite, campDe(cle.slice(-1))!, apres[cle])) suite[cle] = apres[cle];
   }
+  // Des rotations qu'un autre admin garde sur sa feuille : leur nombre de périodes reste le leur.
+  if (places.R && Object.keys(suite).some((cle) => cle !== "R" && ROTATION_DE.test(cle) && suite[cle] === places[cle])) suite.R = places.R;
   return sansFauxRoles(suite);
 }
 

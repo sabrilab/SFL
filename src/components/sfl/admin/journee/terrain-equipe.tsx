@@ -284,7 +284,7 @@ export function TerrainEquipe({
               )}
               {nom && rotation?.entrent.has(nom) && (
                 <span className="te__vient">
-                  <FlecheEntre className="absolute -top-2.5 -left-2.5" />
+                  <FlecheEntre className="absolute top-5 -left-2.5" />
                 </span>
               )}
               {nom && nom === capitaine && <b className="te__brassard">C</b>}

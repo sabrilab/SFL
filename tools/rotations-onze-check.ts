@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { accord, FORMATIONS, roleDe, type Formation } from "../src/lib/sfl/formations";
 import { CAMPS, choisirFormation, cleDe, joueursDe, lirePlaces, memesPlaces, placeDe, placesPrises, poser, reecrire, rejouer, retirer, type Places } from "../src/lib/sfl/onze";
-import { changementsDe, choisirDecoupe, decoupeDe, DECOUPES, direTour, feuilleDuTour, garderTour, meilleureDecoupe, memeEquipe, minimumDe, planAuto, planDe, rendreAuto, tempsDeJeu, type Decoupe, type Plan } from "../src/lib/sfl/rotations-onze";
+import { changementsDe, choisirDecoupe, decoupeDe, DECOUPES, direTour, feuilleDuTour, garderTour, meilleureDecoupe, memeEquipe, minimumDe, partagentLeBut, planAuto, planDe, rendreAuto, tempsDeJeu, type Decoupe, type Plan } from "../src/lib/sfl/rotations-onze";
 import type { Camp } from "../src/lib/sfl/maillots";
 
 const MT = 45;
@@ -156,6 +156,40 @@ for (let essai = 0; essai < 120; essai++) {
   assert.deepEqual(CAMPS.map((c) => planDe(rendu, c, decoupe, poste).tours), CAMPS.map((c) => planAuto(rendu, c, decoupe, poste)));
   const autreRythme = choisirDecoupe(places, 4);
   assert.deepEqual([decoupeDe(autreRythme, poste, MT), Object.keys(autreRythme).filter((cle) => cle[0] === "R")], [4, ["R"]], "2 · un autre rythme repart de zéro");
+}
+// Le gardien s'en va après un échange à la main : le but est à celui que la compo y met, même s'il n'est pas gardien.
+// Un joueur de champ s'en va : celui qui prend sa place joue autant que les autres.
+for (const [champ, decoupe] of [[14, 6], [15, 6], [16, 8]] as const) {
+  const depart = equipe("Noirs", champ, 1);
+  postes.set("volontaire", "MC").set("nouveau", "MC");
+  const plan = planDe(depart, "Noirs", decoupe, poste);
+  const vue = feuilleDuTour(depart, { Noirs: plan, Blancs: plan }, 2);
+  const main = garderTour(depart, "Noirs", plan, 2, poser(vue, vue.N12, "N9"));
+  for (const [nom, places] of [["volontaire", poser(retirer(main, "Ng1"), "volontaire", "N1")], [main.N12, poser(retirer(main, "Ng1"), main.N12, "N1")]] as const)
+    assert.ok(planDe(places, "Noirs", decoupe, poste).tours.every((o) => o[1] === nom), `3 · ${champ} au champ : ${nom} garde le but tout le match`);
+  const moins = minimumDe(depart, decoupe, poste, MT) - 90 / decoupe;
+  for (let i = 0; i < champ; i++) {
+    const places = poser(retirer(main, `N${i}`), "nouveau", placeDe(main, `N${i}`)!);
+    const minutes = tempsDeJeu(places, "Noirs", planDe(places, "Noirs", decoupe, poste), MT).find((x) => x.nom === "nouveau")!.minutes;
+    assert.ok(minutes >= Math.floor(moins), `3 · ${champ} au champ, N${i} remplacé : ${minutes} min`);
+  }
+}
+// Pas de gardien au départ, un autre au banc : le départ reste celui de la feuille.
+{
+  const places = retirer(equipe("Noirs", 14, 2), "Ng1");
+  assert.deepEqual(planDe(places, "Noirs", 6, poste).tours.map((o) => o[1]), [undefined, ...Array(5).fill("Ng2")]);
+  assert.deepEqual([partagentLeBut(places, "Noirs", poste), partagentLeBut(equipe("Noirs", 14, 2), "Noirs", poste)], [[], ["Ng1", "Ng2"]]);
+}
+// Deux admins : annuler son rythme ne change pas celui du plan qu'un autre a gardé dessus.
+{
+  const depart = equipe("Blancs", 16, 1, equipe("Noirs", 16, 1));
+  const trois = choisirDecoupe(depart, 4);
+  const plan = planDe(trois, "Noirs", 4, poste);
+  const vue = feuilleDuTour(trois, { Noirs: plan, Blancs: planDe(trois, "Blancs", 4, poste) }, 1);
+  const sien = garderTour(trois, "Noirs", plan, 1, poser(vue, vue.N12, "N9"));
+  assert.deepEqual(rejouer(sien, { avant: trois, apres: depart }), sien, "2 · le plan d'un autre admin garde son rythme");
+  assert.deepEqual(rejouer(trois, { avant: trois, apres: depart }), depart, "2 · seul, annuler rend le rythme d'avant");
+  assert.equal(rejouer(sien, { avant: sien, apres: choisirDecoupe(sien, 6) }).R, "6");
 }
 // Une valeur inconnue dans la feuille ne casse rien.
 assert.equal(decoupeDe({ ...equipe("Noirs", 12, 1), R: "5" }, poste, MT), meilleureDecoupe(equipe("Noirs", 12, 1), poste, MT));
