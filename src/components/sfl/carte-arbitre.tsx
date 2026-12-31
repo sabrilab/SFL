@@ -26,7 +26,18 @@ import type { ChoixArbitre } from "@/lib/sfl/passe-arbitre";
 
 const ou = (v: number | null, suffixe = "") => (v == null ? "–" : `${v}${suffixe}`);
 
-export function CarteArbitre({ nom, size = 1, porte }: { nom: string; size?: number; porte?: ChoixArbitre }) {
+export function CarteArbitre({
+  nom,
+  size = 1,
+  porte,
+  amicaux = 0,
+}: {
+  nom: string;
+  size?: number;
+  porte?: ChoixArbitre;
+  /** Les matchs sans classement qu'un joueur a arbitrés, avec sa carte Arbitre (carte-role.tsx). */
+  amicaux?: number;
+}) {
   const photo = usePhotoPerso(nom);
   const identite = useIdentites();
   const a = useArbitres();
@@ -49,7 +60,7 @@ export function CarteArbitre({ nom, size = 1, porte }: { nom: string; size?: num
         grade: c.grade,
         note: ou(s.satisfaction),
         stats: [
-          ["mat", s.matchs],
+          ["mat", s.matchs + amicaux],
           ["avis", s.avis],
           ["top", ou(s.top, "%")],
           ["der", ou(s.dernier)],

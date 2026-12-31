@@ -25,6 +25,9 @@
 // Tout s'enregistre au geste. Brouillon tant qu'on ne publie pas : la base ne
 // le rend qu'aux admins ; ensuite, chaque geste se voit chez les joueurs, dès
 // que la carte elle-même est sur la Map.
+//
+// Coach et arbitre demandent leur carte (lib/sfl/cartes-role.ts) : y asseoir un
+// joueur qui ne l'a pas propose de la lui donner (Bola, 31/12/2026).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -32,8 +35,13 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { ChevronDown, Undo2, X } from "lucide-react";
 import { ChoisirJoueurs } from "@/components/sfl/admin/choisir-joueurs";
+import { Confirmer } from "@/components/sfl/admin/confirmer";
+import { CarteALaPlace } from "@/components/sfl/carte-role";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { useSeason } from "@/components/sfl/season-provider";
+import { useCartesRole } from "@/hooks/use-cartes-role";
+import { useIdentites } from "@/hooks/use-identites";
+import { cartesManquantes, NOM_DU_ROLE, peutTenir, poserCarteRole, rafraichirCartesRole, roleDeLaPlace, type RoleDeCarte } from "@/lib/sfl/cartes-role";
 import { cibleDe, nombreDeConsignes } from "@/lib/sfl/consignes";
 import { changerFeuille, dureeDuConcept, publierFeuille, quandDuConcept, reglerConcept, titreDuConcept, venusDe, type ConceptLu } from "@/lib/sfl/concepts";
 import { ovr } from "@/lib/sfl/engine";
@@ -143,6 +151,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   /** L'équipe dont on lit les liens. */
   const [liens, setLiens] = useState<{ camp: Camp; ouvert: boolean }>({ camp: "Noirs", ouvert: false });
   const [envoi, setEnvoi] = useState(false);
+  useCartesRole(); // les cartes données relues : le bouton « Donner la carte » les suit
+  const identite = useIdentites();
+  useEffect(() => void rafraichirCartesRole(), []);
+  /** Un geste qui attend des cartes : il se fait une fois données. */
+  const [enAttente, setEnAttente] = useState<{ manquent: ReturnType<typeof cartesManquantes>; geste: Geste } | null>(null);
   // La place s'est vidée sous le panneau : il se ferme pour de bon.
   if (consignes.ouvert && !places[consignes.cle]) {
     setConsignes({ ...consignes, ouvert: false });
@@ -153,7 +166,17 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
 
   const faire = (suite: Places) => {
     setChoix(null);
+    const manquent = cartesManquantes(places, suite, peutTenir);
+    if (manquent.length) return setEnAttente({ manquent, geste: { avant: places, apres: suite } });
     changer(suite);
+  };
+  const donnerCarte = async (nom: string, role: RoleDeCarte) => {
+    const refus = await poserCarteRole(nom, role, true);
+    if (refus) {
+      haptique.refus();
+      toast.error(refus);
+    }
+    return !refus;
   };
   const placer = (nom: string, cle: string) => {
     haptique.ajout();
@@ -182,8 +205,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     if (nomChoisi && nomChoisi !== nom) return placer(nomChoisi, cle);
     if (nom && placeChoisie && placeChoisie !== cle) return placer(nom, placeChoisie);
     haptique.choix();
-    // Le « + » au bout du banc : personne à y poser, on va le chercher.
-    const chercherLa = !nom && auBoutDuBanc(places, cle);
+    // Le « + » au bout du banc, un coach, un arbitre : personne à y poser, on va le chercher.
+    const chercherLa = !nom && (auBoutDuBanc(places, cle) || !!roleDeLaPlace(cle));
     if (chercherLa) setChercher(true);
     setChoix(placeChoisie === cle && !chercherLa ? null : nom ? { nom } : { place: cle });
   };
@@ -271,6 +294,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
     return () => document.removeEventListener("pointerdown", ailleurs);
   }, [choix, panneau]);
 
+  // Assis coach ou arbitre avant que la carte n'existe : on peut encore la lui donner.
+  const roleChoisi = nomChoisi ? roleDeLaPlace(placeChoisie) : null;
   const choisi = nomChoisi && {
     nom: nomChoisi,
     capitaine: CAMPS.some((camp) => capitaineDe(places, camp) === nomChoisi),
@@ -287,6 +312,16 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
         ? () => {
             haptique.choix();
             setConsignes({ cle: placeChoisie, ouvert: true });
+          }
+        : undefined,
+    carte:
+      roleChoisi && !peutTenir(nomChoisi, roleChoisi)
+        ? {
+            mot: `Donner la carte ${NOM_DU_ROLE[roleChoisi]}`,
+            donner: () => {
+              haptique.sceau();
+              void donnerCarte(nomChoisi, roleChoisi);
+            },
           }
         : undefined,
     onSortir: placeChoisie ? () => sortir(nomChoisi) : undefined,
@@ -446,7 +481,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           onClick={() => toucherPlace(ARBITRE)}
           className="te__arbitre hidden shrink-0 items-center gap-3 xl:flex"
         >
-          {places[ARBITRE] ? <CarteDe name={places[ARBITRE]} size={44 / 254} inerte /> : <span className="font-display grid size-11 place-items-center rounded-[11px] bg-foreground text-titre-m text-background">A</span>}
+          {places[ARBITRE] ? <CarteALaPlace cle={ARBITRE} nom={places[ARBITRE]} size={44 / 254} /> : <span className="font-display grid size-11 place-items-center rounded-[11px] bg-foreground text-titre-m text-background">A</span>}
           <span className="min-w-0 text-left">
             <span className="mono-label block text-encre-3">Arbitre</span>
             {places[ARBITRE] && <span className="block truncate text-corps font-semibold">{places[ARBITRE]}</span>}
@@ -527,8 +562,26 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
         titre={choix && "place" in choix ? direPlace(places, choix.place) : "Ajouter un joueur"}
         places={new Map(placesPrises(places).map(([cle, nom]) => [nom.trim().toLowerCase(), direPlace(places, cle)]))}
         viens={new Set(venus)}
+        role={choix && "place" in choix ? roleDeLaPlace(choix.place) : null}
         onChoisir={inviter}
         horsLigue
+      />
+
+      <Confirmer
+        confirmation={
+          enAttente && {
+            titre: `Donner ${enAttente.manquent.map(({ nom, role }) => `la carte ${NOM_DU_ROLE[role]} à ${identite.nom(nom)}`).join(" et ")} ?`,
+            action: "Donner",
+            donne: true,
+            faire: async () => {
+              haptique.sceau();
+              for (const { nom, role } of enAttente.manquent) if (!(await donnerCarte(nom, role))) return;
+              // Refait sur la feuille du moment : un autre admin a pu la changer.
+              changer(rejouer(places, enAttente.geste));
+            },
+          }
+        }
+        onFermer={() => setEnAttente(null)}
       />
 
       {tenue &&

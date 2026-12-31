@@ -16,22 +16,28 @@
 //   · chaque joueur avec le visage de sa carte, sa note, son poste ;
 //   · un joueur déjà sur la feuille est grisé, avec l'endroit où il est : on
 //     ne l'ajoute jamais deux fois ;
-//   · les membres qui ne jouent pas n'y sont jamais (effectifJouable) ;
+//   · les membres qui ne jouent pas n'y sont jamais (effectifDuRole) ;
+//   · pour une place de coach ou d'arbitre (`role`), ceux qui en ont la carte
+//     d'abord (cartes-role.ts), même s'ils ne jouent pas ;
 //   · un suspendu de la journée (carton rouge, lib/sfl/cartons.ts, 01/11)
 //     est grisé, « SUSPENDU » : le toucher propose de lever sa suspension.
 
 import { useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { CarteRole } from "@/components/sfl/carte-role";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { Nom } from "@/components/sfl/nom";
 import { useSeason } from "@/components/sfl/season-provider";
+import { useCartesRole } from "@/hooks/use-cartes-role";
 import { useIdentites } from "@/hooks/use-identites";
+import { NOM_DU_ROLE, type RoleDeCarte } from "@/lib/sfl/cartes-role";
 import { ovr } from "@/lib/sfl/engine";
 import { divisionDe } from "@/lib/sfl/divisions";
 import { chercherTolerant } from "@/lib/sfl/recherche-tolerante";
-import { effectifJouable } from "@/lib/sfl/saisie/effectif";
+import { effectifDuRole } from "@/lib/sfl/saisie/effectif";
 import { haptique } from "@/lib/sfl/haptique";
+import { isArbitre } from "@/lib/sfl/hidden";
 import type { Saison } from "@/lib/sfl/saisie/types";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +56,7 @@ export function ChoisirJoueurs({
   suspendus,
   onLever,
   horsLigue = false,
+  role = null,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -71,7 +78,10 @@ export function ChoisirJoueurs({
   onLever?: (nom: string) => void;
   /** Le nom tapé peut être celui de quelqu'un qui n'est pas de la ligue (un arbitre, un renfort). */
   horsLigue?: boolean;
+  /** La place à prendre est celle d'un coach ou d'un arbitre. */
+  role?: RoleDeCarte | null;
 }) {
+  const cartes = useCartesRole();
   const { allPlayers, divisions: etatLu } = useSeason();
   const ids = useIdentites();
   const [q, setQ] = useState("");
@@ -93,24 +103,24 @@ export function ChoisirJoueurs({
     return (nom: string) => (etat ? divisionDe(etat, nom) : null);
   }, [etatLu]);
 
-  const joueurs = useMemo(
-    () =>
-      effectifJouable(saison).map((r) => {
-        const p = parNom.get(r.name.toLowerCase());
-        const lieu = r.name === garder ? undefined : places.get(r.name.trim().toLowerCase());
-        return {
-          nom: r.name,
-          note: p ? ovr(p.stats) : Math.ceil((r.base ?? [75, 75, 75, 75, 75, 75]).reduce((a, b) => a + b, 0) / 6),
-          poste: r.poste && r.poste !== "—" ? r.poste : null,
-          division: divisions(r.name),
-          viens: !!viens?.has(r.name),
-          lieu,
-          suspendu: !lieu && !!suspendus?.has(r.name.trim().toLowerCase()),
-          profil: r.profil,
-        };
-      }),
-    [saison, parNom, places, garder, viens, divisions, suspendus]
-  );
+  const joueurs = useMemo(() => {
+    const tient = (nom: string) => !!role && (cartes.a(nom, role) || (role === "arbitre" && isArbitre(nom)));
+    return effectifDuRole(saison, tient).map((r) => {
+      const p = parNom.get(r.name.toLowerCase());
+      const lieu = r.name === garder ? undefined : places.get(r.name.trim().toLowerCase());
+      return {
+        nom: r.name,
+        note: p ? ovr(p.stats) : Math.ceil((r.base ?? [75, 75, 75, 75, 75, 75]).reduce((a, b) => a + b, 0) / 6),
+        poste: r.poste && r.poste !== "—" ? r.poste : null,
+        division: divisions(r.name),
+        viens: !!viens?.has(r.name),
+        lieu,
+        suspendu: !lieu && !!suspendus?.has(r.name.trim().toLowerCase()),
+        profil: r.profil,
+        role: tient(r.name) ? role : null,
+      };
+    });
+  }, [saison, parNom, places, garder, viens, divisions, suspendus, role, cartes]);
 
   const postes = useMemo(() => [...new Set(joueurs.map((x) => x.poste).filter((p): p is string => !!p))].sort(), [joueurs]);
   const aDesDivisions = joueurs.some((x) => x.division != null);
@@ -131,8 +141,8 @@ export function ChoisirJoueurs({
       if (/^d\d$/.test(filtre)) return x.division === Number(filtre.slice(1));
       return true;
     });
-    // Sans recherche : les « Je viens » pas encore placés d'abord, les placés (et les suspendus) à la fin.
-    const ordre = (x: (typeof garde)[number]) => (x.lieu || x.suspendu ? 2 : x.viens ? 0 : 1);
+    // Sans recherche : ceux qui ont la carte de la place, les « Je viens » pas encore placés, puis les placés (et les suspendus) à la fin.
+    const ordre = (x: (typeof garde)[number]) => (x.lieu || x.suspendu ? 3 : x.role ? 0 : x.viens ? 1 : 2);
     const range = [...garde].sort((a, b) => ordre(a) - ordre(b) || a.nom.localeCompare(b.nom, "fr"));
     return chercherTolerant(range, (x) => [x.nom, ids.nom(x.nom), ids.pseudo(x.nom), x.poste, x.division ? `d${x.division}` : null, x.lieu], q);
   }, [joueurs, filtre, q, ids]);
@@ -212,13 +222,13 @@ export function ChoisirJoueurs({
                     (bloque || x.suspendu) && "[&>*]:opacity-40"
                   )}
                 >
-                  <CarteDe name={x.nom} size={FORMAT_CARTE.petite} inerte />
+                  <span className="shrink-0">{x.role ? <CarteRole nom={x.nom} role={x.role} size={FORMAT_CARTE.petite} /> : <CarteDe name={x.nom} size={FORMAT_CARTE.petite} inerte />}</span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-lecture font-semibold">
                       <Nom n={x.nom} />
                     </span>
                     <span className="mono-label truncate text-encre-3">
-                      {[String(x.note), x.poste, x.division ? `D${x.division}` : null, x.viens ? "JE VIENS" : null, x.profil !== "Actif" ? x.profil.toUpperCase() : null]
+                      {[x.role && NOM_DU_ROLE[x.role], String(x.note), x.poste, x.division ? `D${x.division}` : null, x.viens ? "JE VIENS" : null, x.profil !== "Actif" ? x.profil.toUpperCase() : null]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

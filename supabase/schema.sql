@@ -11146,3 +11146,32 @@ exception
   when undefined_object then null;
 end;
 $$;
+
+-- ─────────────── Les cartes Coach et Arbitre (Bola, 31/12/2026) ───────────────
+-- « Attribuer de nouvelles types de cartes », « dans l'espace admin, côté joueur » : une carte « qui
+-- débloquera coach », « pareil pour arbitre ». Le joueur reste joueur : sa carte, ses points et son
+-- classement n'en savent rien, et profiles.arbitre (l'arbitre neutre de la ligue) et le Staff n'y sont
+-- pour rien. Elle ouvre une place dans un match sans classement, un concept (lib/sfl/cartes-role.ts).
+create table if not exists public.cartes_role (
+  player_id uuid not null references public.profiles(id) on delete cascade,
+  role      text not null check (role in ('coach', 'arbitre')),
+  donnee_le timestamptz not null default now(),
+  primary key (player_id, role)
+);
+alter table public.cartes_role enable row level security;
+
+drop policy if exists "cartes_role: lecture ligue" on public.cartes_role;
+create policy "cartes_role: lecture ligue"
+  on public.cartes_role for select
+  to authenticated
+  using ((select public.est_membre()));
+
+drop policy if exists "cartes_role: l'admin donne et reprend" on public.cartes_role;
+create policy "cartes_role: l'admin donne et reprend"
+  on public.cartes_role for all
+  to authenticated
+  using ((select public.is_league_admin()))
+  with check ((select public.is_league_admin()));
+
+revoke all on public.cartes_role from anon, authenticated;
+grant select, delete, insert (player_id, role) on public.cartes_role to authenticated;

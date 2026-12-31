@@ -22,6 +22,8 @@ export interface GestesDuChoisi {
   consignes: number;
   /** Absent : il n'a pas de numéro. */
   onConsignes?: () => void;
+  /** Coach ou arbitre sans sa carte (lib/sfl/cartes-role.ts) : la lui donner. */
+  carte?: { mot: string; donner: () => void };
   /** Absent : il n'a pas de place. */
   onSortir?: () => void;
 }
@@ -33,7 +35,7 @@ function useStats(nom: string) {
 
 const PILULE = "h-9 flex-auto rounded-full px-2.5 text-corps font-semibold whitespace-nowrap max-lg:flex-1";
 
-function Boutons({ nom, capitaine, onCapitaine, consignes, onConsignes, onSortir }: { nom: string } & GestesDuChoisi) {
+function Boutons({ nom, capitaine, onCapitaine, consignes, onConsignes, carte, onSortir }: { nom: string } & GestesDuChoisi) {
   if (!onSortir) return null;
   return (
     <div className="flex gap-1.5">
@@ -45,6 +47,11 @@ function Boutons({ nom, capitaine, onCapitaine, consignes, onConsignes, onSortir
       {onConsignes && (
         <button type="button" onClick={onConsignes} className={cn(PILULE, "bg-secondary")}>
           Consignes{consignes > 0 && <span className="ml-1 tabular-nums opacity-60">{consignes}</span>}
+        </button>
+      )}
+      {carte && (
+        <button type="button" onClick={carte.donner} className={cn(PILULE, "bg-foreground text-background")}>
+          {carte.mot}
         </button>
       )}
       <button type="button" aria-label={`Retirer ${nom}`} onClick={onSortir} className="ml-auto grid size-9 shrink-0 place-items-center rounded-full bg-secondary">

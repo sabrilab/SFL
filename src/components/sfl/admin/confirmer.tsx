@@ -17,6 +17,8 @@ export interface Confirmation {
   detail?: string;
   /** Le mot du bouton rouge : « Supprimer », « Retirer »… */
   action: string;
+  /** Rien ne part, on donne : le bouton principal, pas le rouge. */
+  donne?: boolean;
   faire: () => void;
 }
 
@@ -41,7 +43,7 @@ export function Confirmer({
                 Annuler
               </Button>
               <Button
-                variant="rouge"
+                variant={confirmation.donne ? "default" : "rouge"}
                 autoFocus={false}
                 onClick={() => {
                   const faire = confirmation.faire;

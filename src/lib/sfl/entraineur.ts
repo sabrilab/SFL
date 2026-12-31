@@ -132,7 +132,7 @@ export interface FaceEntraineur {
   note: string;
   stats: [string, string | number][];
   finition?: FinitionEntraineur | null;
-  /** Sous le nom, en compacte : « entraîneur ». */
+  /** Sous le nom, en compacte : « entraîneur », ou « coach ». */
   court?: string;
   /** Sous le nom, sur la carte complète, après le pseudo : son équipe, en minuscules (comme « yanis · mc »). */
   detail?: string;
@@ -154,7 +154,7 @@ export function faceEntraineur(s: StatsEntraineur, o: { finition?: FinitionEntra
     note: String(noteEntraineur(s)),
     stats: CLES_ENTRAINEUR.map((k) => [LIBELLES_ENTRAINEUR[k], s[k]]),
     finition: o.finition,
-    court: "entraîneur",
+    court: o.finition === "coach" ? "coach" : "entraîneur",
     detail: o.equipe ? o.equipe.nom.toLowerCase() : undefined,
     equipe: o.equipe,
   };

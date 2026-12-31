@@ -65,3 +65,8 @@ export function placementsDeLaJournee(
   }
   return out;
 }
+
+/** Pour une place de coach ou d'arbitre : ceux qui en ont la carte (`tient`), même s'ils ne jouent pas, puis l'effectif jouable. */
+export function effectifDuRole(saison: Pick<Saison, "roster">, tient: (nom: string) => boolean): RosterEntry[] {
+  return [...saison.roster.filter((r) => tient(r.name) && !jouable(r.name)), ...effectifJouable(saison)];
+}
