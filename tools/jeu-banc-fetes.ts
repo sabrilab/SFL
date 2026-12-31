@@ -11,19 +11,24 @@
 //   · l'accolade à quatre, sur de vrais corps : aucun bras dans un tronc qu'il ne tient pas, aucune jambe dans une autre une fois qu'ils sautent,
 //     les pieds ne glissent pas ;
 //   · des bras possibles : dans la mêlée, aucun poignet cassé, aucun bras vrillé à l'épaule au-delà de ce qu'un vrai corps permet ;
-//   · les doigts : une même pose écrite avec l'un ou l'autre signe donne la même main ; fermée à moitié, elle se ferme vers la paume.
+//   · les doigts : une même pose écrite avec l'un ou l'autre signe donne la même main ; fermée à moitié, elle se ferme vers la paume ;
+//   · la main tendue (31/12) : après une faute, celui qui l'a fait tomber le relève. Leurs mains se tiennent vraiment, rien sous l'herbe, rien l'un
+//     dans l'autre, aucun saut ; personne d'autre devant ; et le coup franc se joue ensuite, l'horloge arrêtée pendant le plan.
 //
 //   npx tsx tools/jeu-banc-fetes.ts [--partie=jeu|corps] [--detail]      environ une minute
 import * as THREE from 'three';
 import * as Mon from '../src/lib/jeu/sim/monde.js';
 import * as Ia from '../src/lib/jeu/sim/ia.js';
+import * as Con from '../src/lib/jeu/sim/contacts.js';
+import * as Crp from '../src/lib/jeu/sim/corps.js';
+import * as Mai from '../src/lib/jeu/sim/main-tendue.js';
 import * as Cam from '../src/lib/jeu/rendu/camera.js';
 import * as Doi from '../src/lib/jeu/rendu/doigts.js';
-import { charger, creerArticulations, creerPerso, filmer, place } from './jeu-corps';
+import { charger, creerArticulations, creerPerso, entre, filmer, NOMS, place, segments } from './jeu-corps';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-const { creerMonde, demarrer, pas }: Any = Mon, { intentionVide }: Any = Ia, { creerDoigts }: Any = Doi, { PLAN2, peutSePoser, secondPlan }: Any = Cam;
+const { creerMonde, demarrer, pas }: Any = Mon, { intentionVide }: Any = Ia, { creerDoigts }: Any = Doi, { PLAN2, peutSePoser, secondPlan }: Any = Cam, { faute }: Any = Con, { tomber }: Any = Crp, { MAIN }: Any = Mai;
 const detail = process.argv.includes('--detail'), partie = process.argv.find((a) => a.startsWith('--partie='))?.slice(9) ?? 'tout';
 const H = Math.hypot, cm = (x: number) => (100 * x).toFixed(1), angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 let echecs = 0;
@@ -218,9 +223,68 @@ async function corps() {
   verifier('Le poing levé', N.serre > 100 && N.poing / N.serre <= 0.06, `celui qui serre le buteur par le côté : son poing entre les yeux du buteur et une caméra en face de lui, ${N.poing} images sur ${N.serre} (6 pour cent au plus ; 33 avant)`);
 }
 
+/** Une faute au hasard du terrain, celui qui l'a reçue couché ; puis le jeu, jusqu'au plan (ou rien, s'il ne vient pas). */
+function fauche(g: number) {
+  const m = creerMonde({ graine: g, duree: 90, humains: [true, false], aides: [1, 0], terrain: ['salle', 'hippodrome', 'futsal', 'plage'][g % 4] }); demarrer(m, { intro: false }); m.controleFixe = [4, null];
+  for (let k = 0; k < 360 || m.phase !== 'jeu' || m.hors || m.arret || m.avantage; k++) { pas(m, null); m.evts.length = 0; }
+  const V = m.joueurs[g % 2 ? 6 : 7], F = m.joueurs[g % 3 ? 4 : 3], x = ((g * 37) % 13) - 6, z = ((g * 53) % 19) - 9, b = m.balle;
+  Object.assign(V.p, { x, z }); Object.assign(F.p, { x: x + 0.6, z: z + 0.5 }); for (const j of [V, F]) j.v.x = j.v.z = 0;
+  Object.assign(b.p, { x: x + 0.3, y: 0.11, z: z + 0.3 }); b.v.x = b.v.y = b.v.z = 0; Object.assign(b, { garde: null, tir: null, possesseur: V.i, dernier: V.i });
+  if (!faute(m, F, V, 'tacle')) return m;
+  tomber(V, 'croc'); b.dernier = b.possesseur = F.i;
+  for (let k = 0; k < 120 * 6 && !m.coupe; k++) { pas(m, null); m.evts.length = 0; }
+  return m;
+}
+/** La semelle de chaque pied : l'os, son repère au repos, l'avant, l'épaisseur sous la cheville, le talon et la pointe (m ; comme jeu-banc-anim.ts). */
+const SEMELLES = new WeakMap<Any, Any[]>();
+function semelles(P: Any) {
+  let L = SEMELLES.get(P); if (L) return L;
+  const S = P.corps.scale.x, sol = (P.rig.ground ?? 0) * S;
+  L = ['left', 'right'].map((c) => { const A = P.rig.bones.get(`${c}foot`), T = P.rig.bones.get(`${c}toebase`), dx = (T.wp.x - A.wp.x) * S, dz = (T.wp.z - A.wp.z) * S, long = H(dx, dz); return { os: A.obj, inv: A.wq.clone().invert(), f: new THREE.Vector3(dx / long, 0, dz / long), h: Math.max(0.05, A.wp.y * S - sol), bouts: [-0.48 * long, 1.03 * long] }; });
+  SEMELLES.set(P, L); return L;
+}
+/** (31/12) La main tendue, sur de vrais corps : douze fautes, sur les quatre terrains, des deux côtés. */
+function mainTendue() {
+  const R: Any = { hips: 0.1, head: 0.06, leftarm: 0.05, rightarm: 0.05, leftforearm: 0.04, rightforearm: 0.04, lefthand: 0.02, righthand: 0.02, leftleg: 0.05, rightleg: 0.05 };
+  for (const c of ['left', 'right']) for (const n of ['thumb', 'index', 'middle', 'ring', 'pinky']) R[`${c}hand${n}4`] = 0.008;
+  const OS = ['spine', 'neck', 'head', 'leftarm', 'rightarm', 'leftforearm', 'rightforearm', 'lefthand', 'righthand', 'leftupleg', 'rightupleg', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot'];
+  const art = creerArticulations(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion();
+  const W: Any = {}, voir = (quoi: string, v: number, ou: string) => { if (!(v <= (W[quoi]?.v ?? -9))) W[quoi] = { v, ou }; }; let vues = 0, cotes = 0, jouees = 0, horloge = 0, pres = 9, places = 9;
+  for (let g = 1; g <= 12; g++) {
+    const m = fauche(g), C = m.coupe; if (C?.genre !== 'main') continue;
+    vues++; const c = m.joueurs[C.j].g.donnees.c, O = c > 0 ? 'right' : 'left', t0 = m.t, reste = m.reste, avant = new Map<string, THREE.Quaternion>(); cotes |= c > 0 ? 1 : 2; let compte = reste;
+    filmer(m, MAIN.avant + MAIN.plan, [C.j, C.avec], ({ m: M, persos }) => {
+      const t = M.t - t0; if (!M.coupe || t < MAIN.avant - 0.05) return; const V = persos[C.j], F = persos[C.avec]; compte = M.reste;
+      const paume = (P: Any) => { const x = place(P, `${O}hand`), y = place(P, `${O}handmiddle1`); return x.map((u, i) => (u + y[i]) / 2); };
+      if (t > 1.08 && t < 2.25) voir('mains', H(...moins(paume(V), paume(F))), `${g}, ${t.toFixed(2)} s`);
+      for (const [nom, P] of [['celui qui se relève', V], ["celui qui l'aide", F]] as [string, Any][]) {
+        const ou = `${g}, ${t.toFixed(2)} s, ${nom}`;
+        for (const k in R) if (P.os[k]) voir('herbe', R[k] - P.os[k].getWorldPosition(a).y, `${ou}, ${k}`);
+        for (const S of semelles(P)) { S.os.getWorldPosition(a); S.os.getWorldQuaternion(q).multiply(S.inv); for (const l of S.bouts) voir('herbe', -b.copy(S.f).multiplyScalar(l).setY(-S.h).applyQuaternion(q).add(a).y, `${ou}, semelle`); }
+        for (const k of OS) { const o = P.os[k].quaternion, z = avant.get(nom + k); if (z) voir('saut', o.angleTo(z) * 57.3, `${ou}, ${k}`); avant.set(nom + k, (z ?? new THREE.Quaternion()).copy(o)); }
+        const A = art(P); for (let i = 0; i < 2; i++) { voir('poignet', A.poignets[i], ou); voir('bras', A.bras[i], ou); }
+      }
+      // (les deux mains qui se tiennent se touchent : le reste, non)
+      const SV = segments(V), SF = segments(F); for (let i = 0; i < SV.length; i++) for (let j = 0; j < SF.length; j++) if (i < 11 || j < 11) voir('corps', entre(SV, i, SF, j), `${g}, ${t.toFixed(2)} s : ${NOMS[i]} dans ${NOMS[j]}`);
+      const X = M.joueurs[C.j].p, Y = M.joueurs[C.avec].p; for (const o of M.joueurs) if (o.i !== C.j && o.i !== C.avec && !o.absent) {
+        pres = Math.min(pres, H(o.p.x - (X.x + Y.x) / 2, o.p.z - (X.z + Y.z) / 2));
+        const ux = (C.fx - C.cx) / MAIN.d, uz = (C.fz - C.cz) / MAIN.d, u = (o.p.x - C.cx) * ux + (o.p.z - C.cz) * uz; if (u > 0.3 && u < MAIN.d) places = Math.min(places, Math.abs((o.p.x - C.cx) * uz - (o.p.z - C.cz) * ux) / u);
+      }
+    });
+    horloge = Math.max(horloge, Math.abs(reste - compte));
+    let joue = false; for (let k = 0; k < 120 * 12 && !joue; k++) { pas(m, null); m.evts.length = 0; joue = !m.arret && !m.coupe && m.phase === 'jeu'; } if (joue) jouees++;
+  }
+  const n = (k: string) => W[k]?.v ?? 99, dit = (k: string, u = 1) => `${(n(k) * u).toFixed(1)} (${W[k]?.ou})`;
+  verifier('La main tendue', vues >= 7 && cotes === 3 && n('mains') < 0.1 && n('herbe') < 0.015 && n('corps') < 0.05 && n('saut') < 25 && n('poignet') <= 75 && n('bras') <= 110,
+    `${vues} fois sur douze fautes (7 au moins), des deux côtés ; les deux paumes à ${cm(n('mains'))} cm au plus l'une de l'autre tant qu'elles se tiennent (10) ; ${cm(Math.max(0, n('herbe')))} cm sous l'herbe (1,5) ; l'un dans l'autre de ${cm(n('corps'))} cm (5) ; une articulation tourne de ${n('saut').toFixed(0)}° au plus par image (25) ; un poignet plié de ${n('poignet').toFixed(0)}° (75), un bras vrillé de ${n('bras').toFixed(0)}° (110)`);
+  if (detail) for (const k of ['mains', 'herbe', 'corps', 'saut', 'poignet', 'bras']) { const deg = k === 'saut' || k === 'poignet' || k === 'bras'; console.log(`       ${k} : ${dit(k, deg ? 1 : 100)} ${deg ? '°' : 'cm'}`); }
+  verifier('Seuls à l\'image, puis le coup franc', jouees === vues && horloge < 0.02 && pres > 1.6 && places > 0.5, `le coup franc joué ${jouees} fois sur ${vues} ; l'horloge du match avance de ${horloge.toFixed(2)} s pendant le plan (0) ; le plus proche des autres à ${pres.toFixed(1)} m (1,6 au moins), et devant eux, à ${places > 8 ? 'personne' : `${places.toFixed(2)} m du milieu de l'image par mètre devant la caméra`} (0,5 au moins)`);
+}
+
 async function principal() {
   if (partie !== 'corps') jeu();
-  if (partie !== 'jeu') await corps();
+  if (partie !== 'jeu') { await corps(); mainTendue(); }
+  else if (process.argv.includes('--main')) { await charger(); mainTendue(); }
   console.log(echecs ? `${echecs} échec(s)` : 'tout est bon');
   process.exit(echecs ? 1 : 0);
 }

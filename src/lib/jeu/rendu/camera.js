@@ -200,6 +200,12 @@ export function secondPlan(F, libre) {
  * taille, tourné vers l'air qu'il a devant lui, au nombre d'or de l'image (tiers, part de la demi-largeur : 0,236 = 0,618 de l'écran).
  */
 export const COUPE_TELE = { large: { voit: 1.95, serre: 12, tete: 0.62 }, debout: { voit: 2.75, serre: 20, tete: 0.4 }, avance: 0.07, tourne: 0.09, tiers: 0.236 };
+/**
+ * (31/12) Le cadre de la main tendue (sim/main-tendue.js) : les deux de profil, au milieu, l'herbe sous eux. Il est assis, puis debout : le haut de l'image
+ * reste à la hauteur d'un homme (haut, m), elle ne monte pas avec lui. Assis, il tient toute sa longueur : elle est tournée vers lui (vers, m), un peu plus
+ * basse (baisse, m) et plus ouverte, surtout au téléphone tenu droit (ouvre) ; elle se resserre sur eux deux pendant qu'il se lève.
+ */
+export const MAIN_TELE = { large: { voit: 2.25, serre: 14, tete: 0.62, ouvre: 0.12 }, debout: { voit: 3.4, serre: 24, tete: 0.4, ouvre: 0.36 }, avance: 0.08, tourne: 0.1, tiers: 0, haut: 1.95, baisse: 0.3, vers: 0.33 };
 /** (23/12) Le cadre du check, au coup de sifflet final (sim/final.js) : deux joueurs de trois quarts, au milieu, sous le tableau et le nom ; au téléphone tenu droit, de plus loin pour les avoir tous les deux. */
 export const CHECK_TELE = { large: { voit: 2.05, serre: 14, tete: 0.44 }, debout: { voit: 3.3, serre: 24, tete: 0.4 }, avance: 0.09, tourne: 0.13, tiers: 0 };
 /**
@@ -578,11 +584,11 @@ function cameraFete(c, E, dt, coupe) {
   const u = smooth(F.t, -0.15, T.s), dx = F.x - F.fx, dz = F.z - F.fz, a = Math.atan2(dx, dz) + F.cote * N.tourne * u, d0 = Math.hypot(dx, dz) * (1 - N.avance * u), k = N.suit ?? 0;
   c.pos.x = F.fx + Math.sin(a) * d0 + (S.x - F.fx) * k; c.pos.z = F.fz + Math.cos(a) * d0 + (S.z - F.fz) * k; c.pos.y = F.h;
   // son zoom : il garde sa taille pendant qu'il court vers elle ; arrivé, l'angle de l'écran
-  const vx = S.x - c.pos.x, vz = S.z - c.pos.z, D = Math.hypot(vx, vz) || 1, veut = clamp(2 * Math.atan(L.voit / (2 * D)), (L.serre * Math.PI) / 180, base);
+  const vx = S.x - c.pos.x, vz = S.z - c.pos.z, D = Math.hypot(vx, vz) || 1, veut = clamp(2 * Math.atan((L.voit * (1 + (L.ouvre ?? 0) * (F.assis ?? 0))) / (2 * D)), (L.serre * Math.PI) / 180, base);
   if (coupe) { c.angle = veut; c.anglev = 0; } else ressortCritique(c, 'angle', veut, T.wZoom * 1.6, dt);
   c.fov = (c.angle * 180) / Math.PI;
   // la hauteur : le haut des têtes toujours à la même place dans l'image, qu'il coure, qu'il saute, à genoux ou avec les siens
-  const y = Math.max(F.haut, N.haut ?? 0) - L.tete * D * Math.tan(c.angle / 2);
+  const y = Math.max(F.haut, N.haut ?? 0) - (N.baisse ?? 0) * (F.assis ?? 0) - L.tete * D * Math.tan(c.angle / 2);
   if (coupe) { S.y = y; S.yv = 0; } else ressortCritique(S, 'y', y, 6, dt);
   // en largeur, sa carte et « BUT » sont à gauche : lui, à droite du milieu (un plan de coupe : du côté qui lui laisse de l'air)
   const l = (L.tiers ?? (E.large ? N.tiers : 0)) * (F.cadre && !N.droite ? F.cote : 1) * Math.tan(c.angle / 2) * E.aspect, q = l / Math.sqrt(1 + l * l), p = 1 / Math.sqrt(1 + l * l);

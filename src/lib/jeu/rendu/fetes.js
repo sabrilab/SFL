@@ -40,6 +40,7 @@
 //   hanche       (25/12) { S, O } : [t, poids], cette main sur sa hanche
 //   pose         (25/12) { S } : [t, poids], ce pied à plat sur la cuisse de l'autre (rendu/fetes-duo.js)
 //   frotte       (25/12) { de, a, f, m } : de l'instant de à l'instant a, ses mains vont et viennent f fois par seconde sur ce qu'elles tiennent, les épaules avec (m, deg)
+//   poignee      (31/12) la main de l'un dans la main de l'autre (prises : saMain) : 1, vue de celui qui se relève, -1, de celui qui l'aide
 //   paumes       (24/12) où et quand une main porte, à plat sur l'herbe : { de, a, x (vers l'extérieur de cette main), z, lacet, coude }
 import * as THREE from 'three';
 import { courbe } from '../sim/figures.js';
@@ -62,6 +63,12 @@ const RAME = { T: 1.3, bassin: [5, -19], thorax: [44, -25], tete: [12, -8], loin
 
 // la course, au moment où le pied S se pose : d'où partent toutes les fiches
 const COURSE = { S: [0, 30, 2, 24, 0, -4], O: [0, -6, 2, 98, 0, 26], brasS: [0, 24, -36, 78, 14, 0], brasO: [0, 24, 36, 86, 20, 0], hanches: [0, 0, 8, 0], thorax: [0, 0, 13, 0], tete: [0, 0, 0, 0] };
+
+/**
+ * (31/12) La main tendue : où leurs deux mains se tiennent, [t, y, z] (m), z compté des pieds de celui qui se relève vers l'autre. Une seule courbe
+ * pour les deux fiches (poignee : 1, telle quelle ; -1, vue de l'autre bout, à D.e de là).
+ */
+const POIGNEE = [[0, 0.82, 0.04], [0.92, 0.855, 0], [1.08, 0.86, -0.02], [1.2, 0.89, 0.07], [1.32, 0.95, 0.22], [1.46, 1.01, 0.36], [1.62, 1.07, 0.42], [1.84, 1.1, 0.37], [2.1, 1.09, 0.31], [2.4, 1.07, 0.29]];
 
 export const FEUILLES = {
   genoux: {
@@ -283,6 +290,38 @@ export const FEUILLES = {
     appuis: { S: [{ de: 0.6, a: 1.05, x: 0.15, z: 0.17, lacet: 9, pour: 0.8 }, { de: 1.25, a: 1.7, x: 0.16, z: 0.02, lacet: 11, pour: 1.47 }, { de: 1.91, a: 9, x: 0.17, z: 0.03, lacet: 12, pour: 2.15 }], O: [{ de: 0.88, a: 1.38, x: -0.16, z: -0.06, lacet: -11, pour: 1.1 }, { de: 1.58, a: 2.05, x: -0.16, z: 0.03, lacet: -11, pour: 1.8 }, { de: 2.25, a: 9, x: -0.17, z: 0.02, lacet: -12, pour: 2.4 }] },
     prises: { S: { ou: 'sesCuisses', k: [[0.51, 0], [0.7, 1]] }, O: { ou: 'sesCuisses', k: [[0.52, 0], [0.72, 1]] } },
   },
+  // (31/12) la main tendue, après une faute (sim/main-tendue.js). Celui qui est tombé : assis dans l'herbe, les genoux levés, une main derrière lui, il
+  // lève les yeux ; il tend l'autre main, on la lui prend ; il pousse sur ses pieds et sur la main de derrière, passe au-dessus de ses appuis, se redresse
+  seReleve: {
+    bassin: [[0, 0.1, 0, -0.47], [0.78, 0.1, 0, -0.47], [1.02, 0.112, 0, -0.455], [1.14, 0.15, 0, -0.43], [1.3, 0.3, 0, -0.35], [1.46, 0.5, 0, -0.225], [1.62, 0.69, 0, -0.1], [1.78, 0.82, 0, -0.01], [1.96, 0.876, 0, 0.03], [2.25, 0.872, 0, 0], [2.6, 0.868, 0, -0.03]],
+    hanches: [[0, 0, -26, 0], [0.76, 0, -25, 0], [1.02, 4, -14, 0], [1.16, 5, -4, 0], [1.32, 4, 9, 0], [1.48, 2, 15, 0], [1.64, 0, 11, 0], [1.82, 0, 4, 0], [2, 0, 0, 0]],
+    thorax: [[0, -6, -20, -8], [0.72, -4, -19, -8], [1.02, 12, -9, -2], [1.16, 14, -2, 0], [1.32, 12, 11, 0], [1.48, 9, 18, 0], [1.66, 5, 14, 0], [1.84, 3, 5, 0], [2.04, 2, 0, 0], [2.5, 0, 2, 0], [3.1, -3, 3, 0]],
+    tete: [[0, 0, -20, 3], [0.8, 0, -24, 0], [1.1, 0, -22, 0], [1.36, 0, -8, 0], [1.56, 0, 0, 0], [1.8, 0, -4, 0], [2.1, 0, -2, 0], [2.26, 0, 9, 0], [2.42, 0, -1, 2], [2.62, 0, 6, 0], [3.1, 0, 3, 0]],
+    S: [[0, 112, 7, 104, 4, 0], [1.1, 110, 7, 106, 4, 0], [1.32, 94, 8, 104, 4, 0], [1.48, 74, 7, 86, 4, 0], [1.64, 46, 6, 56, 4, 0], [1.82, 16, 5, 24, 4, 0], [2.02, 4, 4, 10, 4, 0]],
+    O: [[0, 116, 9, 118, 6, 0], [1.1, 114, 9, 118, 6, 0], [1.32, 98, 9, 114, 6, 0], [1.48, 78, 8, 94, 6, 0], [1.64, 50, 7, 62, 6, 0], [1.82, 18, 6, 28, 6, 0], [2.02, 4, 4, 12, 6, 0]],
+    brasS: [[0, 34, -46, 14, 0, 0], [1.2, 40, -50, 12, 0, 0], [1.42, 44, -34, 28, 0, 0], [1.66, 34, 2, 42, 0, 0], [1.9, 18, 12, 30, 0, 0], [2.4, 12, 8, 24, 0, 0]],
+    brasO: [[0, 44, 62, 62, 0, 0], [0.66, 46, 64, 60, 0, 0], [0.96, 74, 84, 24, 0, 0], [1.6, 54, 84, 44, 0, 0], [2.1, 30, 46, 80, 0, 0], [2.4, 18, 14, 66, 0, 0], [2.7, 11, 4, 32, 0, 0], [3, 10, 5, 23, 0, 0]],
+    mains: [[0, -1, -0.2], [0.8, -1, -0.8], [0.98, -1, -0.7], [1.1, -0.9, 0.6], [1.3, -0.5, 0.6], [1.6, 0, 0.6], [2.3, 0, 0.55], [2.5, 0, 0]],
+    quitte: 0, quitteO: 0, appuis: { S: [{ de: 0, a: 9, x: 0.13, z: 0.09, lacet: 10 }], O: [{ de: 0, a: 1.9, x: -0.13, z: -0.05, lacet: -14 }, { de: 2.16, a: 9, x: -0.15, z: -0.15, lacet: -24 }] },
+    paumes: { S: [{ de: 0, a: 1.16, x: 0.3, z: -0.92, lacet: 150, coude: [0.7, 0.2, -0.7] }] }, // (penché sur cette main : le poignet plié de 58° au lieu de 76)
+    prises: { S: { ou: 'saMain', k: [[0, 0]] }, O: { ou: 'saMain', k: [[0.72, 0], [1.02, 1], [2.24, 1], [2.46, 0]] } }, poignee: 1,
+  },
+  // … et celui qui l'a fait tomber : il se penche, une main sur la cuisse, tend l'autre ; il la tient, se laisse aller en arrière et le lève ; il se
+  // redresse avec lui, et lui tape l'épaule
+  tendLaMain: {
+    bassin: [[0, 0.852, 0, -0.12], [0.4, 0.846, 0, -0.1], [0.72, 0.8, 0, -0.06], [1.0, 0.765, 0, -0.04], [1.12, 0.758, 0, -0.06], [1.3, 0.75, 0, -0.17], [1.48, 0.768, 0, -0.22], [1.66, 0.808, 0, -0.16], [1.86, 0.846, 0, -0.03], [2.1, 0.87, 0, 0.08], [2.5, 0.872, 0, 0.07], [2.9, 0.87, 0, 0.04]],
+    hanches: [[0, 0, 3, 0], [0.4, 2, 7, 0], [0.72, 6, 24, 0], [1.0, 9, 35, 0], [1.14, 8, 28, 0], [1.32, 4, 4, 0], [1.5, 2, -7, 0], [1.68, 1, -6, 0], [1.9, 0, 0, 0], [2.2, 0, 2, 0]],
+    thorax: [[0, 0, 6, 0], [0.4, 6, 14, 0], [0.72, 16, 38, 0], [1.0, 22, 52, 0], [1.14, 20, 42, 0], [1.32, 13, 11, 0], [1.5, 9, -7, 0], [1.68, 3, -6, 0], [1.86, -10, 3, 0], [2.1, -17, 7, 0], [2.4, -12, 6, 0], [2.8, -4, 4, 0]],
+    tete: [[0, 0, 20, 0], [0.4, 0, 24, 0], [0.8, 0, 32, 0], [1.1, 0, 34, 0], [1.4, 0, 18, 0], [1.66, 0, 8, 0], [1.95, 0, 5, 3], [2.4, 0, 8, 2], [3.1, 0, 4, 0]],
+    S: [[0, 2, 5, 12, 6, 0], [0.72, 12, 5, 22, 6, 0], [1.05, 20, 5, 30, 6, 0], [1.32, 16, 5, 40, 6, 0], [1.7, 8, 5, 24, 6, 0], [2.1, 3, 5, 12, 6, 0]],
+    O: [[0, 12, 5, 12, 4, 0], [0.72, 26, 5, 24, 4, 0], [1.05, 34, 5, 34, 4, 0], [1.32, 36, 5, 30, 4, 0], [1.7, 26, 5, 22, 4, 0], [2.1, 14, 5, 14, 4, 0]],
+    brasS: [[0, 14, 8, 24, 0, 0], [0.4, 22, 20, 40, 0, 0], [0.8, 30, 40, 40, 0, 0], [1.2, 34, 10, 40, 0, 0], [1.45, 42, -4, 44, 0, 0], [1.64, 46, 30, 62, 0, 0], [1.8, 50, 58, 64, 0, 0], [2.3, 46, 58, 66, 0, 0], [2.56, 20, 26, 44, 0, 0], [2.9, 12, 10, 24, 0, 0]],
+    brasO: [[0, 12, 10, 26, 0, 0], [0.36, 22, 50, 40, 0, 0], [0.7, 46, 82, 24, 0, 0], [1.0, 54, 86, 12, 0, 0], [1.6, 50, 84, 26, 0, 0], [2.1, 30, 40, 84, 0, 0], [2.4, 18, 10, 70, 0, 0], [2.7, 11, 2, 34, 0, 0], [3, 10, 4, 24, 0, 0]],
+    mains: [[0, 0, 0], [0.5, 0, -0.6], [0.94, 0, -0.75], [1.1, 0, 0.6], [1.5, -0.3, 0.6], [1.75, -0.8, 0.6], [2.2, -0.8, 0.55], [2.5, -0.2, 0], [2.8, 0, 0]],
+    quitte: 0, quitteO: 0, appuis: { S: [{ de: 0, a: 1.6, x: 0.16, z: -0.27, lacet: 26 }, { de: 1.94, a: 9, x: 0.17, z: 0.1, lacet: 14 }], O: [{ de: 0, a: 9, x: -0.13, z: 0.13, lacet: -8 }] },
+    cuisse: { S: [[0.4, 0], [0.74, 1], [1.12, 1], [1.36, 0]] },
+    prises: { S: { ou: 'sonBras', k: [[1.62, 0], [1.84, 1], [1.95, 0.62], [2.06, 1], [2.17, 0.62], [2.27, 1], [2.36, 1], [2.58, 0]] }, O: { ou: 'saMain', k: [[0.6, 0], [1.02, 1], [2.24, 1], [2.46, 0]] } }, poignee: -1,
+  },
 };
 
 /** pose : creerPose(perso). maj(gl) : gl = { D (g.donnees), t, pos (le corps affiché : x, z, cap), tete { lacet, tangage } (vers où il regarde) } */
@@ -414,6 +453,8 @@ export function creerCorpsFete(pose) {
       }
     }
     pose.poser(P);
+    // (31/12) la main tendue : le point où leurs deux mains se tiennent, le même pour les deux
+    if (F.poignee) { const z = courbe(POIGNEE, t, 2); Pr.ici(courbe(POIGNEE, t, 1), F.poignee > 0 ? z : D.e - z); }
     // (25/12) l'autre, tel qu'il est : ses jambes autour de lui, puis ses mains
     avec = gl.autre ?? null;
     const autre = !!(F.prises || F.pose) && Pr.lire(gl.autre), wT = autre && F.tour ? l(F.tour, 1) : 0; tenu[0] = tenu[1] = 0;
