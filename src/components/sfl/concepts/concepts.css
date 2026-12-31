@@ -56,7 +56,7 @@
 .onze__place[data-camp="Noirs"] { --fond: var(--j); color: var(--n); }
 .onze__place[data-camp="Blancs"] { --fond: var(--n); color: var(--j); }
 .onze__nom { position: absolute; top: calc(100% + 0.7cqw); left: 50%; max-width: 17cqw; padding: 0 0.6cqw; border-radius: 1cqw; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 2.9cqw; font-weight: 700; line-height: 1.15; transform: translateX(-50%); }
-.onze__brassard { position: absolute; top: -1.4cqw; right: -1.2cqw; display: grid; place-items: center; width: 4.2cqw; height: 4.2cqw; border: 0.35cqw solid #0b0b0c; border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 2.6cqw; line-height: 1; }
+.onze__brassard { position: absolute; bottom: 0; left: -1.6cqw; display: grid; place-items: center; width: 4.2cqw; height: 4.2cqw; border: 0.35cqw solid #0b0b0c; border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 2.6cqw; line-height: 1; }
 .onze__place.onze__place--banc { --fond: transparent; width: 8.4cqw; height: 8.4cqw; color: var(--foreground); }
 .onze__place--banc .onze__nom { top: calc(100% + 0.4cqw); max-width: 14.5cqw; padding: 0; font-size: 2.6cqw; }
 .onze__place--banc .onze__libre { font-size: 4cqw; }

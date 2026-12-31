@@ -25,7 +25,7 @@ export function ChoisirFormation({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} titre="Formation">
-      <SheetContent side="bottom" className="rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] max-w-[560px] rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
         <SheetHeader className="px-5 pt-5 pb-0">
           <SheetTitle className="text-titre-g font-bold tracking-tight">Formation des {camp}</SheetTitle>
         </SheetHeader>

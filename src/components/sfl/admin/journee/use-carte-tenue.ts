@@ -68,12 +68,13 @@ export function useCarteTenue(
       carte = { nom, x, y, place: null };
       haptique.ajout();
       suivre(x, y);
+      // La réserve posée en bas de l'écran (au téléphone) : on défile juste au-dessus d'elle, pas dessus.
+      const reserve = el.querySelector("[data-reserve]");
+      const posee = reserve && getComputedStyle(reserve).position === "fixed" ? reserve : null;
       const pas = () => {
         if (!carte) return;
-        // La réserve posée en bas de l'écran (au téléphone) : on défile juste au-dessus d'elle, pas dessus.
-        const reserve = el.querySelector("[data-reserve]")?.getBoundingClientRect().top ?? 0;
-        const fin = reserve > window.innerHeight / 2 ? reserve : window.innerHeight;
-        const trop = carte.place != null ? 0 : carte.y < BORD_HAUT_PX ? carte.y - BORD_HAUT_PX : carte.y < fin ? Math.max(0, carte.y - fin + BORD_BAS_PX) : 0;
+        const fin = posee ? posee.getBoundingClientRect().top : window.innerHeight;
+        const trop = carte.place ? 0 : carte.y < BORD_HAUT_PX ? carte.y - BORD_HAUT_PX : carte.y < fin ? Math.max(0, carte.y - fin + BORD_BAS_PX) : 0;
         if (trop) {
           document.getElementById("app-scroll")?.scrollBy(0, Math.sign(trop) * Math.min(10, 2 + Math.abs(trop) / 8));
           suivre(carte.x, carte.y);

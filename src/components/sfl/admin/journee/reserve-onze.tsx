@@ -18,6 +18,8 @@ export interface EnReserve {
   poste?: string;
   note?: number;
   vient: boolean;
+  /** Sorti du terrain à l'instant : il reste sous la main, même sans « Je viens ». */
+  sorti: boolean;
 }
 
 type Filtre = "viens" | "tous";
@@ -45,7 +47,7 @@ export function ReserveOnze({
   // Tous placés, le reste de l'effectif prend la suite.
   const filtre = voulu ?? (viennent.length ? "viens" : "tous");
   const rang = (j: EnReserve) => (role ? (accord(j.poste, role) ?? 0.5) : 0);
-  const liste = (filtre === "viens" ? viennent : joueurs)
+  const liste = (filtre === "viens" ? joueurs.filter((j) => j.vient || j.sorti) : joueurs)
     .filter((j) => !ligne || rolesDe(j.poste).some((r) => ligneDe(r) === ligne))
     .sort((a, b) => rang(b) - rang(a) || Number(b.vient) - Number(a.vient) || (b.note ?? 0) - (a.note ?? 0) || a.nom.localeCompare(b.nom, "fr"));
 

@@ -55,7 +55,7 @@ export function formationDe(places: Places, camp: Camp): Formation {
   const f = places[cleFormation(camp)];
   return estFormation(f) ? f : FORMATION;
 }
-export const choisirFormation = (places: Places, camp: Camp, f: Formation): Places => ({ ...places, [cleFormation(camp)]: f });
+export const choisirFormation = (places: Places, camp: Camp, f: Formation): Places => (formationDe(places, camp) === f ? places : { ...places, [cleFormation(camp)]: f });
 
 export const capitaineDe = (places: Places, camp: Camp) => places[cleCapitaine(camp)] ?? null;
 
@@ -66,12 +66,17 @@ export function basculerCapitaine(places: Places, nom: string): Places {
   return sansFauxCapitaine({ ...places, [cleCapitaine(camp)]: capitaineDe(places, camp) === nom ? "" : nom });
 }
 
+/** Il a un numéro dans cette équipe : il peut en être le capitaine. */
+const joue = (places: Places, camp: Camp, nom: string) => {
+  const place = placeDe(places, nom);
+  return !!place && NUMERO.test(place) && campDe(place) === camp;
+};
+
 /** Un capitaine joue dans son équipe : parti ailleurs, il laisse le brassard. */
 function sansFauxCapitaine(places: Places): Places {
   const faux = CAMPS.filter((camp) => {
     const nom = capitaineDe(places, camp);
-    const place = nom && placeDe(places, nom);
-    return nom !== null && !(place && NUMERO.test(place) && place[0] === LETTRE[camp]);
+    return nom !== null && !joue(places, camp, nom);
   });
   return faux.length ? Object.fromEntries(Object.entries(places).filter(([cle]) => !faux.some((camp) => cle === cleCapitaine(camp)))) : places;
 }
@@ -90,14 +95,16 @@ const sans = (places: Places, nom: string): Places => Object.fromEntries(Object.
 export const retirer = (places: Places, nom: string): Places => sansFauxCapitaine(sans(places, nom));
 
 /** Ce joueur à cette place. Si elle est prise, l'autre prend la sienne ; s'il n'en avait pas, l'autre sort. */
-export function poser(places: Places, nom: string, cle: string): Places {
+export const poser = (places: Places, nom: string, cle: string): Places => sansFauxCapitaine(deplacer(places, nom, cle));
+
+function deplacer(places: Places, nom: string, cle: string): Places {
   const avant = placeDe(places, nom);
   if (avant === cle) return places;
   const suite = sans(places, nom);
   const autre = suite[cle];
   suite[cle] = nom;
   if (autre && avant) suite[avant] = autre;
-  return sansFauxCapitaine(suite);
+  return suite;
 }
 
 /** Un geste de l'admin : la feuille qu'il avait sous les yeux, et celle qu'il a voulue. */
@@ -108,20 +115,21 @@ export interface Geste {
 
 /**
  * Le même geste, sur une feuille qui a pu bouger entre-temps (un autre admin,
- * une relecture en retard) : seules ses places changent, et personne n'est
- * délogé sans avoir été vu. Refait deux fois, il ne change rien de plus.
+ * une relecture en retard) : seuls ses places et ses réglages changent, et ce
+ * qu'un autre a mis entre-temps reste. Refait deux fois, il ne change rien de plus.
  */
 export function rejouer(places: Places, { avant, apres }: Geste): Places {
   const restent = new Set(placesPrises(apres).map(([, nom]) => nom));
   let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => REGLAGES.includes(cle) || avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
   for (const [cle, nom] of placesPrises(apres)) {
     const la = suite[cle];
-    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = poser(suite, nom, cle);
+    if (avant[cle] !== nom && (!la || la === nom || la === avant[cle])) suite = deplacer(suite, nom, cle);
   }
   for (const cle of REGLAGES) {
-    if (avant[cle] === apres[cle]) continue;
-    if (apres[cle]) suite[cle] = apres[cle];
-    else if (suite[cle] === avant[cle]) delete suite[cle];
+    if (avant[cle] === apres[cle] || (suite[cle] && suite[cle] !== avant[cle])) continue;
+    if (!apres[cle]) delete suite[cle];
+    // Le nouveau capitaine vient de partir : l'ancien garde le brassard.
+    else if (cle[0] === "F" || joue(suite, campDe(cle.slice(1))!, apres[cle])) suite[cle] = apres[cle];
   }
   return sansFauxCapitaine(suite);
 }

@@ -125,7 +125,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
   /** Ce qu'on a touché en premier : un joueur, ou une place libre. */
   const [choix, setChoix] = useState<{ nom: string } | { place: string } | null>(null);
   const [chercher, setChercher] = useState(false);
-  const [formation, setFormation] = useState<Camp | null>(null);
+  /** L'équipe dont on choisit la formation ; elle reste la sienne pendant que le panneau se ferme. */
+  const [formation, setFormation] = useState<{ camp: Camp; ouvert: boolean }>({ camp: "Noirs", ouvert: false });
   const [envoi, setEnvoi] = useState(false);
   const racine = useRef<HTMLDivElement>(null);
   const publiee = !!c.feuille?.publiee;
@@ -187,7 +188,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
   const absents = new Set(c.joueurs.filter((x) => x.reponse === "absent").map((x) => x.name));
   const reserve: EnReserve[] = [...new Set([...venus, ...(actifs.length ? actifs : jouables).filter((nom) => !absents.has(nom)), ...sortis])]
     .filter((nom) => !placeDe(places, nom))
-    .map((nom) => ({ nom, ...parNom.get(nom), vient: venus.includes(nom) }));
+    .map((nom) => ({ nom, ...parNom.get(nom), vient: venus.includes(nom), sorti: sortis.includes(nom) }));
 
   const campChoisi = placeChoisie ? campDe(placeChoisie) : null;
   const numeroChoisi = placeChoisie ? Number(placeChoisie.slice(1)) : NaN;
@@ -197,7 +198,10 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
   const inviter = (nom: string) => {
     if (choix && "place" in choix) return placer(nom, choix.place);
     haptique.ajout();
-    faire(auto(places, [nom]));
+    const suite = auto(places, [nom]);
+    const camp = campDe(placeDe(suite, nom) ?? "");
+    if (camp) setEquipe(camp);
+    faire(suite);
   };
 
   // Le geste du moment : les équipes, puis la carte si elle est encore cachée.
@@ -251,7 +255,8 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
     onSortir: placeChoisie ? () => sortir(nomChoisi) : undefined,
   };
 
-  const infos = [quandDuConcept(c), dureeDuConcept(c)?.temps, c.ouvert ? (c.lieu ?? "Lieu à venir") : "Carte cachée"].filter((mot) => mot !== undefined);
+  const duree = dureeDuConcept(c)?.temps;
+  const infos = [quandDuConcept(c), duree, c.ouvert ? (c.lieu ?? "Lieu à venir") : "Carte cachée"].filter((mot) => mot !== undefined);
 
   const boutonFormation = (camp: Camp, classe: string) => (
     <button
@@ -259,7 +264,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
       aria-label={`Formation des ${camp} : ${formationDe(places, camp)}`}
       onClick={() => {
         haptique.choix();
-        setFormation(camp);
+        setFormation({ camp, ouvert: true });
       }}
       className={cn("bouton-secondaire items-center gap-1 px-4 font-semibold tabular-nums", classe)}
     >
@@ -276,15 +281,15 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
         enLigne ? "border-transparent bg-card" : "border-dashed border-foreground/30",
       )}
     >
-      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:px-0 lg:pt-0">
+      <div className="mb-3 flex items-center px-1.5 pt-1 lg:col-span-full lg:row-start-1 lg:h-11 lg:pt-0 lg:pr-[400px] lg:pl-0">
         <span className="flex min-w-0 flex-col max-lg:flex-1">
           <span className="flex items-center justify-between gap-3 lg:justify-start">
             <span className="truncate text-lecture font-semibold">{titreDuConcept(c)}</span>
             <PastilleEtat etat={enLigne ? "en-ligne" : "brouillon"} />
           </span>
-          <Link href="/map" className="text-corps text-encre-3">
+          <Link href="/map" className="text-corps text-encre-3 lg:truncate">
             {infos.map((mot, i) => (
-              <span key={mot} className="inline-block whitespace-pre">
+              <span key={mot} className={cn("inline-block whitespace-pre lg:inline", mot === duree && "lg:max-xl:hidden")}>
                 {mot}
                 {i < infos.length - 1 && " · "}
               </span>
@@ -304,8 +309,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
               data-equipe={camp}
               aria-selected={equipe === camp}
               onClick={() => {
-                if (equipe !== camp) haptique.choix();
+                if (equipe === camp) return;
+                haptique.choix();
                 setEquipe(camp);
+                // Une place choisie ne se voit plus ; un joueur choisi, si : sa ligne reste sous le pouce.
+                if (choix && "place" in choix) setChoix(null);
               }}
               className={cn("flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-ligne font-semibold", equipe === camp ? "bouton-principal" : "text-encre-3")}
             >
@@ -421,11 +429,11 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Pick<Saison,
       </div>
 
       <ChoisirFormation
-        open={!!formation}
-        onOpenChange={(o) => !o && setFormation(null)}
-        camp={formation ?? equipe}
-        actuelle={formationDe(places, formation ?? equipe)}
-        onChoisir={(f) => formation && faire(choisirFormation(places, formation, f))}
+        open={formation.ouvert}
+        onOpenChange={(ouvert) => setFormation((f) => ({ ...f, ouvert }))}
+        camp={formation.camp}
+        actuelle={formationDe(places, formation.camp)}
+        onChoisir={(f) => faire(choisirFormation(places, formation.camp, f))}
       />
 
       <ChoisirJoueurs

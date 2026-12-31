@@ -111,6 +111,7 @@ const range = { N9: "a", B9: "b", FN: "4-4-2" };
 assert.deepEqual(placesPrises(range), [["N9", "a"], ["B9", "b"]], "4 · un réglage n'est pas un joueur");
 assert.equal(placeDe({ FN: "4-4-2" }, "4-4-2"), null);
 assert.deepEqual(choisirFormation({ N9: "a", N2: "b" }, "Noirs", "5-3-2"), { N9: "a", N2: "b", FN: "5-3-2" }, "4 · la formation ne déplace le nom de personne");
+assert.ok(memesPlaces(choisirFormation(range, "Blancs", "4-3-3"), range), "4 · la même formation, aucun geste");
 const cap = basculerCapitaine({ N9: "a", B9: "b", N12: "c" }, "a");
 assert.deepEqual([capitaineDe(cap, "Noirs"), capitaineDe(cap, "Blancs")], ["a", null]);
 assert.equal(capitaineDe(basculerCapitaine(cap, "c"), "Noirs"), "c", "4 · un seul capitaine par équipe");
@@ -154,10 +155,20 @@ for (let tour = 0; tour < 4000; tour++) {
   assert.deepEqual(refait(apres, apres, avant), avant, "4 · annulé, la feuille d'avant");
   let autre = avant;
   for (let i = hasard(6); i > 0; i--) autre = poser(autre, `k${hasard(9)}`, cles[hasard(cles.length)]);
-  const l2 = placesPrises(refait(autre, avant, apres)).map(([, n]) => n);
+  if (hasard(2)) autre = choisirFormation(autre, "Noirs", formations[hasard(9)]);
+  if (hasard(2)) autre = basculerCapitaine(autre, `k${hasard(9)}`);
+  const nous = refait(autre, avant, apres);
+  for (const camp of ["Noirs", "Blancs"] as const) {
+    if (formationDe(autre, camp) !== formationDe(avant, camp)) assert.equal(formationDe(nous, camp), formationDe(autre, camp), "4 · la formation qu'un autre vient de choisir reste");
+    const brassard = capitaineDe(autre, camp);
+    const la = brassard && placeDe(nous, brassard);
+    if (la && la[0] === camp[0] && !la.endsWith("C") && (brassard !== capitaineDe(avant, camp) || brassard === capitaineDe(apres, camp))) assert.equal(capitaineDe(nous, camp), brassard, "4 · le brassard d'un autre admin, ou que personne n'a repris, reste");
+  }
+  const l2 = placesPrises(nous).map(([, n]) => n);
   assert.equal(new Set(l2).size, l2.length, "4 · personne deux fois, même à deux admins");
   assert.ok(placesPrises(autre).map(([, n]) => n).filter((n) => n[0] === "k").every((n) => l2.includes(n)), "4 · ceux qu'un autre vient de poser restent");
 }
+assert.deepEqual(refait({ N8: "c", KN: "c" }, { N9: "a", N8: "c", KN: "c" }, { N9: "a", N8: "c", KN: "a" }), { N8: "c", KN: "c" }, "4 · le brassard donné à quelqu'un qui vient de sortir ne se perd pas");
 assert.deepEqual(refait({ N9: "Kamil", B9: "Souley", A: "Joad" }, { N9: "Kamil" }, {}), { B9: "Souley", A: "Joad" }, "4 · annuler ne rend pas la feuille d'avant l'autre admin");
 
 assert.deepEqual([equipesDe(base), equipesDe({ ...base, feuille: { places: { N9: "a" }, publiee: false } }), equipesDe({ ...base, feuille: { places: { N9: "a" }, publiee: true } })], [null, null, { N9: "a" }], "4 · un brouillon ne se montre pas");
