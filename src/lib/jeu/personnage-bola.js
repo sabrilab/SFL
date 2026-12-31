@@ -1170,6 +1170,16 @@ function creuserNez(tete) {
     if (w) L[i] = lisse(s / w, 0.09, 0.32); }
   return tete;
 }
+/** (31/12, le cri vu de près : « un liseré blanc au coin de la bouche ») La face intérieure des joues et des lèvres, tournée vers les dents : −1 dans aLis, la peau y passe au noir de la bouche (joueur-sculpte.js). */
+function dedansBouche(tete) {
+  const Q = tete.attributes.aRepos, N = tete.attributes.normal, L = tete.attributes.aLis.array;
+  for (let i = 0; i < Q.count; i++) {
+    const X = Q.getX(i), Y = Q.getY(i), Z = Q.getZ(i); if (Math.abs(X) > 0.036 || Y < -0.002 || Y > 0.046 || Z < 0.030 || Z > 0.1072 - 15.7 * X * X - 0.0015) continue;
+    const u = X, v = Z - 0.045, d = Math.hypot(u, v) || 1, n = (N.getX(i) * u + N.getZ(i) * v) / d; if (n < -0.1) L[i] = -lisse(-n, 0.1, 0.4);
+    if (Math.abs(X) < 0.0248 && Math.abs(Y - 0.0252) < 0.0045) L[i] = Math.min(L[i], -lisse(0.1072 - 15.7 * X * X - Z, 0.0042, 0.0062)); // (le coin des lèvres : étiré quand il crie, il regarde devant lui)
+  }
+  return tete;
+}
 function tendreJoue(g) {
   const P = g.attributes.position, N = g.attributes.normal, R = g.attributes.aRepos, I = g.index.array, n = P.count, vus = new Map(), meme = new Int32Array(n), W = new Float32Array(n), V = new Map();
   for (let i = 0; i < n; i++) { const X = Math.abs(R.getX(i)), Y = R.getY(i), Z = R.getZ(i); meme[i] = i; if (Z < -0.030 || Y < -0.050 || Y > 0.110) continue; const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`; if (!vus.has(k)) vus.set(k, i); meme[i] = vus.get(k);
@@ -1217,7 +1227,7 @@ export function teteStudio(base, A) {
     })();
     const coupe = () => { const g = base[A.cheveux]; if (!A.photo) return poser(g, t); const air = humeur(A.photo.forme), libre = !A_SENS.has(A.cheveux);
       return poser(libre && air.biais > 0 ? miroir(g) : g, coiffe(g, A.photo.haut, t, A.cheveux === 'long', libre ? peigne(air) : null, { frise: 0.65, boucle: 0.55, toupet: 0.4 }[A.cheveux] ?? 0, A.cheveux === 'boucle' ? 0 : 0.62 /* (30/12, le jury) ses boucles descendent jusqu'à l'oreille */)); };
-    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => creuserNez(creuserOreille(meches ? lisiere(g, meches) : g));
+    const meches = base[A.cheveux] && A.cheveux !== 'rase' ? coupe() : null, bord = (g) => dedansBouche(creuserNez(creuserOreille(meches ? lisiere(g, meches) : g)));
     const cotes = A.cheveux === 'boucle' || A.cheveux === 'frise';
     return {
       tete: bord(tendreJoue(poser(base.tete, (p) => { const X = Math.abs(p[0]), k = lisse(X, 0.0685, 0.0745) * lisse(0.060 - Math.abs(p[2]), 0, 0.012) * lisse(p[1], 0.000, 0.022) * lisse(0.140 - p[1], 0, 0.02); if (k) { p[0] -= Math.sign(p[0]) * k * 0.36 * (X - 0.0685); p[1] += k * 0.15 * (0.080 - p[1]); } const e = cotes ? epaisseurCote(p) : 0, sg = Math.sign(p[0]); t(p); if (e) { p[0] += sg * e; p[2] += 0.25 * e * lisse(p[2], 0.02, 0.05); } }))), yeux, // (29/12) des oreilles plus petites, plus près du crâne
