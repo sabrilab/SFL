@@ -1363,6 +1363,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
     // le ballon, sous son pied, à sa vraie taille (en match, il est grossi sur un petit écran : taille())
     const r = vus[a].perso.racine, roule = poseSalon.balle(dessous, R); dessous.applyQuaternion(r.quaternion).add(r.position);
     balle.visible = true; balle.scale.setScalar(1); balle.position.copy(dessous); bVue.x = bInterp.x = dessous.x; bVue.y = bInterp.y = dessous.y; bVue.z = bInterp.z = dessous.z; balle.quaternion.setFromAxisAngle(axeB.set(1, 0, 0), roule).multiply(qBalle.setFromAxisAngle(axeB.set(0, 1, 0), r.rotation.y));
+    balle.updateMatrixWorld(true); poseSalon.ombrer(balle, R);
   }
   // (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») la lumière du salon : le soleil ou les projecteurs du
   // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une

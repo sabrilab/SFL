@@ -25,9 +25,12 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, head: 1.15, neck: 1.05 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, neck: 1.05 };
 // (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
-const DE_LA_TETE = ['head', 'neck'];
+// (la tête a ici une taille à elle, quelle que soit celle du match, TAILLE_TETE ; repliée à 0,0001, une autre tête la remplace : personnage.js)
+const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
+const agrandir = (o, n) => { const s = o.scale.x; o.scale.setScalar(n !== 'head' ? s * TAILLES[n] : s > 0.5 ? TETE : s); return s; };
+const AGRANDIS = [...new Set([...Object.keys(TAILLES), ...DE_LA_TETE])];
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
 const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
@@ -41,24 +44,34 @@ function viser(A, B, cible) {
   q.setFromUnitVectors(v, g); A.parent.getWorldQuaternion(w); A.quaternion.premultiply(q.premultiply(w.clone().invert()).multiply(w)); A.updateWorldMatrix(false, true);
 }
 
+/** (31/12, tous les juges : « il effleure le ballon plus qu'il ne pèse dessus ») l'ombre de la semelle sur le ballon : une calotte noire, juste au-dessus du cuir. Plus on est près du dessous du pied, et plus la semelle est proche, plus elle est dense. */
+function calotte(rayon, talon, bout) {
+  const G = new THREE.SphereGeometry(rayon * 1.006, 32, 18, 0, 2 * Math.PI, 0, 1.5), P = G.attributes.position, C = new Float32Array(P.count * 4), l = new THREE.Vector2().subVectors(bout, talon), k = new THREE.Vector2();
+  for (let i = 0; i < P.count; i++) {
+    k.set(P.getX(i), P.getZ(i)).sub(talon); const d = k.addScaledVector(l, -THREE.MathUtils.clamp(k.dot(l) / l.lengthSq(), 0, 1)).length(), jour = Math.max(rayon - P.getY(i), 0);
+    C[4 * i + 3] = 0.94 * (1 - THREE.MathUtils.smoothstep(d, 0.030, 0.105)) * Math.exp(-((jour / 0.052) ** 1.5)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40);
+  }
+  G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
+}
+
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0;
+  let qui = null, ami = null, t = 0, roule = 0, ombre = null;
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
     retirer(perso = qui) {
       if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
-      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; qui = null;
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; qui = null;
     },
     /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
-    accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) { tailles[`ami ${n}`] = o.scale.x; o.scale.setScalar(o.scale.x * TAILLES[n]); } } perso.racine.updateMatrixWorld(true); },
+    accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) tailles[`ami ${n}`] = agrandir(o, n); } perso.racine.updateMatrixWorld(true); },
     /** Après l'animateur, avant le tissu. rayon : celui du ballon affiché (m). */
     poser(perso, dt, rayon) {
       this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
       hanches.copy(O.hips.position); NOMS.forEach((n, i) => { const o = O[n]; if (!o) return; avant[i].copy(o.quaternion); o.quaternion.fromArray(POSE[n]).normalize(); });
-      O.hips.position.fromArray(HANCHES); for (const n in TAILLES) if (O[n]) { tailles[n] = O[n].scale.x; O[n].scale.setScalar(tailles[n] * TAILLES[n]); }
+      O.hips.position.fromArray(HANCHES); for (const n of AGRANDIS) if (O[n]) tailles[n] = agrandir(O[n], n);
       perso.racine.updateMatrixWorld(true); perso.racine.getWorldQuaternion(qr);
       // (31/12, tous les juges : « un pied d'appui sans semelle ni crampons lisibles ») il était enfoncé de 15 mm sous la pelouse, et montait et descendait avec l'attente du match, qui
       // remonte le joueur entier : à plat, ses crampons sur l'herbe, il ne bouge plus. Le bassin suit
@@ -87,5 +100,11 @@ export function creerPoseAccueil() {
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
     balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },
+    /** L'ombre du pied sur le ballon affiché (son repère : celui du joueur, roulé de très peu). */
+    ombrer(balle, rayon) {
+      const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;
+      if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.05)); }
+      if (ombre.parent !== balle) balle.add(ombre); ombre.visible = true;
+    },
   };
 }
