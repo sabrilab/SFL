@@ -230,9 +230,9 @@ def boucle(t, n=8200, graine=11):
     garde = lambda x, y, z: (y > np.minimum(front(x, z) + .003, np.where(z < .030, .110, 9.))) * (y > pied(x, z) + .020 * lisse(-z, .015, .040))
     bas = lambda J: max(.094 + .018 * float(lisse(-J[2], .015, .040)), (float(front(J[0], J[2])) - (.0112 + .0060 * max(0., math.sin(J[0] * 190 + 1.1) * .6 + math.sin(J[0] * 83 + J[2] * 60) * .6)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
     return houle('boucle', t, f, garde, graine, bas)
-def houle(nom, t, f, garde, graine, bas):
-    """(31/12, d'après l'image) Des boucles rondes et lisibles, de tailles mêlées, plus petites vers les tempes ; au front elles passent la racine, aux tempes elles la suivent sans la déborder ; vers le bas des côtés et de la nuque, elles rapetissent et se couchent (m0)."""
-    r = np.random.default_rng(graine); T = arbre(t); L = []; P, _ = semer(t, 230, garde, graine, .0100)
+def houle(nom, t, f, garde, graine, bas, leve=0.):
+    """(31/12, d'après l'image) Des boucles rondes et lisibles, de tailles mêlées, plus petites vers les tempes ; au front elles passent la racine, aux tempes elles la suivent sans la déborder ; vers le bas des côtés et de la nuque, elles rapetissent et se couchent (m0). leve : la part du volume f sur laquelle les boucles se posent."""
+    r = np.random.default_rng(graine); T = arbre(t); T = Boule(T, lambda x, y, z: leve * f(x, y, z), 0.) if leve else T; L = []; P, _ = semer(t, 230, garde, graine, .0100)
     for p in sorted(P, key=lambda p: repere(p)[1] * .4 + repere(p)[2]):
         J = repere(p); m0 = 1 - float(lisse(J[1], .112, .152)) * 1.; m0 *= float(lisse(-J[2], -.052, -.030)); e = (.52 + .48 * float(lisse(J[1], .104, .166))) * (1 - .30 * m0); w = r.uniform(3.0, 4.8); onde = math.sin(52 * J[0] + 1.3) + math.sin(44 * J[2] + 31 * J[0] + .4); c = 1. if onde + r.normal(0, .7) > 0 else -1.
         g = r.choice([.78, 1.02, 1.34], p=[.30, .42, .28]); q = float(lisse(abs(J[0]), .036, .054)) * float(lisse(J[2], .004, .030)); o = math.atan2(J[2] + .040, J[0]) - c * .60 + r.normal(0, .22)
@@ -244,7 +244,7 @@ def houle(nom, t, f, garde, graine, bas):
         def sens(K, u, o=o, c=c, w=r.uniform(2.0, 3.4)): a = c * (o - w * u); return (math.sin(a) * 1.1, -math.cos(a), .35)
         q = float(lisse(abs(J[0]), .028, .042)); d = r.uniform(.0010, .0085) * q   # (chacune s'arrête à sa hauteur : pas un arc au compas)
         L.append(coiffer(T, p, sens, r.uniform(.026, .038) * (1 - .35 * q), lambda u, k=r.uniform(.8, 1.3) * (1 - .45 * q): .0030 + .0042 * k * math.sin(math.pi * min(1, .14 + .70 * u)), 13, rayon=r.uniform(.0042, .0060) * (1 - .22 * q), bout=.20, bas=bas(J) if q < .05 else float(ligne(J[0], J[2])) - d))
-    return lames(nom, t, calotte(t, f), [m for m in L if len(m[0]) >= 8 * 7], .74, .5)
+    return lames(nom, t, calotte(t, f), [(*m, T) if leve else m for m in L if len(m[0]) >= 8 * 7], .74, .5)
 def vagues(nom, t, f, garde, graine, nb, ecart, long, ray, haut, taille, bas, tour=(2.6, 4.0), serre=.62):
     """De larges mèches en virgule : elles partent de l'épi, suivent ensemble le même mouvement et finissent en crochet pointu ; peu nombreuses, chacune se lit."""
     r = np.random.default_rng(graine); T = arbre(t); P, _ = semer(t, nb, garde, graine, ecart); L = []
@@ -280,7 +280,8 @@ def grappe(nom, t, f, graine, nb, ecart, haut, vague, long, ray, tour, bord, lis
 def frise(t, n=8200, graine=23):
     """De grandes boucles en volume, qui débordent un peu des tempes et retombent sur le front."""
     f = lambda x, y, z: (.0110 + .0050 * lisse(y, .172, .195)) * (1 - .66 * lisse(np.abs(x), .034, .070) * (1 - lisse(y, .150, .185))) * lisse(y - ligne(x, z), 0, .012) * lisse(y - .026 * lisse(-z, .015, .050), .100, .134)
-    return vagues('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, 190, .0104, (.034, .046), (.0068, .0092), lambda J: (.0060 + .0070 * float(lisse(J[1], .128, .182)), .0090), lambda J: .60 + .40 * float(lisse(J[1], .118, .165)), lambda J: .112)
+    bas = lambda J: max(.106 + .010 * float(lisse(-J[2], .015, .040)), (float(ligne(J[0], J[2])) - (.0100 + .0060 * math.sin(J[0] * 170 + .6)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
+    return houle('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, bas, .72)
 def afro(t, n=0, graine=8):
     """Une boule ronde et pleine, faite de petites boucles serrées."""
     f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
@@ -324,8 +325,9 @@ def rideau(t, n=4600, graine=43):
     return sculpter('rideau', t, f, lambda a, w: 0 * a, .19, lambda a, w: .0036 * lisse(w, .04, .30), n, graine, travers=True)
 def toupet(t, n=6800, graine=45):
     """Des boucles sur le dessus, qui avancent un peu au bord du front ; les côtés rasés."""
-    bord = lambda x, z: .158 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0110 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .010, bord(x, z) + .012)
-    return vagues('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, 130, .0100, (.038, .052), (.0056, .0076), lambda J: (.0086, .0076), lambda J: .58 + .42 * float(lisse(J[1], .154, .178)), lambda J: .144)
+    bord = lambda x, z: .158 - .010 * lisse(-z, .0, .06); f = lambda x, y, z: .0150 * lisse(y - ligne(x, z), 0, .010) * lisse(y, bord(x, z) - .018, bord(x, z) + .003)
+    bas = lambda J: max(.144, (float(ligne(J[0], J[2])) - (.0085 + .0065 * math.sin(J[0] * 190 + 1.1)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
+    return houle('toupet', t, f, lambda x, y, z: (y > ligne(x, z) + .002) * (y > bord(x, z)), graine, bas, .33)
 def milong(t, n=6000, graine=47):
     """Mi-longs : la même masse que les longs, coupée au milieu de la nuque."""
     return long_(t, n, graine, 'milong', .018)
