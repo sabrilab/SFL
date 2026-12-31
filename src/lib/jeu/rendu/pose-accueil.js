@@ -3,6 +3,7 @@
 // l'attente du match, faite pour repartir : les bras écartés, les genoux pliés, on y lisait un gardien de but. Par-dessus, il respire, son poids va d'un côté à l'autre et le pied fait
 // à peine rouler le ballon. Seulement à l'accueil, seulement pour ton joueur ; rien ne touche la simulation.
 import * as THREE from 'three';
+import { CONTACT } from '../joueur-sculpte.js';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
@@ -24,7 +25,9 @@ const POSE = {
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
 // (31/12, tous les juges : « le poing flotte devant l'ourlet au lieu de s'appuyer sur la cuisse ») comme sur l'image : le dos de la main vers nous, les quatre doigts serrés, le pouce caché, le petit doigt contre la cuisse
-const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06 };
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06, head: 1.15, neck: 1.05 };
+// (31/12, mesuré sur l'image de Bola : la tête y fait 15 % de la hauteur du joueur, 12 % chez nous, « un géant à petite tête ») la tête et le cou, un septième plus grands ; ton pote aussi, à côté de toi
+const DE_LA_TETE = ['head', 'neck'];
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
 const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
@@ -40,12 +43,17 @@ function viser(A, B, cible) {
 
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, t = 0, roule = 0;
+  let qui = null, ami = null, t = 0, roule = 0;
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
-    retirer(perso = qui) { if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); qui = null; },
+    retirer(perso = qui) {
+      if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n in TAILLES) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; qui = null;
+    },
+    /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
+    accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) { tailles[`ami ${n}`] = o.scale.x; o.scale.setScalar(o.scale.x * TAILLES[n]); } } perso.racine.updateMatrixWorld(true); },
     /** Après l'animateur, avant le tissu. rayon : celui du ballon affiché (m). */
     poser(perso, dt, rayon) {
       this.retirer(); qui = perso; t += Math.min(dt, 0.1); const O = perso.os;
@@ -73,6 +81,9 @@ export function creerPoseAccueil() {
       p.applyAxisAngle(dir, GENOU);
       const genou = a.clone().addScaledVector(dir, x).addScaledVector(p, h), fin = a.clone().addScaledVector(dir, D);
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
+      // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt
+      const I = O.lefthandindex2, P = O.lefthandpinky2;
+      if (I && P) { I.getWorldPosition(u); P.getWorldPosition(v); CONTACT[0].de.value.set(u.x, u.y, u.z, 0.9); CONTACT[0].a.value.set(v.x, v.y, v.z, 0); }
     },
     /** La place du ballon sous le pied, dans le repère du joueur, et de combien il a roulé (rad). */
     balle(sortie, rayon) { if (!qui) return 0; qui.os.lefttoebase.getWorldPosition(sortie); qui.racine.worldToLocal(sortie); sortie.set(sortie.x - 0.065, rayon, sortie.z - 0.105 - roule); return roule / rayon; },
