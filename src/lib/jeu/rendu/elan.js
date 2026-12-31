@@ -88,13 +88,13 @@ export const penche = (a) => { const P = PROFOND; return a > P.libre ? P.libre +
  *   vers : de quelle part de son vol à quelle part le pied prend la place que la loi lui donne ; suit (rad/s) : le ressort de cette place, qui ne
  *   saute jamais d'une image à l'autre ; quitteSol et revient : au freinage, la part de sa foulée dont le pied part d'abord vers l'arrière, puis
  *   revient devant lui ; tendue : il ne se pose pas plus loin que cette part de sa jambe (à bout de jambe, le genou tremblait), cheville (m) :
- *   la hauteur de sa cheville dans ce compte
+ *   la hauteur de sa cheville dans ce compte ; (31/12) place (rad/s) : le ressort de cette place au sol, devant et de côté ensemble, quand il change de cap
  */
 export const EQUILIBRE = {
   haut: 0.95, pivot: 0.85, tient: 0.85,
   pose: { pousse: 0.5, frein: 1.15, cote: 0.85 }, max: { pousse: 0.3, frein: 0.46, cote: 0.42 },
   quitte: 1.25, tot: 0.64, vol: 0.05, haut0: 0.065, talon: -9 * DEG, debut: [0.8, 3],
-  vers: [0.12, 0.83], suit: 20, quitteSol: 0.6, revient: 0.8, tendue: 0.975, cheville: 0.1,
+  vers: [0.12, 0.83], suit: 20, place: 22, quitteSol: 0.6, revient: 0.8, tendue: 0.975, cheville: 0.1,
   assis: [0.6, 6, 0.15], pousse: 0.85,
   ressort: 26, // rad/s : l'accélération que suivent ses pieds et son bassin
 };

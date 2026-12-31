@@ -2322,6 +2322,23 @@ Sur les mêmes douze matchs : 37 images à plus de 45° avant, 11 après ; à pl
 
 - **Les bancs** : « Ton joueur, aucune pose ne saute » (`npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6`, environ 2 min) : 2 fois par minute au plus ; l'ancien jeu le rate. « Se poser sans claquer » (`tools/jeu-banc-corps.ts`) : le genou qui se plie de plus de 20° en une image dans le dixième de seconde après la pose, 4 fois par minute et par joueur au plus. Un banc revoit maintenant le même homme quel que soit l'ordre des films (`rang`, `creerAnimateur` et `filmer`) : « Un joueur couché » donnait 7, 8 ou 10 passages sur 24 selon ce qui avait tourné avant ; il en regarde 96, de quatre hommes, avec les mêmes parts permises (un tiers à la marche, cinq sixièmes à la course). « Debout au repos » regarde sept hommes au lieu d'un ; ceux qui attendent un pied sur la pointe, exprès, sont jugés sur leur pied d'appui.
 
+## Des pieds sans coup sec (31/12/2026)
+
+Ce qu'un pied en l'air change de vitesse d'une image à l'autre, vu de sa hanche : dans les captures de vrais joueurs (marche, course, pas de côté, demi-tours, arrêts : 3 095 images), deux images seulement dépassent 230 m/s² ; plus, il faut une frappe. Dans le jeu, hors des gestes et des touches de balle, le pied du joueur que Bola tient passait 230 m/s² sur 9,5 % de ses images, celui des autres sur 3,9 % : une jambe nerveuse, qui part par à-coups. Quatre causes, toutes dans `rendu/jambes.js` :
+
+- **Le détour autour de l'autre jambe** (`contourner`, `LIGNE`). Le pied qui passe à côté de la jambe d'appui était écarté en une image, dès qu'elle gênait, et ramené à vitesse fixe. Il voit maintenant venir ce passage (`prevoit` : où il en sera dans 0,07 s, et l'autre pied compte avant même d'être posé), s'écarte et revient sur un ressort (`suit`, `rend`), et le côté par où il passe tourne au plus de 9 rad/s. Un pied qui part à la balle rend son détour peu à peu ; il était coupé net à la première image de la touche.
+- **La place où il se posera** (`placer`, `EQUILIBRE.place`, `rendu/elan.js`). « Devant » et « de côté » suivaient la direction de la course, qui tourne d'un coup quand le doigt change d'avis : le pied en l'air tournait avec elle en une image. Les deux ne font plus qu'un point du sol, vu de la hanche, qui glisse vers sa place.
+- **La ligne de course** (`suivreLigne`). Un petit pas en arrière la renversait : la jambe gauche passait à droite. Une ligne n'a plus de sens, seulement une direction.
+- **L'élan du pied** (`PAS.elan`) : 340 m/s² au plus, 230 maintenant. Un pied réel n'en demande presque jamais plus hors d'une frappe.
+
+Ce qui n'a servi qu'un temps repart de rien quand un geste s'est glissé entre deux images (`image`). Sur les mêmes douze matchs d'une minute (trois par terrain), au pouce simulé : le joueur tenu 9,5 → 4,7 % de ses images, les autres 3,9 → 2,1 %. Rien ne change dans le jeu lui-même : c'est le dessin des jambes.
+
+**Le dernier pas avant de frapper** (`elan`, `AVANT`, `rendu/figures.js`). Le pied qui va frapper finit son pas et pousse avant de partir derrière. Posé là où il était, il arrivait parfois trop loin derrière la hanche : ce pas était perdu, et le joueur planait. Il se pose maintenant jusqu'à 30 cm plus en avant, là où le corps va ; et un pied qui redescend vite a le droit de finir de descendre. Sur 153 passes et frappes, celles qui partent sans un pied dans l'herbe depuis plus d'un quart de seconde : 6 avant, 5 après (9 sans ce changement : le pied, plus calme, arrivait un peu plus tard au sol).
+
+**Pas encore fait** : le pied qui part vers la balle. La touche est annoncée 0,055 s avant le contact quand la balle s'échappe : le pied doit alors y aller en trois images, et près de 9 touches sur 10 passent les 230 m/s². L'annoncer un peu plus tôt (`piedPour`, `sim/gestes.js`) est ce qui y gagne le plus, mais cela change le jeu : à mesurer à part.
+
+- **Le banc** : « Des pieds sans coup sec » (`npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6`, environ 2 min) : 6 % des images du joueur tenu au plus, 3 % de celles des autres ; l'ancien jeu le rate.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

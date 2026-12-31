@@ -83,7 +83,8 @@ export const PAS = {
   vrille: 1400 * DEG,               // rad/s : le genou autour de la jambe
   cuisse: 1600 * DEG,               // rad/s : (26/12) la cuisse d'une jambe en l'air
   cuisseBalle: 0.5,                 // (31/12) … et de combien plus vite, juste avant de toucher la balle
-  elan: 340, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ; dans un geste, vers la balle
+  elan: 230, elanGeste: 900,        // m/s² : ce qu'un pied en l'air accélère ou freine au plus, en course ((31/12) 340 avant : un vrai pied filmé ne dépasse
+                                    // presque jamais 230 hors d'une frappe, même en plein sprint) ; dans un geste, vers la balle
   lache: 9, rend: 5.5,              // m/s : (31/12) à quelle vitesse au plus, vue du corps, un pied quitte la balle ; et celle à laquelle il revient à sa foulée
   elanTir: 260, libre: 0.14,        // (26/12) m/s² : l'armé d'une passe ou d'une frappe, et l'appui qui vient ; s : si près du contact, le pied qui frappe est rendu à la fiche
   genouElan: 20000 * DEG,           // rad/s² : (26/12) en l'air, le genou ne change pas de vitesse plus vite que ça…
@@ -177,10 +178,14 @@ export const COUREUR = { de: [1.8, 2.1], flechi: 36 * DEG, tendu: 17 * DEG, roul
  * d'un pied vient d'une course droit devant : le bassin qui tourne, ou qui va de biais, amenait la jambe libre en plein dans celle qui porte.
  * Un joueur qui file de côté croise ses pas devant ou derrière, sans se toucher, parce que chaque pied reste de son côté de la ligne où il avance.
  *   cote : un pied se pose au moins aussi loin de cette ligne, de son côté ; passe : il passe à côté du pied posé, et de biais, encore plus loin
- *   (biais), tant que l'un n'est pas à plus de long devant l'autre ; rend (m/s) : l'écart pris s'en va sans à-coup ; arret : presque arrêté, un
- *   pied se pose sous sa hanche, de son côté du corps ; avance (s), tour (rad) : à petits pas, le pied se pose tourné là où le corps aura tourné
+ *   (biais), tant que l'un n'est pas à plus de long devant l'autre ; arret : presque arrêté, un pied se pose sous sa hanche, de son côté du corps ;
+ *   avance (s), tour (rad) : à petits pas, le pied se pose tourné là où le corps aura tourné
+ * (31/12, comparé à de vrais pieds filmés) Ce détour était pris en une image, jusqu'à un mètre : celui de ton joueur, 96 fois par minute, sautait de plus
+ * de 6 cm. Un homme le voit venir : prevoit (s), il se décale pour l'endroit où il sera ; suit, rend (rad/s) : deux ressorts, il s'écarte vif, il revient
+ * doux ; plus (m), l'écart au plus ; vire (rad/s) : le côté par où il passe tourne avec sa course, il ne se renverse pas ; va (m/s) : de quelle allure,
+ * sur combien, la ligne est celle de sa course et plus celle de ses hanches.
  */
-export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 0.7, arret: 0.05, avance: 0.08, tour: 0.7 };
+export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, arret: 0.05, avance: 0.08, tour: 0.7, prevoit: 0.07, suit: 30, rend: 9, plus: 0.4, vire: 9, va: [0.3, 1.2] };
 
 /**
  * (30/12) Deux jambes côte à côte (ecarterJambes) : libre (m), de l'axe d'un tibia à l'autre, au moins ; le pied en l'air s'écarte à vite (m/s), de max (m)
@@ -271,7 +276,7 @@ export function creerJambes(perso) {
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
       eK: 0, eG: 0, eX: 0, eZ: 0, hx: 0, hz: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes ; hx, hz : cet écart, à cette image)
-      cote: false, cx: 0, cz: 0, contour: 0, // (le côté par où il contourne l'autre jambe, et de combien : contourner)
+      cote: false, cx: 0, cz: 0, contour: 0, contourV: 0, long: null, vuC: 0, place: { x: 0, z: 0, vx: 0, vz: 0, vu: 0 }, // (le côté par où il contourne l'autre jambe, et de combien : contourner ; sa place au sol, vue de la hanche : placer)
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
       A: V(), Qf: Q(), out: V(), qOut: Q(), alpha: 0, alphaV: 0, alphaB: 0, plie: 0, H: V(), K: V(), neuf: true, tSol: 0, prec: V(), vit: 0, vA: V(), vise: V(), viseOk: false, elanOk: false, retard: 0, tard: 0, garde: false, finDans: null, dessus: 0, // la cheville affichée à l'image d'avant, sa vitesse ; où le pas la voulait ; cette vitesse compte-t-elle
       sans: V(), retenu: false, gV: 0, gVu: false, gO: 0, gOv: 0, gR: 0, // le genou retenu (amortirGenou) : la cheville sans lui ; sa vitesse, l'écart, celle de l'écart, le temps pour le rendre
@@ -639,7 +644,9 @@ export function creerJambes(perso) {
     corps.position.y += haut;
   }
 
+  let image = 0; // (combien d'images ce corps a posées : ce qui n'a pas servi à la précédente repart de rien)
   function maj(ctx, dt) {
+    image++;
     const y0 = e.y0 = racine.matrixWorld.elements[13];
     // ── 1. la pose du clip : hanche, genou, cheville, orientation du pied ──
     racine.getWorldQuaternion(q2);
@@ -955,11 +962,12 @@ export function creerJambes(perso) {
           // (29/12) … et jamais plus loin que sa jambe : en freinant, il visait 66 cm devant sa hanche, la jambe partait tendue comme une canne
           // et tremblait au bout de sa longueur ; un homme pose le talon le genou un peu plié (EQ.tendue), aussi loin que son bassin le permet
           const hy = P.H.y - y0 - EQ.cheville, lg = EQ.tendue * (P.lc + P.lt), bP = P.but > e.pose0 ? Math.max(e.pose0, Math.min(P.but, Math.sqrt(Math.max(0, lg * lg - hy * hy)))) : P.but;
-          const x = bP - ((P.out.x - P.H.x) * ux + (P.out.z - P.H.z) * uz), m0 = x > 0.08 ? x : x > -0.08 ? (x + 0.08) * (x + 0.08) / 0.32 : 0, m = m0 + (x - m0) * kEq, kp = lisse((u - EQ.vers[0]) / EQ.vers[1]), c = m * kp;
-          P.out.x += ux * c; P.out.z += uz * c;
           // (29/12) de côté : la place que prend le pied dans la capture, redressée de la pente du corps, puis au dehors du virage
-          const L = P.H.y - P.A.y, pl = pX * ux + pZ * uz, qx = L * (pX - ux * pl) + dLx, qz = L * (pZ - uz * pl) + dLz;
-          P.out.x += qx * kp * kE; P.out.z += qz * kp * kE;
+          // (31/12) les deux font un seul point du sol, vu de la hanche, qui glisse vers sa place (EQ.place) : « devant » et « de côté » tournaient en une image
+          // quand il changeait de direction, et le pied en l'air sautait avec eux
+          const L = P.H.y - P.A.y, pl = pX * ux + pZ * uz, D = placer(P, ux * bP + (L * (pX - ux * pl) + dLx) * kE, uz * bP + (L * (pZ - uz * pl) + dLz) * kE, dt), da = D.x * ux + D.z * uz;
+          const x = da - ((P.out.x - P.H.x) * ux + (P.out.z - P.H.z) * uz), m0 = x > 0.08 ? x : x > -0.08 ? (x + 0.08) * (x + 0.08) / 0.32 : 0, kp = lisse((u - EQ.vers[0]) / EQ.vers[1]), c = m0 + (x - m0) * kEq;
+          P.out.x += (ux * c + D.x - ux * da) * kp; P.out.z += (uz * c + D.z - uz * da) * kp;
           // (29/12) il freine : le pied ne repasse pas derrière lui comme dans une foulée de course ; il va tout droit se reposer devant, au ras de l'herbe
           // (il part et il arrive à la vitesse de l'herbe, −s vue de la hanche : une courbe de Hermite ; sinon la jambe sursaute aux deux bouts)
           if (P.kF > 0.01) {
@@ -984,7 +992,7 @@ export function creerJambes(perso) {
         composer(P, P.lv, P.tv, P.kR, P.qOut);
         if (G && C && C.pied !== P.i && C.tau > 0 && C.b.y < 0.5 && ctx.rayon > 0) appuiLibre(P, C, ctx.rayon, kf);
         if (!G) laisserPasser(P, C, ctx, dt);
-        if (!G && !Ga && !P.veutTouche) contourner(P, autre(P), u, dt);
+        if (!G && !Ga && (!P.veutTouche || P.cote)) contourner(P, autre(P), u, dt, P.veutTouche);
         // (le genou ne claque pas : une jambe qui se tend ralentit avant d'être droite)
         detendre(P, lisse(P.tAir / PAS.detend) * (1 - lisse((u - 0.8) / 0.2)));
         // l'arrivée au sol : la semelle descend jusqu'à l'herbe ; jamais dessous
@@ -1422,24 +1430,41 @@ export function creerJambes(perso) {
   function suivreLigne(ctx, ux, uz, s, dt) {
     if (Li.cap == null || ctx.saut || !(dt > 0)) Li.w = 0; else Li.w += (clamp(angle(ctx.cap - Li.cap) / dt, -10, 10) - Li.w) * (1 - Math.exp(-dt / 0.03));
     Li.cap = ctx.cap; Li.lent = 1 - lisse((s - 0.8) / 0.8);
-    const [a, b] = pieds, lx = a.H.x - b.H.x, lz = a.H.z - b.H.z, l = Math.hypot(lx, lz) || 1, gx = lx / l, gz = lz / l, sens = ctx.arriere ? -1 : 1;
+    const [a, b] = pieds, lx = a.H.x - b.H.x, lz = a.H.z - b.H.z, l = Math.hypot(lx, lz) || 1, gx = lx / l, gz = lz / l;
     Li.x = (a.H.x + b.H.x) / 2; Li.z = (a.H.z + b.H.z) / 2; Li.gx = gx; Li.gz = gz;
-    const v = Math.min(1, s), px = ux * v - gz * (1 - v) * sens, pz = uz * v + gx * (1 - v) * sens, n = Math.hypot(px, pz) || 1;
-    Li.px = px / n; Li.pz = pz / n; Li.nx = Li.pz * sens; Li.nz = -Li.px * sens;
+    // (31/12 : une ligne n'a pas de sens. Il repartait en arrière d'un petit pas, elle se renversait, et la gauche passait à droite)
+    const v = lisse((s - LIGNE.va[0]) / LIGNE.va[1]), k = uz * gx - ux * gz < 0 ? -v : v, px = ux * k - gz * (1 - v), pz = uz * k + gx * (1 - v), n = Math.hypot(px, pz) || 1;
+    Li.px = px / n; Li.pz = pz / n; Li.nx = Li.pz; Li.nz = -Li.px;
     const c = Li.pz * gx - Li.px * gz; Li.biais = 1 - c * c;
   }
-  /** Un pied en l'air passe à côté de celui qui est posé, et se pose de son côté de la ligne ; presque arrêté, sous sa hanche. */
-  function contourner(P, O, u, dt) {
+  /** Un ressort qui ne dépasse pas : de x, à la vitesse v, vers but, à w (rad/s), en dt. Rend x ; la vitesse est dans Re.v. */
+  const Re = { v: 0 }, ressort = (x, v, but, w, dt) => { const d = x - but, k = (v + w * d) * dt, e = Math.exp(-w * dt); Re.v = (v - w * k) * e; return but + (d + k) * e; };
+  /** (31/12) La place où se posera ce pied, vue de sa hanche (x, z) : un ressort, qui part d'où elle est quand il quitte l'herbe. */
+  function placer(P, x, z, dt) {
+    const D = P.place;
+    if (P.tAir <= dt || D.vu !== image - 1) { D.x = x; D.z = z; D.vx = D.vz = 0; D.vu = image; return D; }
+    D.vu = image;
+    D.x = ressort(D.x, D.vx, x, EQUILIBRE.place, dt); D.vx = Re.v; D.z = ressort(D.z, D.vz, z, EQUILIBRE.place, dt); D.vz = Re.v;
+    return D;
+  }
+  /** Un pied en l'air passe à côté de celui qui est posé, et se pose de son côté de la ligne ; presque arrêté, sous sa hanche. rend : il va à la balle, il revient. */
+  function contourner(P, O, u, dt, rend) {
+    if (P.vuC !== image - 1) { P.cote = false; P.contour = 0; } P.vuC = image; // (un geste entre les deux : tout repart de rien)
     // (le côté pris au départ du pas est gardé jusqu'au bout : filant droit de côté, devant et derrière se valent)
-    const garde = P.cote && P.cx * Li.nx + P.cz * Li.nz < 0 ? -1 : 1, pose = lisse((u - 0.15) / 0.6);
-    P.cote = true; P.cx = Li.nx * garde; P.cz = Li.nz * garde;
-    const nx = P.cx * P.sg, nz = P.cz * P.sg;
+    let nx = Li.nx, nz = Li.nz; if (P.cote && P.cx * nx + P.cz * nz < 0) { nx = -nx; nz = -nz; }
+    if (P.cote) { const m = LIGNE.vire * dt, q = clamp(Math.atan2(P.cx * nz - P.cz * nx, P.cx * nx + P.cz * nz), -m, m), cs = Math.cos(q), sn = Math.sin(q); nx = P.cx * cs - P.cz * sn; nz = P.cx * sn + P.cz * cs; }
+    else { P.cote = true; P.contourV = 0; P.long = null; }
+    P.cx = nx; P.cz = nz; nx *= P.sg; nz *= P.sg;
+    const pose = lisse((u - 0.15) / 0.6), la = O.sol ? 1 : lisse((O.u - 0.5) / 0.4); // (la : l'autre porte, ou va se poser)
     let m = (LIGNE.cote - (P.out.x - Li.x) * nx - (P.out.z - Li.z) * nz) * pose;
-    if (O.sol) {
-      const x = P.out.x - O.out.x, z = P.out.z - O.out.z, a = (x * Li.px + z * Li.pz) / LIGNE.long, k = 1 - a * a;
-      if (k > 0) m = Math.max(m, (LIGNE.passe + LIGNE.biais * Li.biais) * k * k - x * nx - z * nz);
-    }
-    P.contour = Math.max(0, m, P.contour - LIGNE.rend * dt);
+    if (la > 0) {
+      // (de combien il est devant l'autre, le long de la ligne ; et de combien il le sera : le plus près des deux)
+      const x = P.out.x - O.out.x, z = P.out.z - O.out.z, a = x * Li.px + z * Li.pz, va = P.long == null || !(dt > 0) ? 0 : clamp((a - P.long) / dt, -12, 12), b = a + va * LIGNE.prevoit;
+      const d = (a * b <= 0 ? 0 : Math.min(Math.abs(a), Math.abs(b))) / LIGNE.long, k = 1 - d * d; P.long = a;
+      if (k > 0) m = Math.max(m, (LIGNE.passe + LIGNE.biais * Li.biais - x * nx - z * nz) * k * k * la);
+    } else P.long = null;
+    const but = rend ? 0 : clamp(m, 0, LIGNE.plus);
+    P.contour = ressort(P.contour, P.contourV, but, but > P.contour ? LIGNE.suit : LIGNE.rend, dt); P.contourV = Re.v;
     P.out.x += nx * P.contour; P.out.z += nz * P.contour;
     const q = (LIGNE.arret - P.sg * ((P.out.x - Li.x) * Li.gx + (P.out.z - Li.z) * Li.gz)) * Li.lent * pose;
     if (q > 0) { P.out.x += P.sg * Li.gx * q; P.out.z += P.sg * Li.gz * q; }
