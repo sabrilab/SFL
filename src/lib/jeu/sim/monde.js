@@ -62,6 +62,7 @@ import { pasIA, intentionVide, conduire, aller, contourner, eviter, auDevant, jo
 import { ouvrirArret, placeArret, placerCorner, placerGardienCorner, placerTireur, placesCorner, viserArret } from './arrets.js';
 import { fermerMur, murEnPlace, murEnRoute, pasMur, placerAttaque, placerDefense, placerGardienMur } from './mur.js';
 import { PLAN, fermerCoupe, laisserVoir, ouvrirCoupe, pasCoupe, pasFilme } from './coupe.js';
+import { dansLePlan, ouvrirMain, pasMain } from './main-tendue.js';
 import { pasIADuel } from './duel.js';
 import { AUTO, cadrer, suivreSeul } from './defense.js';
 import { USURE, majUsure, oublierUsure, usureVide } from './usure.js';
@@ -242,7 +243,7 @@ function perceeIA(m, j) {
 function replacer(j, x, z, cap) {
   j.v.x = 0; j.v.z = 0; j.mode = 'loco'; j.g = null; j.d = 0; j.recup = 0; j.plante = 0; j.decision = 0.3; j.essai = 0.6; j.percee = 0; j.elance = 0; j.lit = j.prisT = -9; j.reaction = null;
   // (25/12) et rien de sa course d'avant : penché de son freinage, il se balançait une demi-seconde sous nos yeux
-  j.aLong = j.aLat = j.ax = j.az = j.courbe = j.capV = j.gFrein = j.gPas = j.cad = 0; j.coupeP = -1; j.tp = j.bousc = j.toucheT = j.chocT = j.appuiT = null; if (j.ct) j.ct.t = -9;
+  j.aLong = j.aLat = j.ax = j.az = j.courbe = j.capV = j.gFrein = j.gPas = j.cad = 0; j.coupeP = -1; j.tp = j.tape = j.bousc = j.toucheT = j.chocT = j.appuiT = null; if (j.ct) j.ct.t = -9;
   j.p.x = x; j.p.z = z; j.cap = cap;
 }
 
@@ -837,7 +838,7 @@ function coupFranc(m, A) {
   // loin. Dans les gants d'un gardien, elle y reste, et il ne la lance plus
   b.tir = null; b.recepteur = null; b.possesseur = null;
   if (b.garde != null && m.joueurs[b.garde].g?.type === 'relance') finirGeste(m.joueurs[b.garde]);
-  arreter(m, { genre: 'coupFranc', x: pt.x, z: pt.z, e: A.e, tireur: tireur.i });
+  arreter(m, { genre: 'coupFranc', x: pt.x, z: pt.z, e: A.e, tireur: tireur.i, auteur: A.auteur, victime: A.victime });
   m.stats.coupsFrancs++;
   m.ev('coupFranc', { e: A.e, j: tireur.i, x: pt.x, z: pt.z });
 }
@@ -1105,12 +1106,16 @@ const ROULE = creerBalle();
  * Ensuite, le stick d'un humain tourne autour de la balle, et sa passe, son centre ou sa frappe part de là.
  */
 function pasArret(m, entrees) {
-  const A = m.arret, b = m.balle, dist = JEU.coupFranc.distance, src = m.humains[A.e] ? entrees?.[A.e] ?? null : null;
-  A.t -= PAS; A.age += PAS;
+  // (31/12) la télé montre celui qui a fait la faute en train de le relever (sim/main-tendue.js) : le coup franc attend, l'horloge aussi
+  const A = m.arret, b = m.balle, dist = JEU.coupFranc.distance, filme = m.coupe?.genre === 'main', src = m.humains[A.e] && !filme ? entrees?.[A.e] ?? null : null;
+  if (!filme) { A.t -= PAS; A.age += PAS; }
+  if (A.releve && !filme) { installer(m, A); A.releve = false; A.file = A.spec = null; m.ev('installe', { e: A.e, j: A.tireur }); }
   if (A.installe == null && A.age >= (JEU.arrets[A.genre].coupe ?? Infinity)) {
     // (on a vu la faute ; un appui d'avant ne visait rien : il aurait joué tout seul)
+    const tombe = A.victime != null && ['sol', 'releve'].includes(m.joueurs[A.victime].mode);
     installer(m, A); A.file = A.spec = null; m.joueurs[A.tireur].vise = null;
     m.ev('installe', { e: A.e, j: A.tireur });
+    if (ouvrirMain(m, A, tombe, replacer)) { A.releve = true; m.ev('coupe', { j: m.coupe.j, genre: 'main' }); return; }
   }
   // (25/12 : jusqu'à la coupe, elle roule encore ; chacun s'en va comme si elle était déjà au point du coup franc)
   const roule = A.installe == null && JEU.arrets[A.genre].coupe != null, dernier = b.dernier, dernierT = b.dernierT;
@@ -1118,9 +1123,10 @@ function pasArret(m, entrees) {
   poserBalle(b, A.x, A.z); b.garde = null;
   b.possesseur = A.tireur; b.dernier = A.tireur; b.dernierT = m.t;
   const T = m.joueurs[A.tireur];
-  const autre = 1 - A.e, tenu = m.humains[autre] && m.controle[autre] != null ? m.joueurs[m.controle[autre]] : null, srcA = tenu && !tenu.gardien ? entrees?.[autre] : null;
+  const autre = 1 - A.e, tenu = m.humains[autre] && m.controle[autre] != null ? m.joueurs[m.controle[autre]] : null, srcA = tenu && !tenu.gardien && !filme ? entrees?.[autre] : null;
   for (const j of m.joueurs) {
     if (j.absent) continue;
+    if (filme) { const it = intentionVide(j.int); if (!dansLePlan(m, j)) { it.regard = { x: m.coupe.fx, z: m.coupe.fz }; it.souple = true; } continue; } // (les autres attendent, et les regardent)
     if (j === T) { pasTireur(m, A, T, src); continue; }
     const it = intentionVide(j.int);
     it.regard = b.p; it.souple = true;
@@ -1160,6 +1166,7 @@ function pasArret(m, entrees) {
     j.int.action = null; if (A.installe != null && A.pret == null) calmer(j.int, ATTEND);
   }
   if (roule) { copierBalle(ROULE, b); b.possesseur = null; b.dernier = dernier; b.dernierT = dernierT; }
+  if (filme) pasMain(m);
   for (const j of m.joueurs) {
     if (j.absent) continue;
     if (j.gardien && pasCorpsGardien(j, PAS, m)) { borner(j); continue; }
@@ -1170,7 +1177,7 @@ function pasArret(m, entrees) {
   pasCorpsACorps(m, PAS);
   for (const j of m.joueurs) if (!j.absent) borner(j);
   // (l'horloge attend l'humain qui choisit : personne ne gagne de temps en traînant)
-  if (!(A.pret != null && m.humains[A.e])) m.reste -= PAS;
+  if (!filme && !(A.pret != null && m.humains[A.e])) m.reste -= PAS;
   if (roule) { laFinir(m); return; }
   if (b.v.x || b.v.y || b.v.z) { // elle est partie : le jeu reprend
     if (A.genre !== 'touche') m.derniere = m.t + 3;

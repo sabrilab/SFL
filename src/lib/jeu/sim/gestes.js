@@ -30,7 +30,7 @@
 //     qui arrive : il la reprend de volée ou de la tête. Les deux dernières passes sont gardées (m.passes) : la
 //     remise du receveur au passeur, reprise par lui, est un une-deux (m.stats.uneDeux).
 import { PAS, G, BALLON, JEU, CORPS, BUT_DL, BUT_H, butDe, sens, LB, LX, BX, BZ, ELAN } from './constantes.js';
-import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, ARRETE, corpsApres, cotePivot, premierPasBalle, porteDe, prochainsPas, ralentir, tourDe } from './corps.js';
+import { piedLoco, lancerGeste, finirGeste, impactDe, libre, clamp, enrouler, duree, trebucher, cadence, balleIgnore, taper, ARRETE, corpsApres, cotePivot, premierPasBalle, porteDe, prochainsPas, ralentir, tourDe } from './corps.js';
 import { BOUCLIER } from './bouclier.js';
 import { annoncer, arrivee, avancee, phasePied, surfaceControle, surfacePour, tempsPhase, BOUT, RC } from './foulee.js';
 import { balleApres, cheminSol, copierBalle, creerBalle, hauteurApres, predire, vitesseSol } from './ballon.js';
@@ -1021,6 +1021,7 @@ export function pasControle(m, j, contact = false, aimant = false) {
     }
   }
   const bvx = b.v.x, bvz = b.v.z, b0T = b.dernierT;
+  if (surface === 'poitrine' || surface === 'cuisse') taper(m, j, bvx - ox, b.v.y - oy, bvz - oz, b); // (31/12 : rien ne l'avait préparée, il l'encaisse)
   b.v.x = ox; b.v.y = oy; b.v.z = oz;
   if (b.p.y < R + 0.02 && oy <= 0) rouler(b); else { b.w.x *= 0.3; b.w.y *= 0.3; b.w.z *= 0.3; }
   if (rate || q < 0.5) remise = null;

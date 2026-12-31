@@ -2056,9 +2056,9 @@ l'ordinateur ; celui que tient le joueur garde ses départs vifs (il n'est pas `
 - **Les fêtes** (`sim/fete.js`) : les copains sont `souple`, calmes seulement à moins de `VENIR.court` (2,6 m) ; de loin ils courent. Les places autour du buteur se partagent
   pour que le DERNIER arrive le plus tôt (`attendre`, tous les partages essayés, 6 au plus) : au plus près d'abord, le troisième héritait de la place opposée et de 220° de tour.
   Un long tour (`VENIR.rond`, plus de 0,9 rad) se fait en courant, face à sa route, le point visé n'est qu'un passage ; avant, en pas chassés à 1 m/s. La fête attend un
-  retardataire tout proche 0,9 s au plus (`FETE.rab`, `m.phaseT` retenu). Dans une accolade ou un saut à plusieurs, le poids est sur les DEUX pieds (`rendu/attente.js`) ; serrés à quatre, ils sautent
-  des chevilles (`K.serrePlie`, `K.serreVole` : moins de pli au sol, jambes tendues en l'air), sinon le genou de celui qui serre le buteur par le côté entre dans sa cuisse (63
-  images sur 1 202 au banc, 12 après ; 44 en ligne). Sur
+  retardataire tout proche 0,9 s au plus (`FETE.rab`, `m.phaseT` retenu). Dans une accolade ou un saut à plusieurs, le poids est sur les DEUX pieds (`rendu/attente.js`) ; serrés à quatre, le genou
+  de celui qui serre le buteur par le côté entrait dans sa cuisse (63 images sur 1 202 au banc) : il sautait des chevilles, jambes tendues ; depuis le 31/12, ses jambes se replient
+  derrière lui (« Sauter tous ensemble autour du buteur », plus bas). Sur
   12 buts posés à la main, identiques dans les deux versions (`fe_*` de la page d'essai) : 36 copains sur 36 arrivent (31 avant ce correctif, 36 le 26/12).
 - **Autour** : le marqueur d'un coup franc garde l'écart que la coupure lui a donné (`installer`, `S.ox/S.oz`, `placerDefense`) ; un joueur couché chasse doucement une balle
   LENTE (`BALLE_CORPS.tombe`, trois nombres : m par pas, sortie, vitesse de balle au-dessus de laquelle rien ne change : sinon le tacle par derrière n'était plus sifflé).
@@ -2207,6 +2207,60 @@ Essayée et laissée de côté : la frappe du talon, dos au but. Sur 40 situatio
 Le piège : cet écart n'entre pas dans l'élan du pied (`hx`, `hz`, retirés de `prec` et de `vA`). Compté dedans, il s'ajoutait à chaque image, et le pied partait loin de sa place : de 26 cm une fois sur cent au lieu de 14, et jusqu'à la poitrine quand le jeu ralentit après un but, parce que les images y sont plus rapprochées. Aucun banc ne l'a vu, le film oui. Pour le mesurer : jouer un match à 166 images par seconde de jeu et lire l'écart entre le pied et sa visée (`vise`) ; 24 cm une fois sur cent, comme avant.
 
 **Le contrôle des fêtes** (`jeu-banc-fetes.ts --partie=corps`) juge trente-six buts au lieu de douze, mêmes limites : un seul saut, où la cuisse de celui qui serre et celle du buteur se touchent, donnait 42 des 59 images fautives et le faisait échouer.
+
+### Sauter tous ensemble autour du buteur (31/12/2026)
+
+Vu de près, le groupe qui saute autour du buteur montait d'un bloc : les genoux gardaient le même pli du sol jusqu'en haut (45°), une jambe tendue devant. `rendu/saut-ensemble.js` donne maintenant tout le saut, pour les copains (`rendu/attente.js`) et pour le buteur (`rendu/fetes.js`) : les jambes arrêtent le corps et le renvoient (le bassin descend de 7 cm, sans cran), elles sont tendues quand il quitte le sol, sur la pointe des pieds, elles se replient DERRIÈRE lui en l'air, talons levés, et se retendent avant de toucher l'herbe. Le genou d'un copain : 29° au départ, 50° en plein vol, 25° avant de se poser. Celui qui serre un copain contre lui n'a pas la place d'avancer le genou : c'est pour cela que les pieds partent en arrière.
+
+Trois choses à savoir pour y toucher :
+
+- Pendant ce saut, le poids est sur les DEUX pieds et le bassin va à sa place à lui (`attente.js`, `wE`), il ne suit plus la moyenne des pieds : le pied passé derrière emmenait le bassin, 9 à 10 cm trop loin.
+- Le recul des pieds (`J.recule`) s'ajoute à la place du pied, il n'entre pas dans son élan ; même piège que l'écart des deux jambes, ci-dessus.
+- La vitesse d'un pied en l'air se lit sur 2,5 ms au moins (`jambes.js`, `P.vA`). Mon outil de prise de vue redessine une image avec deux tours de 0,001 ms : une correction d'un millimètre y devenait 1 000 m/s, et le pied montait à la hanche. Le jeu lui-même n'a pas ce défaut (des pieds à 47 cm au plus en courant, 42 dans le saut).
+
+Mesuré, `jeu-banc-fetes.ts --partie=corps`, trente-six buts, la version en ligne puis celle-ci : une jambe dans l'autre 65 → 10 images, au pire 14,2 → 8,7 cm ; un bras dans un buste de plus de 5 cm 32 → 8 images ; un pied posé qui glisse 6,3 → 4,5 cm. Reste : celui qui arrive juste quand le saut part peut encore avoir la cuisse dans celle du buteur pendant deux dixièmes de seconde (une fête sur les neuf mesurées de près).
+
+Le poing levé d'un copain (`rendu/gestuelle.js`, `accolade`) monte de 4 à 6° : devant les yeux du buteur sur 93 images de 1 702 ; 98 avant.
+
+Regardé, et laissé comme c'est : après un contrôle, ton joueur laisse quelquefois filer sa propre balle, parce que le stick montre un autre endroit que la balle. Douze matchs joués par un pouce simulé (14 minutes de jeu, 217 secondes de balle au joueur tenu) : trois fois plus de 0,4 s à plus de 1,2 m d'elle, une seule balle perdue.
+
+## La balle qui tape un corps (31/12/2026)
+
+Deux ou trois fois par match, une balle que personne n'attend tape un joueur : une frappe dans la cuisse, dans le ventre, dans le dos, au visage. Avant, une fois sur trois il continuait à courir comme si de rien n'était ; sinon il jouait une vieille capture d'amorti : la tête rejetée en arrière de soixante degrés pour la poitrine, le genou tenu en l'air un quart de seconde pour la cuisse, alors que la balle était repartie.
+
+`taper` (`sim/corps.js`) note le coup dans `j.tape` : vers où elle le pousse, de quel côté de son axe, à quelle hauteur, de quelle force. Rien d'autre dans la simulation ne le lit : ni la balle, ni sa course, ni le temps ne changent (même empreinte, `REF`). Deux endroits l'appellent : la balle qui rebondit sur un corps (`balleCorps`, `sim/contacts.js`) et le contrôle que rien n'a préparé, de la cuisse ou de la poitrine (`pasControle`, `sim/gestes.js`). `rendu/encaisse.js` le dessine par-dessus sa course :
+
+- au ventre, il se plie autour du choc, les coudes rentrent, les avant-bras viennent devant lui ; aux épaules, son buste part avec la balle ;
+- dans le dos, il se cambre, ou il est poussé en avant si elle le prend haut ; ses bras s'ouvrent ;
+- sur le côté, le coude touché se serre contre les côtes, l'autre bras s'écarte ;
+- dans une jambe, il fléchit, et le pied, s'il est en l'air, part avec la balle avant de reprendre son chemin (`cogner`, `rendu/jambes.js`) ; au visage, la tête part en arrière et revient en un quart de seconde ;
+- son bassin recule de quelques centimètres avec elle, ses pieds restent où ils sont ; il grimace un instant (`rendu/visage.js`).
+
+Le buste et la nuque se plient APRÈS ce qui les tient droits (`relever`, puis `yeux.poser`, dans `rendu/animateur.js`) : posés avant, ces deux-là les redressaient aussitôt et rien ne se voyait. Une balle molle ne donne presque rien, une balle à 22 m/s donne tout (`TAPE`, `ENCAISSE.faible`) ; en plein geste, il n'en reste que quatre dixièmes. Un contrôle préparé (`sim/controles.js`, `sim/aeriens.js`), une jambe jetée devant une frappe (`sim/contre.js`), un joueur au sol et le gardien gardent leurs propres gestes.
+
+Mesuré sur 25 coups de seize matchs, les mêmes qu'avant : la tête à plus de 35° vers le ciel, 4 fois avant, 0 maintenant. `npx tsx tools/jeu-banc-anim.ts --coups` rejoue 32 coups (debout et en course, de quatre côtés, à quatre hauteurs) à côté du même moment sans la balle : il réagit, aucun os ne saute, et une seconde après il n'en reste rien.
+
+## Rien sous l'herbe : tomber, rester couché, se relever (31/12/2026)
+
+Les captures de chute et de relevé ont été jouées sur un vrai sol, par un autre corps que les nôtres, et la simulation les accélère, les fait glisser, les enchaîne. Quand il se relevait, un pied passait à 30 cm sous l'herbe, un genou à 26, la main sur laquelle il pousse à 16, ses doigts à 20 ; et fauché en pleine course, sa jambe d'appui se pliait de 90° en une image.
+
+`rendu/au-sol.js`, appelé par `poserJambes` (`rendu/animateur.js`) quand la pose est finie, rend au sol ce qui passe dessous : le buste d'abord, tout le corps monte de ce qui manque ; puis le genou ou le coude se lève (la cuisse tourne à la hanche, le tibia garde son orientation) et le pied ou le poignet monte par la cinématique inverse ; puis la main s'ouvre et ses doigts se couchent sur l'herbe, du côté où ils vont déjà. Tout est à zéro quand la pose touche l'herbe : rien à fondre, rien à lisser. La main, elle, voit venir l'herbe un dixième de seconde avant, et ne tourne pas plus vite qu'une vraie (`AU_SOL.vite`). Pour tous les joueurs de champ au sol ou qui se relèvent (chutes, tacles, retournés), et pour le gardien renversé ; ses plongeons ont leur propre sol (`rendu/gardien-corps.js`).
+
+Et rien en l'air non plus. La capture du relevé sur le ventre finit 14 à 16 cm trop haut : il passait des mains aux pieds sans rien toucher, se tenait debout dans le vide, puis redescendait en marchant. `poser` (même fichier) descend tout le corps de ce qui sépare de l'herbe ce qu'il a de plus bas : ses mains la tiennent jusqu'à ce que ses pieds y soient. Le relevé fini, ce qui en reste s'en va avec sa pose, sans saut.
+
+Le pied d'appui d'un joueur qu'on fauche cède dans la seconde moitié du passage de sa course à la chute (`e.cede`, `rendu/jambes.js`) : il restait planté jusqu'à la dernière image, puis lâchait d'un coup. La simulation n'a pas bougé (même `REF`).
+
+Une chute n'arrive qu'une fois tous les quelques matchs entre ordinateurs, un relevé de ciseau ou de tacle un peu plus souvent. `npx tsx tools/jeu-banc-anim.ts --chutes` rejoue 15 chutes (cinq façons, trois vitesses) jusqu'au relevé : au plus 3 cm sous l'herbe (30 avant, 1 maintenant), aucun os de plus de 40° en 1/60 s (90 avant, 33 maintenant), et jamais plus de 4,5 cm entre l'herbe et lui quand il se relève (16,5 avant, 3 maintenant). Le relevé du gardien renversé est revenu dans le contrôle « pieds au sol » de `tools/jeu-banc-gestes.ts`, d'où il était sorti le 29/12.
+
+## La main tendue (31/12/2026)
+
+Après une faute qui donne un coup franc, celui qui était fauché se retrouvait debout, à sa place, à l'image d'après. Maintenant, quand il est encore au sol, celui qui l'a fait tomber le relève (`sim/main-tendue.js`) : l'arbitre siffle et montre, une coupe, les deux de près ; l'un est assis, une main derrière lui, l'autre se penche et lui tend la sienne, se laisse aller en arrière, le lève, lui tape deux fois sur l'épaule ; une coupe, et le coup franc se joue.
+
+- **La simulation** (`ouvrirMain`, appelée par `pasArret`, `sim/monde.js`, à l'instant où le coup franc s'installe) cherche une place près de la faute et un angle de profil, sans personne entre eux et la caméra ; elle pose les deux corps à `MAIN.e` l'un de l'autre et leur lance la même horloge ; les autres sortent du cadre (`sortirDuCadre`). C'est un plan de coupe (`m.coupe`, genre `main`, `avec` : l'autre) : une touche le passe. L'horloge du match et celle du coup franc sont arrêtées pendant ce temps ; à la fin, `installer` remet chacun à sa place. Il faut qu'il soit encore au sol, `MAIN.repos` (40 s) depuis la dernière fois, et 85 fois sur 100.
+- **Les deux gestes** sont deux fiches de `rendu/fetes.js`, `seReleve` et `tendLaMain`, écrites ensemble. Leurs mains se tiennent en un point qu'elles se partagent (`POIGNEE`, compté des pieds de celui qui se relève) : il suit le milieu des deux épaules, sinon l'un tend le bras à fond pendant que l'autre le plie, et les mains se lâchent de 20 cm au plus fort de l'effort. `rendu/au-sol.js` pose à plat la main qui porte.
+- **La caméra** (`MAIN_TELE`, `rendu/camera.js`) est celle des plans de coupe. Tant qu'il est assis, il tient toute sa longueur derrière ses pieds : elle est tournée vers lui et, au téléphone tenu droit, plus ouverte ; elle se resserre pendant qu'il se lève.
+
+C'est rare : un coup franc avec le joueur encore au sol n'arrive presque jamais entre ordinateurs, un peu plus quand on tacle beaucoup. `npx tsx tools/jeu-banc-fetes.ts --partie=jeu --main` (ou `--partie=corps`) rejoue douze fautes : les paumes à moins de 10 cm l'une de l'autre tant qu'elles se tiennent, 1,5 cm au plus sous l'herbe, les corps à 5 cm au plus l'un dans l'autre, personne devant eux, l'horloge arrêtée, et le coup franc joué ensuite.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

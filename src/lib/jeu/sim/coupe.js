@@ -12,6 +12,8 @@
 // Une touche le passe, comme la fête du but ; elle ne sert alors qu'à ça (pasCoupe). L'horloge du match attend. Dans la rue, rien : la
 // balle n'y sort pas.
 //
+// (31/12) Et un troisième, après une faute : celui qui l'a fait tomber le relève (genre « main », avec : l'autre ; sim/main-tendue.js).
+//
 // m.coupe : { genre: 'rate' | 'arret', j, e, t0, de, a (le plan : de quand à quand), vers { x, y, z } (ce qu'il regarde d'abord), sol { x, y, z }
 // (puis l'herbe devant lui), dx, dz (où il marche ; 0, 0 : il reste là), fx, fz (là où il finit), cx, cz, cam, h, cote (la caméra : sa
 // place, d'où elle le voit, sa hauteur, le côté de l'image où il se tient), u }. m.tirVu : la dernière frappe { e, t0, j, x, z }, gardée après un arrêt.
@@ -56,7 +58,7 @@ function reagir(m, j, C) {
   return { nom, t0, c: cote, i: null, vers };
 }
 /** Le soleil des lieux en plein air (lieux.js), vu d'en haut (rendu/lumiere.js) : un visage tourné par là est éclairé. */
-const SOLEIL = { x: 0.56, z: -0.83 };
+export const SOLEIL = { x: 0.56, z: -0.83 };
 
 /** La distance de (px, pz) au segment qui va de (ax, az) à (bx, bz). */
 export const ecart = (ax, az, bx, bz, px, pz) => {
@@ -161,6 +163,7 @@ export function fermerCoupe(m) {
   const C = m.coupe; if (!C) return;
   m.coupe = null; m.coupeT = m.t;
   if (!m.joueurs[C.j].gardien) m.joueurs[C.j].humeur = null;
+  if (C.avec != null) for (const i of [C.j, C.avec]) { const j = m.joueurs[i]; j.yeux = j.tient = null; } // (31/12) la main tendue : ils se lâchent (sim/main-tendue.js)
 }
 
 /** Un pas du plan (monde.js) : la touche d'un humain le passe. Rend vrai tant qu'il dure. */

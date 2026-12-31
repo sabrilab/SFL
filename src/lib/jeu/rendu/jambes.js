@@ -183,6 +183,8 @@ export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 
  * au plus, à ouvre (rad/s), peu quand tourner autour de la jambe ne les écarte pas (mou, m²).
  */
 export const COTE = { libre: 0.13, vite: 6, rend: 1, max: 0.16, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
+/** (31/12) Une jambe tapée par la balle (cogner) : le pied à pres (m) au plus de la balle, part (m) au plus, en tant de temps, et revient en tant (s). */
+export const COUP = { pres: 0.55, part: 0.17, en: [0.06, 0.28] };
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
@@ -1042,7 +1044,7 @@ export function creerJambes(perso) {
     const db = e.bassin * ctx.libre;
     // (la jambe rendue au clip en 0,1 s : ce qui la retient — genou, cheville, vrille — cède d'une part égale à chaque image, au lieu
     // de tout lâcher à la dernière)
-    e.libre = ctx.libre; e.balle = ctx.balle; e.rayon = ctx.rayon;
+    e.cede = ctx.libre < e.libre; e.libre = ctx.libre; e.balle = ctx.balle; e.rayon = ctx.rayon;
     e.lache = ctx.libre < 1 ? Math.min(1, dt / Math.max(dt, ctx.libre * 0.1)) : 0;
     if (db > 1e-4) { corps.position.y -= db; for (const P of pieds) { P.H.y -= db; P.K.y -= db; P.A.y -= db; P.A0.y -= db; } }
     // (matrices : le corps entier descend, une seule mise à jour)
@@ -1056,7 +1058,9 @@ export function creerJambes(perso) {
       // s'efface le remontait, la passe suivante reprenait les jambes à son tour, et le joueur flottait quatre dixièmes de seconde, les deux pieds en l'air
       // (P.dessus : la hauteur qu'il garde au-dessus d'un joueur couché, rendu/enjamber.js ; sans elle, il redescendait dans son corps)
       if (ctx.libre >= 1) P.garde = false;
-      if (ctx.libre < 1 && !P.garde) { P.out.lerp(P.A0, 1 - ctx.libre); P.qOut.slerp(P.Qf, 1 - ctx.libre); }
+      // (31/12) … jusqu'à ce que le corps s'en aille pour de bon : il tombe, on le fauche. Le pied gardé cède alors dans la seconde moitié du passage ; il
+      // lâchait à la dernière image, et la jambe passait d'un coup de tendue à pliée de cent degrés
+      if (ctx.libre < 1 && (!P.garde || e.cede)) { const k = (1 - ctx.libre) * (P.garde ? 1 - lisse(ctx.libre / 0.6) : 1); P.out.lerp(P.A0, k); P.qOut.slerp(P.Qf, k); }
       // (marge : ce dont il peut descendre sans entrer dans l'herbe. Quand la foulée rend la main, ce qui reste de la descente s'efface à la même pente,
       // sans jamais passer sous la marge : un pied que la pose ramenait au sol d'un coup s'y enfonçait de dix centimètres)
       const tombe = !P.sol && P.finDans != null && !P.petit && !(P.fouet && P.fk > 0.7);
@@ -1074,6 +1078,7 @@ export function creerJambes(perso) {
       if (!P.sol) replier(P, P.repli);
     }
     ecarterJambes(FG, dt);
+    if (ctx.coup) cogner(ctx.coup, ctx);
     for (const P of pieds) {
       jambe(P, qHanches, dt);
       // (23/12, Bola : « un jeu triple A ») les os de la jambe telle qu'on la voit, pour ce qui les lit avant le rendu : l'ombre sous
@@ -1084,7 +1089,9 @@ export function creerJambes(perso) {
       // (le pas suit son propre trajet : ni l'écart du genou, ni celui des deux jambes. Compté dans son élan, l'écart s'ajoutait à chaque image et lançait le
       // pied loin de sa place, jusqu'à la poitrine quand le jeu ralentit après un but)
       v3.copy(P.retenu ? P.sans : P.out); v3.x -= P.hx; v3.z -= P.hz;
-      if (dt > 0) P.vA.copy(v3).sub(P.prec).multiplyScalar(1 / dt); else P.vA.set(0, 0, 0);
+      // (31/12) sa vitesse se lit sur 2,5 ms au moins : entre deux images presque au même instant (les films d'essai redessinent sans avancer le temps), un
+      // écart d'un millimètre en faisait mille mètres par seconde, et le pied partait à hauteur de poitrine
+      if (dt > 0) P.vA.lerp(v1.copy(v3).sub(P.prec).multiplyScalar(1 / dt), Math.min(1, dt / 0.0025)); else P.vA.set(0, 0, 0);
       P.vit = Math.hypot(P.vA.x, P.vA.z); P.prec.copy(v3);
       diag.tenus[P.i] = P.sol; diag.pas[P.i] = P.u; diag.semelle[P.i] = bas(P, P.out, P.qOut) - y0;
     }
@@ -1460,6 +1467,20 @@ export function creerJambes(perso) {
       { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.hx = P.eX * k; P.hz = P.eZ * k; P.out.x += P.hx; P.out.z += P.hz; }
     }
   }
+  /**
+   * (31/12) La balle vient de lui taper la jambe (sim/corps.js, taper) : le pied en l'air le plus près part avec elle, puis reprend son chemin. Comme l'écart
+   * des deux jambes, ce recul n'entre pas dans son élan ; s'il se pose entre-temps, il se pose là où il est.
+   */
+  function cogner(C, ctx) {
+    if (e.coupT !== C.t0) {
+      const d = (P) => (P.sol ? 9 : Math.hypot(P.out.x - ctx.balle.x, P.out.z - ctx.balle.z)), P = d(pieds[0]) < d(pieds[1]) ? pieds[0] : pieds[1];
+      e.coupT = C.t0; e.coupP = d(P) < COUP.pres ? P : null;
+    }
+    const P = e.coupP; if (!P) return;
+    if (P.sol) { e.coupP = null; return; }
+    const k = COUP.part * C.f * lisse(C.age / COUP.en[0]) * (1 - lisse((C.age - COUP.en[0]) / COUP.en[1])) * (1 - lisse(P.wC)) * e.libre;
+    P.hx += C.d.x * k; P.hz += C.d.z * k; P.out.x += C.d.x * k; P.out.z += C.d.z * k;
+  }
   /** L'écart du pied en l'air, à cette image, s'il va vers k. */
   const glisser = (P, k, dt) => P.eK + clamp(k - P.eK, -COTE.rend * dt, COTE.vite * dt);
   /**
@@ -1496,5 +1517,13 @@ export function creerJambes(perso) {
     P.out.x += Math.sin(P.tA) * w; P.out.z += Math.cos(P.tA) * w;
   }
 
-  return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact };
+  /** (31/12) La hauteur du dessous du pied i, orteils compris, ses os tels qu'ils sont en ce moment (un corps couché, que rendu/au-sol.js repose sur l'herbe). */
+  const vSous = V(), qSous = Q(), orteils = ['left', 'right'].map((c) => { const T = bones.get(`${c}toebase`); return T ? { o: T.obj, inv: T.wq.clone().invert(), y: sol0 - T.wp.y * S } : null; });
+  const sous = (i) => {
+    const P = pieds[i], T = orteils[i]; P.bout.getWorldPosition(vSous); P.bout.getWorldQuaternion(qSous).multiply(P.inv);
+    let y = vSous.y + Math.min(point(P, P.talon, -P.h, qSous, v0).y, point(P, P.avant, -P.h, qSous, v0).y);
+    if (T) { T.o.getWorldPosition(vSous); y = Math.min(y, vSous.y + point(P, P.pointe - P.avant, T.y, T.o.getWorldQuaternion(qSous).multiply(T.inv), v0).y); }
+    return y;
+  };
+  return { maj, pieds, diag, etat: e, SURFACES: SURFACES_PIED, poseContact, sous };
 }

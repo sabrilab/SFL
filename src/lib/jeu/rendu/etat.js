@@ -75,6 +75,9 @@ function voisinsDuButeur(M, j, I, lui, out) {
 /** La demi-épaisseur d'un buste dans une direction : 25 cm d'une épaule à l'axe, 15 cm de la poitrine à l'axe. */
 const demiCorps = (cap, nx, nz) => Math.hypot(0.25 * (nx * Math.cos(cap) - nz * Math.sin(cap)), 0.15 * (nx * Math.sin(cap) + nz * Math.cos(cap)));
 
+/** Les captures d'un amorti que rien n'a préparé (la jambe levée, stall, seulement si la balle est molle). */
+const AMORTIS = new Set(['chest', 'knee', 'knee_l']);
+
 export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   const e = (cache.e ??= { geste: null, appui: null, touche: null, choc: null, contact: null });
   e.rayon = rayon; e.dy = dy;
@@ -204,6 +207,11 @@ export function etatAnim(M, j, I, porteur, balle, cache, rayon = 0.11, dy = 0) {
   // (22/12) épaule contre épaule (sim/epaule.js), et celui qu'on vient de bousculer (rendu/duels.js)
   e.epaule = j.ep ?? null;
   e.bousc = j.bousc && M.t - j.bousc.t < 0.9 && M.t >= j.bousc.t ? Object.assign((cache.bousc ??= {}), { x: j.bousc.x, z: j.bousc.z, f: j.bousc.f, age: M.t - j.bousc.t, t0: j.bousc.t }) : null;
+  // (31/12) la balle vient de le taper (sim/corps.js, taper) : rendu/encaisse.js le dessine, à la place des vieilles captures d'amorti
+  // (la poitrine, la cuisse), jouées pour une touche que rien n'avait préparée : il y regardait le plafond
+  const Tp = j.tape, aT = Tp ? M.t - Tp.t - (I.retard ?? 0) : -1;
+  e.tape = Tp && !j.gardien && aT >= 0 && aT < 0.9 ? Object.assign((cache.tape ??= {}), { x: Tp.x, z: Tp.z, y: Tp.y, vr: Tp.vr ?? 0, f: Tp.f, age: aT, t0: Tp.t }) : null;
+  if (Tp && e.geste?.type === 'controle' && !g.donnees?.ctl && Math.abs(M.t - Tp.t - g.age) < 0.06 && (AMORTIS.has(g.nom) || (Tp.f > 0.25 && g.donnees?.surface === 'cuisse'))) e.geste = null; // (parti avec ce coup-là)
   // (22/12) la balle lui passe entre les jambes (sim/pont.js) : depuis quand, quand elle est sous lui, et de quel côté l'autre s'en va
   const po = j.ponte, ap = po ? M.t - po.t : -1;
   e.ponte = po && ap >= 0 && ap < po.passe - po.t + 0.75 && j.mode === 'loco' ? Object.assign((cache.po ??= {}), { age: ap, tp: po.passe - po.t, l: po.c * (po.uz * Math.cos(I.cap) + po.ux * Math.sin(I.cap)) }) : null;
