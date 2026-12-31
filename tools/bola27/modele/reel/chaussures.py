@@ -46,9 +46,9 @@ def pied(x, zz, T=TOUR):  # la distance au tour, négative dedans
         c = ((A[:, 1] <= p[..., 1]) != (B[:, 1] <= p[..., 1])) & (p[..., 0] < A[:, 0] + (p[..., 1] - A[:, 1]) / np.where(e[:, 1] == 0, 1, e[:, 1]) * e[:, 0]); out[i:i + 20000] = np.where(c.sum(1) % 2, -d, d)
     return out
 # ── le dessus : la ligne du cou-de-pied, et sa place en x
-CRETE = Pch([-.10, -.02, .02, .035, .05, .07, .09, .11, .13, .145, .158, .172], [.128, .126, .1195, .1130, .1060, .0965, .0885, .0830, .0790, .0755, .0697, .0590])
+CRETE = Pch([-.10, -.02, .02, .035, .05, .065, .08, .095, .11, .13, .145, .158, .172], [.124, .122, .1165, .1050, .0945, .0850, .0780, .0740, .0717, .0690, .0658, .0608, .0520])
 AXE = Pch([-.10, -.03, .02, .06, .10, .14, .18], [.1500, .1500, .1530, .1575, .1615, .1620, .1610])
-RESSORT = lambda z: .0110 * lisse(z, .075, .180) + .0050 * np.exp(-((z - .006) / .032) ** 2) + .0014 * lisse(-z, .05, .10)  # la pointe se relève, la voûte se creuse
+RESSORT = lambda z: .0140 * lisse(z, .075, .180) + .0050 * np.exp(-((z - .006) / .032) ** 2) + .0014 * lisse(-z, .05, .10)  # la pointe se relève, la voûte se creuse
 def corps(p):
     x, y, zz = p.T; h = y - .018 - RESSORT(zz); av = lisse(zz, .02, .10)
     d = pied(x, zz); d = np.where(d < 0, -.028 * (1 - np.exp(d / .028)), d); ar = lisse(-zz, .030, .075)  # (la distance s'éteint au milieu : pas d'arête sur l'empeigne)
@@ -59,7 +59,7 @@ def corps(p):
     # la cheville : une colonne ovale autour de la chaussette, un doigt plus large qu'elle, qui se fond dans le pied
     col = cheville(p) - .0062; col = moins(col, .056 - y, .02); f = unir(f, col, .020)
     return moins(f, .0180 + RESSORT(zz) - y, .0040)
-BORD_DH = Pch([-.10, -.078, -.055, -.032, -.008, .014, .030], [.1040, .1035, .0940, .0895, .0955, .1080, .1180]); BORD_DE = Pch([-.10, -.078, -.055, -.032, -.008, .014, .030], [.1040, .1035, .0955, .0920, .0980, .1095, .1180])
+BORD_DH = Pch([-.10, -.080, -.068, -.054, -.032, -.008, .014, .030], [.1080, .1080, .1050, .0955, .0825, .0865, .0990, .1100]); BORD_DE = Pch([-.10, -.080, -.068, -.054, -.032, -.008, .014, .030], [.1080, .1080, .1055, .0965, .0845, .0885, .1005, .1105])
 LARGE = Pch([.0, .025, .060, .100, .13], [.0225, .0205, .0180, .0150, .0150])
 def ouverture(p):  # négatif dans le vide : au-dessus du col, et dans la fente du laçage
     x, y, zz = p.T; k = lisse(x, .135, .160); c = np.clip(zz, -.1, .03); col = np.maximum((BORD_DH(c) * k + BORD_DE(c) * (1 - k) - y) * .86, (zz - .030) * .8)
@@ -69,7 +69,7 @@ PEAU = .0044
 def dedans(p): f = corps(p); return moins(moins(f + PEAU, .056 - p[:, 1], .006), p[:, 2] - .122, .006)
 def tige(p): return moins(moins(corps(p), -ouverture(p), .0036), -dedans(p), .0024)
 def semelle(p):
-    x, y, zz = p.T; m = .0150 + RESSORT(zz) + .0016 * np.exp(-((zz - .005) / .030) ** 2); return moins(pied(x, zz) - .0010, np.abs(y - m) - .0050, .0040)
+    x, y, zz = p.T; m = .0150 + RESSORT(zz) + .0016 * np.exp(-((zz - .005) / .030) ** 2); return moins(pied(x, zz) - .0014, np.abs(y - m) - .0055, .0040)
 # ── les pièces menées le long d'une ligne
 def tube(P, H, large, haut, n=14, e=2.6):
     """une section ovale (large × haut) le long de P ; H : le dessus en chaque point"""
@@ -87,14 +87,14 @@ def sur(x, zz, f=corps):  # la hauteur du dessus en (x, z)
     return a
 def lacets():
     R = []
-    for i, z0 in enumerate([.0370, .0515, .0660, .0805, .0950]):
-        k = np.linspace(-1, 1, 23); w = float(LARGE(z0)) + .0052; x = float(AXE(z0)) + k * w; zz = z0 + .0052 * (-1) ** i * k - .0050 * k * k; y = sur(x, zz); bord = np.clip((np.abs(k) - .82) / .18, 0, 1); y += .0022 - .0046 * bord ** 1.6
-        P = np.stack([x, y, zz], 1); H = np.stack([k * .55, 0 * k + 1, 0 * k + .45], 1); Q, T, s = tube(P, H, .0050 * (1 - .20 * bord), .0031); n, T = lumiere(Q, T, Q - np.concatenate([np.repeat(P, 14, 0), P[[0, -1]]]))
+    for i, z0 in enumerate([.0355, .0470, .0585, .0700, .0815, .0930]):
+        k = np.linspace(-1, 1, 23); w = float(LARGE(z0)) + .0052; x = float(AXE(z0)) + k * w; zz = z0 + .0016 * (-1) ** i * k - .0050 * k * k; y = sur(x, zz); bord = np.clip((np.abs(k) - .82) / .18, 0, 1); y += .0018 - .0040 * bord ** 1.6
+        P = np.stack([x, y, zz], 1); H = np.stack([k * .55, 0 * k + 1, 0 * k + .45], 1); Q, T, s = tube(P, H, .0043 * (1 - .20 * bord), .0028); n, T = lumiere(Q, T, Q - np.concatenate([np.repeat(P, 14, 0), P[[0, -1]]]))
         o = np.concatenate([.70 + .30 * np.clip(s + .35, 0, 1), [.6, .6]]); o *= np.concatenate([np.repeat(1 - .35 * bord, 14), [.5, .5]]); R.append((Q, n, T, 128 + o * 63))
     return R
 def languette(p):  # une bande qui suit le dessus du pied sous les lacets, puis remonte devant la cheville, couchée contre elle (penchée vers l'avant, elle ne prenait plus la lumière)
-    x, y, zz = p.T; q = p.copy(); q[:, 2] = zz + .0020 * lisse(y, .106, .138); f = corps(q); a = np.clip(zz, 0, .12); dx = np.abs(x - AXE(a)); w = LARGE(a) + .0030; w = w + (.0325 - w) * lisse(y, .100, .114)
-    return moins(moins(moins(f + .0014, -f - .0066, .0030), dx - w, .0030), np.maximum(np.maximum(zz - .1085, -.018 - zz), y - .1380 + 11 * dx * dx), .0040)
+    x, y, zz = p.T; q = p.copy(); q[:, 2] = zz + .0020 * lisse(y, .106, .138); f = corps(q); a = np.clip(zz, 0, .12); dx = np.abs(x - AXE(a)); w = LARGE(a) + .0030; w = w + (.0280 - w) * lisse(y, .096, .110)
+    return moins(moins(moins(f + .0014, -f - .0066, .0030), dx - w, .0030), np.maximum(np.maximum(zz - .1085, -.018 - zz), y - .1270 + 14 * dx * dx), .0040)
 CLOUS = [(.1610, .1480), (.1370, .1270), (.1880, .1240), (.1310, .0960), (.2030, .0920), (.1310, .0600), (.2030, .0560), (.1675, .1030), (.1390, -.0330), (.1800, -.0330), (.1430, -.0640), (.1700, -.0640)]
 def clous():
     R = []
