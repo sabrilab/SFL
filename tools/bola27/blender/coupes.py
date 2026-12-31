@@ -283,9 +283,10 @@ def frise(t, n=8200, graine=23):
     bas = lambda J: max(.106 + .010 * float(lisse(-J[2], .015, .040)), (float(ligne(J[0], J[2])) - (.0100 + .0060 * math.sin(J[0] * 170 + .6)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
     return houle('frise', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .118 + .010 * lisse(-z, .02, .06) + .016 * lisse(z, .0, .03)), graine, bas, .57)
 def afro(t, n=0, graine=8):
-    """Une boule ronde et pleine, faite de petites boucles serrées."""
-    f = lambda x, y, z: .0300 * lisse(y - ligne(x, z), 0, .024) * lisse(y, .086, .146)
-    return grappe('afro', t, f, graine, 236, .0092, lambda J: .0070 + .0230 * float(lisse(J[1] - ligne(J[0], J[2]), .004, .040)) * float(lisse(J[1], .070, .140)), .0070, (.028, .042), (.0066, .0096), 14., lambda z: .100 - .004 * lisse(-z, .02, .06), lambda J: .094 + .048 * float(lisse(J[2], .030, .070)), .76)
+    """Une boule ronde et pleine de boucles lisibles, qui s'amincit vers le dégradé au lieu de le surplomber."""
+    f = lambda x, y, z: (.0250 + .0040 * lisse(y, .165, .195)) * lisse(y - ligne(x, z), 0, .020) * lisse(y - .012 * lisse(-z, .015, .050), .098, .168)
+    bas = lambda J: max(.098, (float(ligne(J[0], J[2])) - (.0070 + .0050 * math.sin(J[0] * 170 + .6)) * (1 - 1.15 * float(lisse(abs(J[0]), .026, .040)))) * float(J[2] > .046))
+    return houle('afro', t, f, lambda x, y, z: (y > ligne(x, z) + .003) * (y > .108 + .016 * lisse(z, .0, .03)), graine, bas, .62)
 def long_(t, n=7000, graine=11, nom='long', fond=-.034):
     """Longs, la raie au milieu : une seule masse qui dégage le front, passe derrière les oreilles et tombe sur la nuque, les pointes inégales."""
     def f(x, y, z):
