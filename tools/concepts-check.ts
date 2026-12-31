@@ -19,7 +19,7 @@ import type { Saison } from "../src/lib/sfl/saisie/types";
 import { accord, FAMILLES, FORMATIONS, nomDe, placesDe, rolesDe, type Formation } from "../src/lib/sfl/formations";
 import { cibleDe, consignesDe, direAdversaire, direConsignes, donnerPlacement, donnerPressing, nombreDeConsignes, placementDe, pressingDe } from "../src/lib/sfl/consignes";
 import {
-  ajouter, assiseLibre, auBoutDuBanc, basculerRole, capitaineDe, choisirFormation, completer, direPlace, forceDe, formationDe, lirePlaces, memesPlaces, photoDuOnze, placeDe, placesPrises, poser, recoitDesConsignes, rejouer, retirer, ROLES_EQUIPE, tailleDuBanc, tenantDe, type Places,
+  ajouter, assiseLibre, auBoutDuBanc, basculerRole, capitaineDe, choisirFormation, completer, direPlace, forceDe, formationDe, lirePlaces, memesPlaces, photoDuOnze, placeDe, placesPrises, poser, recoitDesConsignes, reecrire, rejouer, retirer, ROLES_EQUIPE, tailleDuBanc, tenantDe, type Places,
 } from "../src/lib/sfl/onze";
 import type { Camp } from "../src/lib/sfl/maillots";
 
@@ -160,6 +160,14 @@ assert.deepEqual([tailleDuBanc({ N16: "a" }, "Noirs", true), auBoutDuBanc({ N16:
   assert.deepEqual(rejouer(poser(base, "a", "N7"), { avant: base, apres: poser(base, "c", "N9") }), { N4: "b", N7: "a", N9: "c", KN: "a", TPN: "a" }, "4 · il joue encore, chez l'autre admin : il garde ses rôles");
   assert.deepEqual(rejouer(poser(base, "a", "N7"), { avant: base, apres: basculerRole(base, "capitaine", "a") }), { N4: "b", N7: "a", TPN: "a" }, "4 · repris exprès, il le perd");
   assert.deepEqual(rejouer({ N16: "x" }, { avant: {}, apres: { N16: "y" } }), { N16: "x", N12: "y" }, "4 · deux admins sur la même place du banc");
+}
+{
+  const f = { N9: "Kamil", N7: "Selim", KN: "Kamil", TPN: "Kamil" };
+  const echange = { avant: f, apres: poser(f, "Selim", "N9") };
+  assert.deepEqual(rejouer(poser(echange.apres, "Adil", "N9"), { avant: echange.apres, apres: f }), { N9: "Adil", N7: "Kamil", KN: "Kamil", TPN: "Kamil" }, "4 · annuler un échange dont l'autre est sorti : personne d'autre ne sort");
+  assert.deepEqual(rejouer(poser(f, "Adil", "N7"), echange), { N9: "Kamil", N7: "Adil", KN: "Kamil", TPN: "Kamil" });
+  assert.deepEqual(rejouer({ N12: "x", N13: "y" }, { avant: { N12: "y" }, apres: {} }), { N12: "x" }, "4 · annuler un remplaçant assis à côté");
+  assert.deepEqual(reecrire({ N9: "a", ZN: "demain", FN: "9-9-9" }, (p) => poser(p, "b", "N8")), { N9: "a", N8: "b", ZN: "demain", FN: "9-9-9" }, "4 · un réglage d'une version plus récente reste");
 }
 assert.deepEqual([direAdversaire({ B7: "Adil Zerhoui", B9: "Adil" }, "B7"), direAdversaire({ B7: "Adil Zerhoui", N9: "Adil" }, "B7")], ["Adil Zerhoui (AD)", "Adil"], "4 · deux Adil en face : on dit lequel");
 

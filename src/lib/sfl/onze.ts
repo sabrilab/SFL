@@ -67,6 +67,13 @@ export function lirePlaces(brut: unknown): Places {
   return sansFauxRoles(Object.fromEntries(lues.filter(connue)));
 }
 
+/** Le geste, sur la feuille de la base ; un réglage que cette version de l'app ne connaît pas encore y reste. */
+export function reecrire(brut: unknown, changer: (places: Places) => Places): Places {
+  const lues = lirePlaces(brut);
+  const inconnus = Object.entries((brut ?? {}) as Places).filter(([cle]) => !lues[cle] && !estPlace(cle) && !ROLE_DE.test(cle));
+  return { ...Object.fromEntries(inconnus), ...changer(lues) };
+}
+
 export const memesPlaces = (a: Places, b: Places) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([cle, nom]) => b[cle] === nom);
 
 /** Les places et leurs joueurs, sans les réglages. */
@@ -147,10 +154,17 @@ export interface Geste {
  */
 export function rejouer(places: Places, { avant, apres }: Geste): Places {
   const restent = new Set(placesPrises(apres).map(([, nom]) => nom));
-  let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => !estPlace(cle) || avant[cle] !== nom || restent.has(nom) || apres[cle] === nom));
+  // Il était là, ou plus loin sur le même banc : un autre admin y avait pris sa place.
+  const yEtait = (cle: string, nom: string) => {
+    const la = placeDe(avant, nom);
+    return la === cle || (!!la && la[0] === cle[0] && Number(la.slice(1)) > 11 && Number(cle.slice(1)) > 11);
+  };
+  let suite = Object.fromEntries(Object.entries(places).filter(([cle, nom]) => !estPlace(cle) || !yEtait(cle, nom) || restent.has(nom)));
   for (const [cle, nom] of placesPrises(apres)) {
     const la = suite[cle];
     if (avant[cle] === nom) continue;
+    // Un échange dont un autre admin a déjà sorti l'un des deux : celui qui reste garde sa place.
+    if (la && la === avant[cle] && restent.has(la) && !placeDe(suite, nom)) continue;
     if (!la || la === nom || la === avant[cle]) suite = deplacer(suite, nom, cle);
     // Deux admins sur la même place du banc : le second s'assoit à côté.
     else if (Number(cle.slice(1)) > 11 && !placeDe(suite, nom)) suite = deplacer(suite, nom, assiseLibre(suite, campDe(cle)!));
