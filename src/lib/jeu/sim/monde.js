@@ -442,7 +442,9 @@ function agir(m, j) {
     // se coupe à 30 % comme un geste coupable (la réactivité avant la beauté du clip)
     // (22/12 : un tacle debout qui vient de gagner la balle aussi : sa passe part tout de suite)
     const coupe = j.g && (j.mode === 'geste' ? coupable(j.g) || ((j.g.type === 'tacleDebout' || j.g.type === 'contre') && j.g.fait && j.g.age - j.g.impactAge > 0.05 && porteur(m) === j) : j.mode === 'pivot' && j.g.t >= COUPE * j.g.fin);
-    if (m.t - F.t > (F.attend ? 1.4 : 0.9)) j.file = null;
+    // (31/12 : tant qu'un geste dessiné se joue, ce qui le suit attend, même derrière un pivot d'une seconde ; deux appuis de suite, le second se perdait une fois sur deux)
+    if (j.g?.type === 'figure') F.fin = m.t + 0.15;
+    if (m.t - F.t > (F.attend ? 1.4 : 0.9) && m.t > (F.fin ?? -1)) j.file = null;
     else if ((libre(j) && !prisPied(j) && !enPrepa(j)) || coupe) {
       if (!libre(j)) { const piv = j.mode === 'pivot'; if (enPrise(j) && !j.g.donnees.fait) lacherPrise(m, j); else finirGeste(j); if (piv) j.mode = 'loco'; j.recup = 0; }
       a = F.a; j.file = null;
