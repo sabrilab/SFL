@@ -1054,7 +1054,7 @@ export function creerJambes(perso) {
       }
       v4.copy(P.out);
       if (FG && FG.tir() && !P.veutTouche) { degager(P, ctx, C, y0, dt, true); degagerTibia(P, ctx, dt); degager(P, ctx, C, y0, 0, true); }
-      else { degagerTibia(P, ctx, dt); if (!(P.ge && P.ge.oui)) degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); } // (unGeste l'a déjà sorti de la balle)
+      else { degagerTibia(P, ctx, dt); if (FG || !(P.ge && P.ge.oui)) degager(P, ctx, FG ? FG.contact(P.i) : C, y0, dt); } // (hors d'une fiche, unGeste l'a déjà sorti de la balle)
       // (30/12) planté dans l'herbe, il ne s'écarte pas plus vite que PAS.ecarte : une passe à 11 m/s qui lui filait entre les jambes le faisait sauter
       // de 18 cm pour une seule image, et revenir ; le genou claquait. Si vite passée, elle ne se voit pas dans la chaussure
       v2.copy(P.out).sub(v4); P.ecarte ??= V();
@@ -1363,8 +1363,11 @@ export function creerJambes(perso) {
    * l'ancien trajet (toucher, plus bas) : cette fonction ne traite que la touche ordinaire de conduite, de contrôle ou de prise.
    */
   function unGeste(P, ctx, C, y0, dt) {
-    const G = (P.ge ??= { oui: false, t: 0, n: 0, d: 0, L: 0, T: 0, R: 0, pl: V(), m: V() });
+    const G = (P.ge ??= { oui: false, t: 0, n: 0, d: 0, L: 0, T: 0, R: 0, pl: V(), m: V(), img: -2 });
     if (!(dt > 0) || ctx.saut || P.sol || (C && C.vif && P.veutTouche) || P.elanOk === false) { G.oui = false; return false; }
+    // (une fiche, dessinée, a pu passer entre-temps sans jamais appeler cette fonction : son état n'est plus à jour, on repart de zéro)
+    if (G.oui && G.img !== image - 1) G.oui = false;
+    const base = (P.geB ??= V()).copy(P.out); // (la place du pas ordinaire, avant que ce geste n'y touche : l'écart se mesure depuis elle)
     const vers = P.veutTouche && ctx.rayon > 0 && C.tau > -0.5 * dt;
     if (vers) {
       if (P.plVu !== image) { G.oui = false; return false; }
@@ -1383,18 +1386,19 @@ export function creerJambes(perso) {
       { const l = G.m.length(); if (l > 9) G.m.multiplyScalar(9 / l); }
       versPoint(P.prec, P.vA, but.A, G.m, T, dt, v2);
       P.out.copy(v2); degager(P, ctx, C, y0, dt); v2.copy(P.out); // (une fois, avant l'élan : la correction de plus bas n'y ajoute plus rien)
-      G.oui = true; G.t = C.tau + h2;
+      G.oui = true; G.img = image; G.t = C.tau + h2;
       P.cL += (angle(but.lacet - P.lv) - P.cL) * w; P.cT += (angle(but.tangage - P.tv) - P.cT) * w; P.cR += (1 - P.cR) * w; G.L = P.cL; G.T = P.cT; G.R = P.cR; G.n = -1;
       diag.contact = w; P.enTouche = true; P.offT = 0; P.apres = C.apres; P.fouet = null;
     } else if (G.oui) {
       // la balle est partie : il va se poser
+      G.img = image;
       G.t -= dt; G.n = Math.max(0, G.n) + dt; P.wC = 0; P.enTouche = false;
       if (G.t <= 0) { G.oui = false; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0; return false; }
       versPoint(P.prec, P.vA, G.pl, v0.set(0, 0, 0), G.t + dt, dt, v2);
       P.out.copy(v2); degager(P, ctx, C ?? null, y0, dt); v2.copy(P.out);
       const k = 1 - lisse(G.n / P.apres); P.cL = G.L * k; P.cT = G.T * k; P.cR = G.R * k;
     } else return false;
-    P.cur.copy(v2).sub(P.out); P.off0.copy(P.cur);
+    P.cur.copy(v2).sub(base); P.off0.copy(P.cur); // (rendu à toucher, plus bas, si ce geste s'arrête en route : pas de saut)
     P.out.copy(v2); composer(P, P.lv + P.cL, P.tv + P.cT, P.kR * (1 - P.cR), P.qOut);
     const b1 = bas(P, P.out, P.qOut) - y0; if (b1 < 0.004) P.out.y += 0.004 - b1;
     return true;
