@@ -70,10 +70,12 @@ export function elanCorps(al, at, start, lance, out, vite = 1, gardien = false) 
  * le bassin y tombe à 50 cm du sol, le buste couché à 63°, et le nôtre faisait pareil pour se retourner en marchant.
  *   · profondeur : la capture le descend de `bas` (m), il allait à v (m/s) → de combien il descend vraiment ;
  *   · penche : le buste est à `a` de la verticale (rad) → l'angle qu'il garde.
+ *   · (31/12) demi : dans un demi-tour en pleine course (0 à 1). Il restait couché à 49°, le temps d'être vu ; cinq vraies captures de coureurs
+ *     qui se retournent, lancés à 4 ou 5 m/s, ne passent jamais 38° : [libre, plus] pour lui.
  */
-export const PROFOND = { lent: 0.12, vite: 0.32, v: [2, 7], libre: 32 * DEG, plus: 14 * DEG };
+export const PROFOND = { lent: 0.12, vite: 0.32, v: [2, 7], libre: 32 * DEG, plus: 14 * DEG, demi: [22 * DEG, 10 * DEG] };
 export const profondeur = (bas, v) => { const P = PROFOND, m = P.lent + (P.vite - P.lent) * part(v, P.v[0], P.v[1]); return bas > 0 ? m * (1 - Math.exp(-bas / m)) : bas; };
-export const penche = (a) => { const P = PROFOND; return a > P.libre ? P.libre + P.plus * (1 - Math.exp(-(a - P.libre) / P.plus)) : a; };
+export const penche = (a, demi = 0) => { const P = PROFOND, l = P.libre + (P.demi[0] - P.libre) * demi, p = P.plus + (P.demi[1] - P.plus) * demi; return a > l ? l + p * (1 - Math.exp(-(a - l) / p)) : a; };
 
 /**
  * (29/12, Bola : « beaucoup plus humaines. Beaucoup plus naturelles ») L'équilibre. Un corps n'accélère que par ses pieds : sur la durée d'un pas,
