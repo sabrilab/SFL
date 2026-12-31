@@ -2388,13 +2388,13 @@ moyenne : 472 → 439. Le dessin seul change : la simulation, donc le jeu, est l
 ## La garde du défenseur, des bras qui vivent (31/12/2026)
 
 Celui qui défend face au porteur gardait les bras pendants, les mêmes pendant une seconde (six joueurs regardés de près par plan). Mesuré à côté de
-vraies captures de pas chassés (`jog_strafe_left`, `jog_strafe_right`) : sa main, vue de l'épaule, bougeait de 0,55 m/s au lieu de 1,05, et son bras se
-balançait de 19° d'avant en arrière au lieu de 40 à 68. Partout ailleurs (marche, trot, recul, de côté sans la garde), nos bras bougent autant que les
+vraies captures de pas chassés (`jog_strafe_left`, `jog_strafe_right`), par demi-secondes de garde : sa main, vue de l'épaule, bougeait de 0,41 m/s au lieu
+de 1,11, et son bras se balançait de 15° d'avant en arrière au lieu de 49. Partout ailleurs (marche, trot, recul, de côté sans la garde), nos bras bougent autant que les
 vrais, ou plus : rien n'y a changé.
 
 `GARDE_CORPS.bras` (`rendu/duels.js`) : les bras s'ouvrent, plus encore de tout près ; ils balancent avec les pas glissés, comme dans les captures (les
 pieds écartés, le bras du côté où il va est devant et l'autre derrière ; les pieds rapprochés, l'inverse ; le coude se plie quand le bras passe devant,
-l'épaule suit) ; ils se jettent du côté d'où il part. Maintenant : 1,06 m/s, et 38° d'avant en arrière.
+l'épaule suit) ; ils se jettent du côté d'où il part. Maintenant : 1,15 m/s, et 32° d'avant en arrière (un tiers de moins que les vrais).
 
 Trois pièges :
 
@@ -2416,8 +2416,9 @@ Deux pièges, trouvés par les bancs :
   que le pied reste au bord.
 - **Au-dessus d'un joueur couché**, il le poussait sur lui : là, l'écart garde l'ancienne règle, tout de suite et sans rien prévoir (`COTE.couche`).
 
-- **Le banc** : « Les bras de la garde » (`npx tsx tools/jeu-banc-anim.ts`), 0,8 à 1,6 m/s. Les deux pièges sont jugés par des contrôles déjà là
-  (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
+- **Le banc** : « Les bras de la garde » (`npx tsx tools/jeu-banc-anim.ts`), 0,7 à 1,6 m/s, de côté ou en reculant, après 0,3 s de garde. Sans ce délai, les
+  bras qui changent de pose en se mettant en garde cachaient des bras immobiles : l'ancien jeu passait. Lu ainsi, image par image : 0,33 pour l'ancien jeu,
+  0,90 maintenant, 0,97 pour les captures. Les deux pièges des jambes sont jugés par des contrôles déjà là (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

@@ -177,23 +177,24 @@ const port: Record<string, { bassin: number[]; genou: number[]; buste: number[] 
 const TENUE = 2, portTout: typeof port = {}, pousses = new WeakMap<object, { vx: number; vz: number; ax: number; az: number }>();
 const PLI = [['leftupleg', 'leftleg', 'leftfoot'], ['rightupleg', 'rightleg', 'rightfoot']], pH = new THREE.Vector3(), pK = new THREE.Vector3(), pA = new THREE.Vector3();
 /**
- * (31/12) Les bras de celui qui glisse en garde : la vitesse de sa main vue de l'épaule (m/s, les épaules pour repère), image après image. Dans de vraies
- * captures de pas chassés : 1,05 ; chez nous, avant : 0,54. Une image seule compte si celle d'avant était aussi en garde.
+ * (31/12) Les bras de celui qui glisse en garde, de côté ou en reculant : la vitesse de sa main vue de l'épaule (m/s, les épaules pour repère), image après
+ * image. Une image ne compte que si celle d'avant était aussi en garde, et après 0,3 s de garde : le temps d'y entrer, ses bras changent de pose, et ce
+ * mouvement-là cachait des bras immobiles.
  */
-const brasGarde: number[] = [], mainsVues = new WeakMap<object, { t: number; d: number[] }>();
-function mesurerBras(M: Any, j: Any, P: Any) {
+const brasGarde: number[] = [], mainsVues = new WeakMap<object, { t: number; de: number; d: number[] }>();
+function mesurerBras(M: Any, j: Any, P: Any, glisse: boolean) {
   const o = (n: string) => new THREE.Vector3().setFromMatrixPosition(P.os[n].matrixWorld), g = o('leftarm'), d = o('rightarm');
   const l = Math.hypot(g.x - d.x, g.z - d.z) || 1, ux = (g.x - d.x) / l, uz = (g.z - d.z) / l;
   const vu = (a: THREE.Vector3, b: THREE.Vector3) => { const x = a.x - b.x, z = a.z - b.z; return [x * ux + z * uz, a.y - b.y, x * -uz + z * ux]; };
-  const D = [...vu(o('lefthand'), g), ...vu(o('righthand'), d)], V = mainsVues.get(j), dt = V ? M.t - V.t : 0; mainsVues.set(j, { t: M.t, d: D });
-  if (V && dt > 0.005 && dt < 0.03) for (const i of [0, 3]) brasGarde.push(Math.hypot(D[i] - V.d[i], D[i + 1] - V.d[i + 1], D[i + 2] - V.d[i + 2]) / dt);
+  const D = [...vu(o('lefthand'), g), ...vu(o('righthand'), d)], V = mainsVues.get(j), dt = V ? M.t - V.t : 0, suit = !!V && dt > 0.005 && dt < 0.03, de = V && suit ? V.de : M.t; mainsVues.set(j, { t: M.t, de, d: D });
+  if (V && suit && glisse && M.t - de > 0.3) for (const i of [0, 3]) brasGarde.push(Math.hypot(D[i] - V.d[i], D[i + 1] - V.d[i + 1], D[i + 2] - V.d[i + 2]) / dt);
 }
 function mesurerPort(M: Any, j: Any, P: Any, A: Any, e: Any) {
   const F = pousses.get(j) ?? { vx: j.v.x, vz: j.v.z, ax: 0, az: 0 }, lisse = 1 - Math.exp(-1 / 6); pousses.set(j, F);
   F.ax += ((j.v.x - F.vx) * 60 - F.ax) * lisse; F.az += ((j.v.z - F.vz) * 60 - F.az) * lisse; F.vx = j.v.x; F.vz = j.v.z;
   if (M.phase !== 'jeu' || M.arret || M.hors || j.gardien || j.g || j.mode !== 'loco' || M.balle.possesseur === j.i || M.balle.recepteur === j.i) return;
   const v = Math.hypot(j.v.x, j.v.z), av = j.v.x * Math.sin(j.cap) + j.v.z * Math.cos(j.cap), garde = (e.garde ?? 0) > 0.05;
-  if ((e.garde ?? 0) > 0.5 && v > 1 && v < 4) mesurerBras(M, j, P);
+  if ((e.garde ?? 0) > 0.5) mesurerBras(M, j, P, v > 1 && v < 4 && av < 0.73 * v);
   const k = garde ? (v < 4 ? 'garde' : null) : av < 0.8 * v ? null : v >= 2 && v < 5 ? 'trot' : v >= 0.8 && v < 1.8 ? 'marche' : null; if (!k) return;
   const g = PLI.map(([a, b, c]) => {
     P.os[a].getWorldPosition(pH); P.os[b].getWorldPosition(pK); P.os[c].getWorldPosition(pA);
@@ -760,8 +761,8 @@ verifier('Sortie des gestes sur un appui', sorties >= 30 && sortiesAppui / sorti
   verifier('Debout sur ses jambes', q5('trot', 'bassin') >= 0.875 && q5('trot', 'genou') <= 43 && q5('garde', 'bassin') >= 0.878 && q5('garde', 'genou') <= 49 && q5('marche', 'bassin') >= 0.875, `à allure tenue (moins de ${TENUE} m/s²), ${dit('trot')} ; ${dit('garde')} ; ${dit('marche')} ; en comptant ceux qui démarrent, freinent ou virent, ${dit('trot', portTout)} ; ${dit('garde', portTout)}`);
 }
 {
-  const v = brasGarde.reduce((a, b) => a + b, 0) / (brasGarde.length || 1);
-  verifier('Les bras de la garde', brasGarde.length > 400 && v >= 0.8 && v <= 1.6, `${brasGarde.length / 2} images d'un défenseur qui glisse en garde (1 à 4 m/s) : sa main bouge de ${v.toFixed(2)} m/s, vue de l'épaule (0,8 à 1,6 ; 0,54 avant ; 1,05 dans de vraies captures de pas chassés)`);
+  const v = brasGarde.sort((a, b) => a - b)[brasGarde.length >> 1] ?? 0;
+  verifier('Les bras de la garde', brasGarde.length > 400 && v >= 0.7 && v <= 1.6, `${brasGarde.length / 2} images d'un défenseur en garde, qui glisse de côté ou recule (1 à 4 m/s) : sa main bouge de ${v.toFixed(2)} m/s, vue de l'épaule (0,7 à 1,6)`);
 }
 // (22/12 : le bassin descend autant qu'il faut pour que les deux pieds posés tiennent, rendu/jambes.js ; 6 cm au plus avant)
 // (lot 8 : 15 cm : une passe jouée loin sur le côté, le genou d'appui plié, regardée image par image)
