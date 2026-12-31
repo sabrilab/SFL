@@ -27,6 +27,8 @@ const HANCHES = [-.0016, .9244, .0262];
 const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.16, righthand: 1.06 };
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
 const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
+// (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
+const GENOU = -0.28;
 const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
@@ -68,6 +70,7 @@ export function creerPoseAccueil() {
       but.set(0, monte, 2 * roule).applyQuaternion(qr).add(c);
       const L1 = a.distanceTo(b), L2 = b.distanceTo(c), dir = but.clone().sub(a), D = Math.min(dir.length(), L1 + L2 - 1e-4); dir.normalize();
       const x = (L1 * L1 - L2 * L2 + D * D) / (2 * D), h = Math.sqrt(Math.max(L1 * L1 - x * x, 0)), p = b.clone().sub(a); p.addScaledVector(dir, -p.dot(dir)).normalize();
+      p.applyAxisAngle(dir, GENOU);
       const genou = a.clone().addScaledVector(dir, x).addScaledVector(p, h), fin = a.clone().addScaledVector(dir, D);
       viser(A, B, genou); viser(B, C, fin); C.quaternion.copy(B.getWorldQuaternion(w).invert().multiply(pied)); C.updateWorldMatrix(false, true);
     },
