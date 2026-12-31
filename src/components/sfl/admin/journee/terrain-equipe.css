@@ -71,7 +71,7 @@
 .lien-note[data-ton="rouge"] { color: #fff; }
 .lien-note--grande { height: 32px; padding: 0 11px; font-size: 17px; }
 /* Sur le buste : ni le visage, ni le poste, ni la note du joueur. */
-.te__lien-note { position: absolute; left: 50%; top: 15.4cqw; min-width: 0; height: 21px; padding: 0 6px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
+.te__lien-note { position: absolute; left: calc(50% - 1.3cqw); top: 17cqw; min-width: 0; height: 20px; padding: 0 5px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
 .te__lien { position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 99px; background: var(--trait); color: var(--fond); font-size: 12px; font-weight: 700; line-height: 1; }
 .te__lien::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px #0b0b0c; }
 .te__lien::after { content: ""; position: absolute; inset: -9px -8px; }
