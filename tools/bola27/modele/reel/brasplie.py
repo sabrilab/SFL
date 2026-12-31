@@ -1,10 +1,9 @@
 """Le bras plié de l'accueil (31/12/2026), le poing sur la cuisse : sculpté plié, dans la pose même où on le voit.
-   python3 tools/bola27/modele/reel/brasplie.py public/jeu/chars/sculpte/bras.bin [dossier où garder le maillage]      (numpy)
+   (pas de commande ici : poingplie.py écrit bras.bin, le bras et le poing ensemble)
    Le bras du match est sculpté tendu : plié, son coude faisait un angle et son avant-bras une quille (tous les juges, vingt tours). Ici les contours sont ceux de l'image de Bola,
    relevés sur elle à la même échelle, puis chaque point est ramené dans la pose de repos par l'inverse de ses os : plié comme à l'accueil, il retombe exactement sur la sculpture.
-   Il part sous la manche et finit au poignet sur la peau d'origine (joueur.bin) : à relancer si le bras ou la pose de l'accueil changent. Après mains.py : il fond aussi la lumière du
-   poing dans la sienne, au poignet (les normales de mains.bin), pour qu'aucun bourrelet ne se lise entre les deux pièces."""
-import sys, json, struct, pathlib, numpy as np
+   Il part sous la manche et finit au poignet, sur la peau d'origine (joueur.bin) : à relancer si le bras ou la pose de l'accueil changent."""
+import json, struct, pathlib, numpy as np
 from mains import BRAS, POIGNET_PLEIN
 RACINE = pathlib.Path(__file__).resolve().parents[4]
 # les os de la pose, vus de celui du bras (11) : l'épaule, l'avant-bras, la main ; relevés à l'accueil, au repos
@@ -68,33 +67,25 @@ def sculpter():
     for i in range(len(S)):  # un rayon perdu : ses voisins
         b = np.isnan(r[i]) & m[i]
         if b.any(): r[i][b] = np.interp(np.flatnonzero(b), np.flatnonzero(~b & m[i]), r[i][~b & m[i]], period=NA) if (~b & m[i]).any() else R[i][b]
-    R = np.where(m, R * (1 - k) + (np.nan_to_num(r) + POIGNET_PLEIN * (s > 0)) * k, R); return O + D * R[..., None], k
+    R = np.where(m, R * (1 - k) + (np.nan_to_num(r) + POIGNET_PLEIN * (s > 0)) * k, R); return O + D * R[..., None], R
 def normales(X):
     d = lambda u: np.gradient(u, axis=0); e = np.roll(X, -1, 1) - np.roll(X, 1, 1); n = np.cross(e, d(X)); n /= np.linalg.norm(n, axis=-1, keepdims=True); return n * np.sign((n * (X - X.mean(1, keepdims=True))).sum(-1).mean())
 def triangles(n):
     i, j = np.meshgrid(np.arange(n - 1), np.arange(NA), indexing='ij'); a = i * NA + j; b = i * NA + (j + 1) % NA; return np.concatenate([np.stack([a, b, a + NA], -1).reshape(-1, 3), np.stack([b, b + NA, a + NA], -1).reshape(-1, 3)])
-MAINS = RACINE / 'public/jeu/chars/sculpte/mains.bin'
-def fondre(X, n, s):
-    """la lumière du poignet : les normales des deux pièces, moyennées à un centimètre près là où elles se rejoignent ; rend celles du bras, réécrit celles du poing"""
-    b = bytearray(open(MAINS, 'rb').read()); l = struct.unpack('<I', b[:4])[0]; o = 4 + l; al = lambda x: (x + 3) // 4 * 4; v = json.loads(bytes(b[4:o]))['poing']; N = v['n']
-    p = np.frombuffer(bytes(b), '<u2', N * 3, o).reshape(-1, 3) / 65535 * v['b'] + v['a']; o += al(N * 6); on = o; m = np.frombuffer(bytes(b), 'i1', N * 3, o).reshape(-1, 3) / 127; o += al(N * 3) + al(N)
-    J = np.frombuffer(bytes(b), 'u1', N * 4, o).reshape(-1, 4); o += 4 * N; W = np.frombuffer(bytes(b), 'u1', N * 4, o).reshape(-1, 4) / 255; w = np.stack([(W * (J == j)).sum(1) for j in IDS], 1); M = np.einsum('ij,jkl->ikl', w, FF)
-    H = plier(p, w); h = np.einsum('ikl,il->ik', M[:, :, :3], m); h /= np.linalg.norm(h, axis=1, keepdims=True); va, vh = s < 362, p[:, 0] > .666  # (seulement la peau qu'on voit)
-    Q, q = np.concatenate([X[va], H[vh]]), np.concatenate([n[va], h[vh]]); out = []
-    for P, k, f in ((X, n, lisse(s, 235, 330)), (H, h, 1 - lisse(p[:, 0], .688, .735))):
-        r = k.copy()
-        for i in np.flatnonzero(f > 0):
-            e = np.exp(-((Q - P[i]) ** 2).sum(1) / .015 ** 2) * np.clip(q @ k[i] + .1, 0, 1); a = (e[:, None] * q).sum(0); a = k[i] * (1 - f[i]) + f[i] * a / np.linalg.norm(a); r[i] = a / np.linalg.norm(a)
-        out.append(r)
-    g = np.linalg.solve(M[:, :, :3], out[1][..., None])[..., 0]; g /= np.linalg.norm(g, axis=1, keepdims=True); b[on:on + 3 * N] = np.round(g * 127).astype('i1').tobytes(); open(MAINS, 'wb').write(bytes(b)); return out[0]
-if __name__ == '__main__':
-    X, k = sculpter(); X = X[:np.searchsorted(S, 378)]; n = normales(X); T = triangles(len(X)); X, n = X.reshape(-1, 3), n.reshape(-1, 3)
-    a, b, c = (X[T[:, i]] for i in range(3)); T = T if (np.cross(b - a, c - a) * n[T[:, 0]]).sum() > 0 else T[:, ::-1]
-    n = fondre(X, n, np.repeat(S[:len(X) // NA], NA)); V = plier(P0, W0); w = np.zeros((len(X), 4)); o = np.zeros(len(X))
-    for i, p in enumerate(X): d = np.exp(-((V - p) ** 2).sum(1) / .009 ** 2) + 1e-12; w[i] = (d[:, None] * W0).sum(0) / d.sum(); d = np.exp(-((V - p) ** 2).sum(1) / .006 ** 2) + 1e-12; o[i] = (d * O0).sum() / d.sum()
-    W = np.round(w * 255).astype(int); W[np.arange(len(W)), W.argmax(1)] += 255 - W.sum(1); M = np.einsum('ij,jkl->ikl', W / 255, FF)  # les poids tels qu'ils seront lus : l'inverse est exact
-    P = np.linalg.solve(M[:, :, :3], (X - M[:, :, 3])[..., None])[..., 0]; m = np.linalg.solve(M[:, :, :3], n[..., None])[..., 0]; m /= np.linalg.norm(m, axis=1, keepdims=True)
-    e, d = P.min(0), np.ptp(P, axis=0); N = len(P); h = json.dumps({'plie': {'n': N, 't': len(T), 'a': e.tolist(), 'b': d.tolist()}}, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); bourre = lambda x: x + b'\0' * (-len(x) % 4)
-    B = [np.round((P - e) / d * 65535).astype('<u2').tobytes(), np.round(m * 127).astype('i1').tobytes(), np.round(np.clip(o, 0, 1) * 255).astype('u1').tobytes(), np.tile(np.array(IDS, 'u1'), (N, 1)).tobytes(), W.astype('u1').tobytes(), T.astype('<u2').tobytes()]
-    open(sys.argv[1], 'wb').write(struct.pack('<I', len(h)) + h + b''.join(bourre(x) for x in B)); print(N, len(T), 'repos x', P[:, 0].min().round(3), P[:, 0].max().round(3), 'ecart', np.abs(plier(P, W / 255) - X).max())
-    if len(sys.argv) > 2: np.savez(f'{sys.argv[2]}/plie.npz', X=X, Z=zoom(X), n=n, T=T, o=o, P=P, m=m, V=zoom(V), T0=T0)
+def ranger(X, n, V=None):
+    """de la pose au repos : chaque point ramené par l'inverse de ses os, avec les poids tels qu'ils seront lus (l'inverse est exact) ; ceux de la peau d'origine la plus proche, et la main seule où V vaut 1"""
+    A = plier(P0, W0); w = np.zeros((len(X), 4)); o = np.zeros(len(X))
+    for i, p in enumerate(X): d = np.exp(-((A - p) ** 2).sum(1) / .009 ** 2) + 1e-12; w[i] = (d[:, None] * W0).sum(0) / d.sum(); d = np.exp(-((A - p) ** 2).sum(1) / .006 ** 2) + 1e-12; o[i] = (d * O0).sum() / d.sum()
+    if V is not None: w = w * (1 - V[:, None]) + V[:, None] * [0, 0, 0, 1]
+    W = np.round(w * 255).astype(int); W[np.arange(len(W)), W.argmax(1)] += 255 - W.sum(1); M = np.einsum('ij,jkl->ikl', W / 255, FF)
+    P = np.linalg.solve(M[:, :, :3], (X - M[:, :, 3])[..., None])[..., 0]; m = np.linalg.solve(M[:, :, :3], n[..., None])[..., 0]; return P, m / np.linalg.norm(m, axis=1, keepdims=True), W, o
+def ecrire(sortie, pieces):
+    E, B = {}, []; bourre = lambda x: x + b'\0' * (-len(x) % 4)
+    for nom, (P, m, W, o, T) in pieces.items():
+        e, d = P.min(0), np.ptp(P, axis=0); N = len(P); E[nom] = {'n': N, 't': len(T), 'a': e.tolist(), 'b': d.tolist()}
+        B += [np.round((P - e) / d * 65535).astype('<u2').tobytes(), np.round(m * 127).astype('i1').tobytes(), np.round(np.clip(o, 0, 1) * 255).astype('u1').tobytes(), np.tile(np.array(IDS, 'u1'), (N, 1)).tobytes(), W.astype('u1').tobytes(), T.astype('<u2').tobytes()]
+    h = json.dumps(E, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); open(sortie, 'wb').write(struct.pack('<I', len(h)) + h + b''.join(bourre(x) for x in B)); print({k: (v['n'], v['t']) for k, v in E.items()})
+def bras():
+    """le bras dans la pose : ses points, ses normales, ses triangles et la distance de chaque point au coude"""
+    X, _ = sculpter(); X = X[:np.searchsorted(S, 378)]; n = normales(X); T = triangles(len(X)); X, n = X.reshape(-1, 3), n.reshape(-1, 3); a, b, c = (X[T[:, i]] for i in range(3))
+    return X, n, T if (np.cross(b - a, c - a) * n[T[:, 0]]).sum() > 0 else T[:, ::-1], np.repeat(S[:len(X) // NA], NA)
