@@ -251,10 +251,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const pr = Math.min(window.devicePixelRatio || 1, qualite === 'jeuUltra' || (mode === 'eleve' && petit) ? 2 : qualite === 'jeu' ? (petit ? 1.25 : 1) : 1.5);
   let echelle = 1; // la définition adaptative
   // (30/12, l'accueil posé à côté de l'image de Bola : son joueur y était dessiné à la moitié de la définition d'un iPhone, le col crénelé, « SFL » et
-  // « BOLA » illisibles) à l'accueil, un joueur ou deux et rien qui court : jusqu'à 2,5 points par point d'écran, 1,6 million de pixels au plus. Si les
+  // « BOLA » illisibles) à l'accueil, un joueur ou deux et rien qui court : jusqu'à 2,5 points par point d'écran, 2,2 millions de pixels au plus. Si les
   // images traînent (une sur trois au-delà de 40 ms), un palier de moins, et la page s'en souvient ; le match, lui, garde son régime.
   const NET = { paliers: qualite === 'jeu' ? [1] : [2.5, 2, 1], palier: 0, actif: false, n: 0, lentes: 0, avant: 0 };
-  const gainNet = (w, h) => Math.max(1, Math.min(NET.paliers[NET.palier], window.devicePixelRatio || 1, Math.sqrt(1.6e6 / (w * h))) / pr);
+  const gainNet = (w, h) => Math.max(1, Math.min(NET.paliers[NET.palier], window.devicePixelRatio || 1, Math.sqrt(2.2e6 / (w * h))) / pr);
   const dims = () => {
     const w = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1, k = pr * (NET.actif ? gainNet(w, h) : echelle);
     return [w, h, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];

@@ -2050,6 +2050,9 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   **Le jury** : 195, 4 sur 4 (pose 6,8 → 7,2, chaussures 6,2 → 6,6, tenue 6,2 → 6,6).
 - **31/12, l'accueil : la main qui pend, relevée sur l'image** (`modele/reel/mains.py`). Elle tombait droit, le pouce et l'index en pince. Comme le poing, elle est maintenant dessinée dans le plan de l'écran, doigt par doigt, sur celle de l'image à la même échelle (`im`, la matrice `ECRAN` la ramène au repos de la main) : l'index descend et se replie, le pouce pend devant, les trois autres dépassent derrière, dans une ombre rouge que peint le nuanceur (`prof`, `bas`, `lat` : le même repère). Avec elle : le poing de l'autre main un peu plus petit (`TAILLE` .89), son ombre plus noire au contact, un coude plus rond avec son pli, la tache sombre sous le bracelet ôtée. Clé v1058.
   **Le jury** : 198, 4 sur 4 (pose 6,8 → 7,3, corps 5,9 → 6,2). Refusés avant, 2 sur 4 chacun (196 et 197) : le bras plié aminci d'un cinquième, puis d'un dixième. Mesuré, il est plus proche de l'image ; la moitié des juges le trouvent « grêle » sous sa manche. Il garde son épaisseur.
+  Un joueur net (jury 199, 4 sur 4, tenue 6,1 → 6,75) : à l'accueil, « SFL », « BOLA » et les bandes bavaient, les bords étaient en escalier. L'image y passe à 2,2 millions de pixels au plus (`NET`, `match.js` ; 2,5 points par point d'écran, le palier du dessous si les images traînent) et FXAA (`uFin`, `rendu/image.js`) ne garde sa force que là où le joueur se découpe sur le fond flou : ailleurs, quatre échantillons par pixel suffisent, et il brouillait les lettres. Une lumière chaude et large sur le flanc de dehors du maillot et du short (`CHAUD_L`, `joueur-sculpte.js`).
+  Le short de l'image (juries 200 et 201, 2 puis 4 sur 4, tenue 6,1 → 7,0) : ourlet contre ourlet à la même échelle, la jambe d'appui du short finissait trop haut et rentrait en dedans ; elle descend maintenant vers l'intérieur, droite, et la jambe levée se ferme contre la cuisse au dehors et pend en boucle dessous, sans trait clair dans l'ouverture. Sa lune, plus basse, compte l'étirement du tissu et reste ronde (`SHORT`, le vertex du short, `uSalon` seulement). Les genoux sont plus pleins, la chaussette rentre dans la chaussure, la peau est noire sous le short (elle faisait des points orange par les coutures). Le jury 200 était faussé : le joueur respirait autrement sur les deux photos, et les juges notaient son coude. `essais/figer-accueil.sh` arrête la pose au même instant dans les versions d'essai : à passer avant toute comparaison de l'accueil.
+  *Un pointillé clair sur la chaussette* (trois juges) : au bord du protège-tibia, vu de biais, quelques triangles montrent leur envers, peints comme l'intérieur, la normale retournée. Sous 0,44 m, l'envers de la chaussette se peint comme l'endroit.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
@@ -2421,6 +2424,38 @@ Deux pièges, trouvés par les bancs :
 - **Le banc** : « Les bras de la garde » (`npx tsx tools/jeu-banc-anim.ts`), 0,7 à 1,6 m/s, de côté ou en reculant, après 0,3 s de garde. Sans ce délai, les
   bras qui changent de pose en se mettant en garde cachaient des bras immobiles : l'ancien jeu passait. Lu ainsi, image par image : 0,33 pour l'ancien jeu,
   0,90 maintenant, 0,97 pour les captures. Les deux pièges des jambes sont jugés par des contrôles déjà là (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
+
+## Un pied qui saute, vu au ralenti (31/12/2026)
+
+Regardés à 166 images par seconde de jeu, comme un but revu au ralenti, douze matchs de vingt secondes montraient 44 fois un pied à plus de 22 m/s vu du
+bassin : il partait en l'air ou de côté en deux ou trois images, puis revenait. Aucun vrai pied n'y va, même en frappant. À 60 images par seconde, le saut
+se perd entre deux images : les bancs ne le voyaient pas. Maintenant : 11 fois, dont deux jambes qui finissent une frappe.
+
+La cause principale : **un écart ajouté pour l'œil, compté deux fois.** `amortirGenou` adoucit le pli du genou par un écart (`P.gO`) posé sur l'angle du
+pas. Quand `retenirCuisse` avait freiné la cuisse, il gardait comme angle du pas (`P.genou`) celui de la jambe dessinée, écart compris ; l'image
+d'après l'ajoutait encore, et la jambe montait à hauteur de hanche en six images. L'état d'où repart l'image suivante est toujours celui d'AVANT les
+corrections.
+
+Les autres, une par une :
+
+- **Ce qui tient un pied hors du ballon entrait dans son élan** : une passe armée au-dessus de la balle emportait la jambe jusqu'à la poitrine. L'écart
+  est gardé à part (`P.ecarte`, `P.part`), et se rend à 6 m/s au plus (`PAS.rendBalle`). Une touche ou une fiche repart, elle, de là où l'on voit le pied
+  (`rendreEcart`).
+- **Une fiche récrite pendant qu'un pied va à la balle** (le stick tourne juste avant la touche) refaisait tout son chemin en une image. La touche se
+  reconnaît à son numéro (`S.k`), pas à son objet, qui est neuf à chaque récriture ; le nouveau chemin se rejoint peu à peu (`raccorder`), et dans les six
+  derniers centièmes, le côté où part la balle ne tourne plus que de 4 rad/s (`SANS_SAUT`, `rendu/figures.js`).
+- **Un appui demandé alors que le pied est encore à 30 cm de l'herbe** : il a le temps de descendre (`descendre`). Le chemin qui lui reste se mesure vu du
+  corps qui avance, pas dans l'herbe : en plein sprint, il se posait sinon 5 centièmes trop tard, et loin de sa place.
+- **Le passage au-dessus de la balle** poussait le pied de 13 cm dès le premier millimètre : de plus en plus, maintenant. Et l'écart des deux jambes, près de
+  la balle, cède à 8 m/s au plus au lieu de s'effacer d'un coup (`COTE.cede`).
+- **Une balle contrée debout, à 80 cm du sol** : la simulation borne la hauteur du tacle, le pied, lui, montait d'un coup (`RATE_HAUT`).
+
+Le dessin seul change : la simulation, donc le jeu, est la même.
+
+- **Le banc**, nouveau : `npx tsx tools/jeu-banc-ralenti.ts` (quatre matchs au pouce simulé, un par terrain, environ 45 s ; `--detail` les liste). Six sauts par
+  minute de match au plus, les huit joueurs de champ ensemble ; l'ancien jeu en fait 13,5 et le rate, celui-ci 2,3.
+- **Reste à faire** : une frappe à 25 m/s qui passe dans la jambe d'un copain l'écarte encore d'un coup (il ne la voit pas venir) ; un appui demandé
+  trop tôt quand le pied est encore un mètre derrière.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
