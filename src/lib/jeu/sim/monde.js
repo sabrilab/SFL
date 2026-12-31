@@ -399,6 +399,10 @@ function copierIntention(j, src) {
   // (correctifs #32 : l'allure que donne le stick lui-même, avant les courses automatiques ; corps.js, le premier appui)
   it.stickHumain = it.allure; it.souple = false;
   it.recupere = false;
+  // (31/12) tout ce que l'ordinateur lui demandait un pas plus tôt s'efface. La marche arrière restait (it.recule, écrite par ia.js, effacée par
+  // intentionVide seulement) : pris en main pendant qu'il reculait, il plafonnait à 2,6 m/s, stick et sprint à fond, jusqu'à ce que l'ordinateur le
+  // reprenne ; une prise en main sur quinze, 8 % du temps balle au pied. (it.tourne : pasDemande l'efface à chaque pas)
+  it.recule = it.calme = it.doux = it.arrondi = it.presse = false; it.hate = it.v = 0; it.colle = it.enFace = null;
   it.regard = src.regard ?? null; it.contenir = !!src.contenir; it.protege = !!src.protege; it.charge = !!src.charge; it.vaBalle = true; it.cherche = false;
   it.tire = !!src.tire;
   // (bola-app#32, lot A) la charge en cours : touche tenue, puissance de la jauge, appui bref, côté du but visé

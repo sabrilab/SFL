@@ -1200,6 +1200,37 @@ ESSAIS.changerA.suite = appuyer(['LB'], 3);
     }
     verifier('la passe va au coéquipier visé, d\'où qu\'elle parte (22/12)', faux.length === 0, faux.length ? `${faux.length} sur ${n} ailleurs : ${faux.slice(0, 6).join(' ; ')}` : `${n} passes sur ${n}`);
   }
+  // 8. (31/12) pris en main pendant que l'ordinateur le faisait reculer, il court : rien de ce que l'ordinateur lui demandait ne reste. (La
+  //    marche arrière restait : 2,6 m/s au plus, stick et sprint à fond, une prise en main sur quinze.) Le stick devant lui, là où il a la place.
+  {
+    let n = 0;
+    const lents: string[] = [], v: number[] = [];
+    for (let g = 0; g < 10; g++) {
+      const m: Any = creerMonde({ graine: 500 + g, duree: 90, humains: [true, false], aides: [1, 0] });
+      demarrer(m, { intro: false });
+      const it: Any = { dx: 0, dz: 0, allure: 0, sprint: 0, action: null };
+      let E: Any = null, repos = 2;
+      while (m.t < 60 && m.phase !== 'fin') {
+        if (!E && m.t > repos && m.phase === 'jeu' && !m.arret) {
+          const j = m.joueurs.find((q: Any) => q.e === 0 && !q.gardien && !q.absent && q.i !== m.controle[0] && q.int.recule && q.mode === 'loco' && !q.g);
+          if (j) {
+            const ux = Math.sin(j.cap), uz = Math.cos(j.cap), X = j.p.x + ux * 7, Z = j.p.z + uz * 7;
+            const libre = Math.abs(X) < 8.5 && Math.abs(Z) < 14 && m.joueurs.every((q: Any) => { const dx = q.p.x - j.p.x, dz = q.p.z - j.p.z, a = dx * ux + dz * uz; return q === j || a < -0.5 || a > 8 || Math.abs(dx * uz - dz * ux) > 1.6; });
+            if (libre) { E = { j, t: m.t, v: 0 }; m.controleFixe = [j.i, null]; Object.assign(it, { dx: ux, dz: uz, allure: 1, sprint: 1 }); }
+          }
+        }
+        pas(m, [it, null]); m.evts.length = 0;
+        if (!E) continue;
+        E.v = Math.max(E.v, Math.hypot(E.j.v.x, E.j.v.z));
+        const gene = E.j.mode !== 'loco' || !!E.j.g || !!m.arret || m.phase !== 'jeu';
+        if (!gene && m.t - E.t < 1.2) continue;
+        if (!gene) { n++; v.push(E.v); if (E.v < 4) lents.push(`graine ${500 + g}, ${E.t.toFixed(1)} s, joueur ${E.j.i} : ${f2(E.v)} m/s`); }
+        E = null; repos = m.t + 1.5; m.controleFixe = null; Object.assign(it, { dx: 0, dz: 0, allure: 0, sprint: 0 });
+      }
+    }
+    v.sort((x, y) => x - y);
+    verifier('pris en main pendant qu\'il reculait, il part en sprint (31/12)', n >= 20 && !lents.length, `${n} prises en main, ${f2(v[0] ?? 0)} m/s au moins au bout de 1,2 s, ${f2(v[v.length >> 1] ?? 0)} d'ordinaire${lents.length ? `, ${lents.length} au pas : ${lents.slice(0, 4).join(' ; ')}` : ''}`);
+  }
 }
 console.log(echecs ? `\n${echecs} contrôle(s) en échec` : '\nTout est vert.');
 process.exit(echecs ? 1 : 0);
