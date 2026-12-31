@@ -1060,7 +1060,7 @@ const SUIVRE = 1.0; // la peau tirée vers la bouche garde le bombé de la joue
 const ACCENT = 0.75; // chacun sa tête : l'écart à la moyenne de la ligue, un peu poussé
 /** (29/12, son image de l'objectif) La tête un peu plus grande que nature, comme sur son image : le cou, lui, garde sa taille, et paraît donc plus fin. */
 const POMMETTE = 0.0012, NEZ_FIN = 0.20, ARETE = 0.0026, PONT_FIN = 0.22, ARCADE = 0.0026, ORBITE = 0.0020, NEZ_COURT = 0.0044, JOUE_ETROITE = 0.0050;
-const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0.0065;
+const GRANDE_TETE = 0.12, GORGE = 0.010, VISAGE_ETROIT = 0.12, MENTON_COURT = 0.0065, MACHOIRE_RONDE = 0.0060;
 const MENTON_ROND = [0.07, 0.0030];
 const JOUE_PLEINE = 0.0020, BOUCHE_NUE = 0.17;
 const OEIL_PETIT = [0.15, 0.15], COIN_BOUCHE = 0.0004, OVALE = [0.06, 0.02], OREILLE_PETITE = 0.11; // (essayé 0,12 et 0,26 avec 0,0022 : les trois juges voient un regard endormi, en fente)
@@ -1103,7 +1103,7 @@ function traitsStudio(A, globe = false) {
     { const X = Math.abs(p[0]) - 0.0338, Y = p[1] - 0.0985, k = Math.exp(-((Math.hypot(X / 0.026, Y / 0.018)) ** 4)) * lisse(p[2], 0.045, 0.065); if (k > 0.002) { p[0] = Math.sign(p[0]) * (0.0338 + X * (1 - OEIL_PETIT[0] * k)); p[1] = 0.0985 + Y * (1 - (globe ? OEIL_PETIT[0] : OEIL_PETIT[1]) * k); } } // (29/12, les trois juges, mesuré sur l'image de l'objectif : l'œil y fait 0,17 de la largeur du visage sur 0,06, le nôtre 0,23 sur 0,10) un œil plus petit, en amande
     { const X = Math.abs(p[0]) - 0.0338, k = Math.exp(-((Math.hypot(X / 0.017, (p[1] - 0.1070) / 0.0085)) ** 2)) * lisse(p[2], 0.050, 0.070); if (!globe) p[1] -= 0.0021 * k; p[2] += 0.0005 * k; } // la paupière du haut se pose sur l'iris
     { const e = VISAGE_ETROIT * lisse(0.082 - p[1], 0, 0.060) * lisse(p[1], -0.038, -0.006) * lisse(p[2], -0.030, 0.010); /* (jury : à 0,10 jusqu'au menton, pincé et en pointe ; le menton garde sa largeur, c'est l'angle de la mâchoire qui rentre) */ if (e) p[0] *= 1 - e; } // (29/12, à côté de l'image de l'objectif : ses visages sont des ovales étroits, les nôtres des carrés larges) de la pommette au menton, le visage se resserre d'un trait
-    { const h = lisse(0.018 - p[1], 0, 0.050) * lisse(p[1], -0.085, -0.040) * lisse(p[2], 0.000, 0.045); if (h) p[1] += MENTON_COURT * h; } // (un menton plus court : refusé par le jury, le bas du visage est déjà court ; sourcils plus bas : air fâché, refusé)
+    { const h = lisse(0.018 - p[1], 0, 0.050) * lisse(p[1], -0.085, -0.040) * lisse(p[2], 0.000, 0.045); if (h) p[1] += MENTON_COURT * h; const c = Math.exp(-(((Math.abs(p[0]) - 0.037) / 0.013) ** 2)) * lisse(0.012 - p[1], 0, 0.028) * lisse(p[1], -0.075, -0.040) * lisse(p[2], -0.005, 0.030); if (c) p[1] -= MACHOIRE_RONDE * c; /* (31/12, le contour de sa barbe est un arc d un seul trait : le notre se creusait entre le menton et l angle de la machoire) */ } // (un menton plus court : refusé par le jury, le bas du visage est déjà court ; sourcils plus bas : air fâché, refusé)
     { const f = lisse(p[1], -0.040, -0.010); if (f) { p[0] *= 1 - OVALE[0] * f; if (p[1] < 0.0985) p[1] = 0.0985 - (0.0985 - p[1]) * (1 + OVALE[1] * f * lisse(p[2], -0.020, 0.040)); } } // (29/12, un seul joueur à côté du joueur en noir de son image) la tête entière plus étroite, le bas du visage plus long : un ovale
     // (30/12, les trois juges : « visage long et plat, nez mou ») les pommettes avancent et remontent, le bas du nez s'affine, son arête se marque
     if (!globe) { const X = Math.abs(p[0]), g = Math.sign(p[0]);
