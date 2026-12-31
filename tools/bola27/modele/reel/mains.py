@@ -13,13 +13,14 @@ def lire_bras(p=pathlib.Path(__file__).resolve().parents[4] / 'public/jeu/chars/
         n = v['n']; q = np.frombuffer(b, '<u2', n * 3, o).reshape(-1, 3) / 65535 * v['b'] + v['a']; o += al(n * 6); m = np.frombuffer(b, 'i1', n * 3, o).reshape(-1, 3) / 127; o += al(n * 3); o += al(n); J = np.frombuffer(b, 'u1', n * 4, o).reshape(-1, 4); o += n * 4; W = np.frombuffer(b, 'u1', n * 4, o).reshape(-1, 4) / 255; o += n * 4; o += al(v['t'] * 6)
         if k == 'bras': return q, m, J, W
 BRAS = lire_bras(); m = (BRAS[0][:, 0] > .60) & (BRAS[0][:, 0] < .72); POIGNET = [a[m] for a in BRAS]; AXE = (1.4172, -.0345); OS_D = (24, 23)
-def tube(p, sens=1):
+POIGNET_PLEIN = .0026  # (31/12) le poing : le poignet aussi plein que l'avant-bras sculpté qui y arrive (brasplie.py), comme sur l'image de Bola
+def tube(p, gros=0):
     """le poignet du corps, tel quel : son rayon autour de l'os, lu sur le maillage ; il commence sous la peau et finit juste au-dessus"""
     q = POIGNET[0]; r = np.hypot(q[:, 1] - AXE[0], q[:, 2] - AXE[1]); a = np.arctan2(q[:, 1] - AXE[0], q[:, 2] - AXE[1]); ok = np.abs(q[:, 0] - .665) < .03
     x = np.clip(p[:, 0], .650, .684); R = np.hypot(p[:, 1] - AXE[0], p[:, 2] - AXE[1]); A = np.arctan2(p[:, 1] - AXE[0], p[:, 2] - AXE[1]); out = np.empty(len(p))
     for i in range(0, len(p), 20000):
         s = slice(i, i + 20000); da = np.angle(np.exp(1j * (A[s, None] - a[None, ok]))); w = np.exp(-(da / .16) ** 2 - ((x[s, None] - q[None, ok, 0]) / .0055) ** 2) + 1e-12; out[s] = (w * r[ok]).sum(1) / w.sum(1)
-    out += np.interp(x, [.655, .661, .670, .684], [-.0035, -.0014, .0004, .0010]); d = (R - out) * .9; e = np.maximum(p[:, 0] - .684, 0); d = np.where(e > 0, np.hypot(np.maximum(d + .012, 0), e) - .012, d); return np.maximum(d, .657 - p[:, 0])
+    out += np.interp(x, [.655, .661, .670, .684], [-.0035, -.0014, .0004, .0010]); d = (R - out - gros) * .9; e = np.maximum(p[:, 0] - .684, 0); d = np.where(e > 0, np.hypot(np.maximum(d + .012, 0), e) - .012, d); return np.maximum(d, .657 - p[:, 0])
 MCP = {'index': V(.765, 1.4030, .0085), 'majeur': V(.7715, 1.4085, -.0135), 'annulaire': V(.7705, 1.4080, -.0355), 'auriculaire': V(.7630, 1.4040, -.0565)}
 def doigt(m, longs, plis, z, r, spire=0):
     """les trois phalanges : longueurs, plis (degrés, cumulés), dérive en z, rayons"""
@@ -40,9 +41,9 @@ def detendue():
          'annulaire': doigt(MCP['annulaire'], (.0410, .0270, .0220), (30, 36, 20), .01, (.0115, .0103, .0095, .0080)),
          'auriculaire': doigt(MCP['auriculaire'], (.0320, .0210, .0190), (34, 36, 20), .03, (.0104, .0092, .0085, .0072))}
     return D, ([V(.7000, 1.3950, .0020), V(.7320, 1.3830, .0230), V(.7660, 1.3700, .0290), V(.7950, 1.3570, .0270)], (.0170, .0144, .0126, .0100))
-def champ(p, D, pouce, serre=.0012):
+def champ(p, D, pouce, serre=.0012, gros=0):
     # la paume : quatre métacarpiens fondus, et le tube du poignet
-    W = [V(.678, 1.4165, -.0190), V(.676, 1.4180, -.0290), V(.676, 1.4175, -.0400), V(.678, 1.4160, -.0480)]; d = tube(p)
+    W = [V(.678, 1.4165, -.0190), V(.676, 1.4180, -.0290), V(.676, 1.4175, -.0400), V(.678, 1.4160, -.0480)]; d = tube(p, gros)
     for w, (n, (P, r)) in zip(W, D.items()): d = doux(d, cone(p, w, P[0] - V(.004, .0015, 0), .0185, r[0] * .98), .014)
     d = doux(d, cone(p, V(.690, 1.4000, -.045), V(.745, 1.3930, -.050), .0160, .0135), .012)  # le tranchant de la main
     d = doux(d, cone(p, V(.722, 1.3920, .0120), V(.752, 1.3930, .0080), .0125, .0115), .012)  # la peau entre le pouce et l'index
@@ -99,7 +100,7 @@ def ecrire(sortie, pieces):
 if __name__ == '__main__':
     R = {}
     for nom, (D, po) in {'poing': poing(), 'detendue': detendue()}.items():
-        f = lambda p: champ(p, D, po); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = ombre(f, P, n) ** (2.4 if nom == 'poing' else 1.7); m = poids(P); os = (13, 12)
+        f = lambda p: champ(p, D, po, gros=POIGNET_PLEIN if nom == 'poing' else 0); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = ombre(f, P, n) ** (2.4 if nom == 'poing' else 1.7); m = poids(P); os = (13, 12)
         k = np.clip((P[:, 0] - .668) / .016, 0, 1)
         for i in np.flatnonzero(k < 1):  # au poignet, la lumière de la peau d'origine
             g = np.exp(-((POIGNET[0] - P[i]) ** 2).sum(1) / .005 ** 2) + 1e-12; q = (g[:, None] * POIGNET[1]).sum(0); n[i] = n[i] * k[i] + (1 - k[i]) * q / np.linalg.norm(q); o[i] = o[i] * k[i] + (1 - k[i])
