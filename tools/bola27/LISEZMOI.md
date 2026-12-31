@@ -2367,12 +2367,12 @@ Quatre pièges :
   équipes), un pied au-dessus de 20 m/s en y allant : 5 fois avant, plus jamais ; une cheville restée à plus de 40 cm de la balle au contact : 4 et 4.
 
 Mesuré sur 191 touches de conduite du joueur tenu (huit matchs d'une minute, deux par terrain, pouce simulé), au pire moment de chaque phase, en
-médiane : en allant à la balle, 343 → 254 m/s² ; à l'instant du contact, 313 → 320, inchangé ; juste après, 257 → 228. Le pire de chaque touche, en
-moyenne : 472 → 448. Le dessin seul change : la simulation, donc le jeu, est la même.
+médiane : en allant à la balle, 343 → 254 m/s² ; à l'instant du contact, 313 → 314, inchangé ; juste après, 257 → 225. Le pire de chaque touche, en
+moyenne : 472 → 439. Le dessin seul change : la simulation, donc le jeu, est la même.
 
 - **Le banc** : pas de contrôle dédié pour l'instant ; le pied dans la balle et la jambe qui la traverse restent jugés par les contrôles déjà là
   (« Aucun pied dans la balle », « Rien ne la traverse », `jeu-banc-contacts.ts`), mêmes limites. Sur ses six matchs : un pied ou un tibia à plus de
-  6 cm dans la balle, 5,2 → 4,1 fois par minute de jeu.
+  6 cm dans la balle, 5,2 → 4,3 fois par minute de jeu.
 - **Reste à faire** : le contact lui-même. Ce qui y reste est un écart de côté, dans les dernières images : le tour de la balle (`degager`, 5 à 12 cm) et
   l'écart entre les deux jambes (`ecarterJambes`, 1 à 8 cm). Et le même geste pour les passes et les frappes en course (`vif`).
 
