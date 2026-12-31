@@ -2039,6 +2039,17 @@ projet (`bola27-corps/sources/`). Les anciens `modele/construire.py` et `modele/
   Essayés sur les chaussures de match, refusés à l'aveugle, ne pas y revenir : tout × 1,12 en longueur (1 juge sur 4, « une palme »), le bout un quart plus haut (2 sur 4, « un sabot, un creux après les lacets »), un huitième plus haut avec une semelle plus épaisse (2 sur 4, « écart très mince »). Et les orteils pliés sur le ballon (1 sur 3, « il s'enfonce »).
   Le plafond des blancs (`BLANC`, sous la lampe de l'accueil) ne vaut plus dans « Ton joueur » (`uStade` < 0,5) : le maillot blanc y virait au gris.
   *Perdue* : une chaussure au col plus bas, décollé et bordé de blanc (`colchauss.py`, jurys 105 et 106, 3 voix sur 6, « une coque posée sur la chaussette »).
+  Le noir cousu (jury 189, 4 sur 4, tenue 5,7 → 6,6) : à l'accueil, la couture d'emmanchure (un trait de deux millimètres, à peine creusé), la surpiqûre aux ourlets du short à la place du gros liseré noir,
+  et la lumière du noir qui vient de sa gauche (`noirL`, joueur-sculpte.js) : l'ombre au flanc droit, le tissu plus clair vers le bord. Un noir neutre, ni bleu ni brun. La même couture deux fois plus marquée perdait (jury 188, « une manche emboîtée, une figurine »).
+  **Le jury** : les juges choisissaient la version vue en dernier (12 fois sur 13, juries 185 à 188). Depuis le 189, quatre juges, places et ordre de lecture croisés : une version gagne à 3 sur 4.
+- **31/12, l'accueil : la lumière de la peau et les plis du dessous de bras** (`joueur-sculpte.js`, clé v1052, derrière `uSalon`). Mesuré sur l'image de Bola, en travers de chaque membre : le haut du bras plié et le genou levé vont de l'ombre à la lumière (gains 0,66 à 1,36 et 0,60 à 1,45), la main qui pend est plus sombre d'un tiers. Le maillot noir est tiré depuis l'aisselle : quatre plis sur la poitrine, trois sur la manche, en éventail (`plA`, `plM`).
+  **Le jury** : 193, 3 sur 4 et une égalité (tenue 6,0 → 6,3). Les mêmes plis, moitié moins marqués : 192, 2 voix et 2 « je ne vois pas de différence ». Le pied incliné sur le ballon : 185 à 187, 190, 191, jamais mieux que l'actuel.
+- **31/12, l'accueil : la chaussure noire se lit** (`joueur-sculpte.js`, clé v1054, derrière `uSalon`). Face à l'image de Bola, au même agrandissement, la nôtre était une masse noire avec un trait blanc. Un filet clair borde le col, part du talon et descend en V jusqu'au pied de notre bande (`gv`) ; sur la chaussure d'appui, deux petits éclats nets au bout (`ECLAT_B`, `ECLAT_D`). Une seule bande et un filet : jamais les trois bandes de l'image, c'est une marque.
+  **Le jury** : 194, 4 sur 4 (chaussures 5,6 → 6,5).
+- **31/12, l'accueil : le pied pèse sur le ballon** (`calotte`, `rendu/pose-accueil.js`). L'ombre de la semelle y était depuis des jours, et personne ne la voyait : sous la lampe, le cuir blanc est bien au-dessus du blanc de l'écran, une ombre à 60 % le laisse blanc. Elle est pleine sous la semelle, fondue en six centimètres. Avec elle (`joueur-sculpte.js`, clé v1055) : le genou levé moins orangé (sa pleine lumière mesurée sur l'image, gain 1,17 au lieu de 1,45), deux plis sous le revers de la chaussette noire (`PLI_B`).
+  **Le jury** : 195, 4 sur 4 (pose 6,8 → 7,2, chaussures 6,2 → 6,6, tenue 6,2 → 6,6).
+- **31/12, l'accueil : la main qui pend, relevée sur l'image** (`modele/reel/mains.py`). Elle tombait droit, le pouce et l'index en pince. Comme le poing, elle est maintenant dessinée dans le plan de l'écran, doigt par doigt, sur celle de l'image à la même échelle (`im`, la matrice `ECRAN` la ramène au repos de la main) : l'index descend et se replie, le pouce pend devant, les trois autres dépassent derrière, dans une ombre rouge que peint le nuanceur (`prof`, `bas`, `lat` : le même repère). Avec elle : le poing de l'autre main un peu plus petit (`TAILLE` .89), son ombre plus noire au contact, un coude plus rond avec son pli, la tache sombre sous le bracelet ôtée. Clé v1058.
+  **Le jury** : 198, 4 sur 4 (pose 6,8 → 7,3, corps 5,9 → 6,2). Refusés avant, 2 sur 4 chacun (196 et 197) : le bras plié aminci d'un cinquième, puis d'un dixième. Mesuré, il est plus proche de l'image ; la moitié des juges le trouvent « grêle » sous sa manche. Il garde son épaisseur.
 - **La carrure** (`auGabarit`, `personnage-bola.js`) : `galbe` (jambes), `muscle` (bras), `ample` (short), `gabarit` sans `athlete` pour le maillot. Les crampons ne changent pas. À la carrure 0 aussi,
   `auGabarit` rend une copie : `rendu/loin.js` écrit ses paliers dans la forme qu'il affiche, et une carrure faite plus tard se clonait sur une forme réduite (chaussettes et short troués).
 - **La foule** porte nos chaussures : `foule/sculpter.mjs` décode l'octet d'ombre du crampon (`ombreCrampon`), sinon les baskets des spectateurs sortent tachées.
@@ -2375,6 +2386,41 @@ moyenne : 472 → 439. Le dessin seul change : la simulation, donc le jeu, est l
   6 cm dans la balle, 5,2 → 4,3 fois par minute de jeu.
 - **Reste à faire** : le contact lui-même. Ce qui y reste est un écart de côté, dans les dernières images : le tour de la balle (`degager`, 5 à 12 cm) et
   l'écart entre les deux jambes (`ecarterJambes`, 1 à 8 cm). Et le même geste pour les passes et les frappes en course (`vif`).
+
+## La garde du défenseur, des bras qui vivent (31/12/2026)
+
+Celui qui défend face au porteur gardait les bras pendants, les mêmes pendant une seconde (six joueurs regardés de près par plan). Mesuré à côté de
+vraies captures de pas chassés (`jog_strafe_left`, `jog_strafe_right`), par demi-secondes de garde : sa main, vue de l'épaule, bougeait de 0,41 m/s au lieu
+de 1,11, et son bras se balançait de 15° d'avant en arrière au lieu de 49. Partout ailleurs (marche, trot, recul, de côté sans la garde), nos bras bougent autant que les
+vrais, ou plus : rien n'y a changé.
+
+`GARDE_CORPS.bras` (`rendu/duels.js`) : les bras s'ouvrent, plus encore de tout près ; ils balancent avec les pas glissés, comme dans les captures (les
+pieds écartés, le bras du côté où il va est devant et l'autre derrière ; les pieds rapprochés, l'inverse ; le coude se plie quand le bras passe devant,
+l'épaule suit) ; ils se jettent du côté d'où il part. Maintenant : 1,15 m/s, et 32° d'avant en arrière (un tiers de moins que les vrais).
+
+Trois pièges :
+
+- **Un rythme passé par le ressort qui tient la pose s'y perd** : à 2,3 pas par seconde, un ressort de 12 à 15 rad/s n'en laisse que la moitié. Le ressort
+  tient la place du bras, le balancement s'ajoute après lui.
+- **Les autres captures de déplacement de côté (`strafe_*`) sont des gardes de boxeur**, les mains hautes et presque immobiles : pas un modèle ici.
+- **Tout s'ajoute** (de près, un petit pont, un centre, un départ de côté) : `max` empêche le bras de monter à l'horizontale.
+
+### Deux jambes qui s'écartent sans à-coup
+
+Le pied en l'air s'écarte de l'autre jambe pour ne pas la traverser (`ecarterJambes`, `rendu/jambes.js`). Il le faisait à 6 m/s dès la première image,
+puis s'arrêtait net. L'écart passe maintenant par un ressort (`COTE.vite`, `COTE.rend`) et se prévoit 0,03 et 0,06 s à l'avance (`ecartPrevu`, le même
+calcul un peu plus loin). Sur quatre matchs entre ordinateurs, il ajoutait plus de 230 m/s² au pied 0,68 % du temps ; 0,03 % maintenant. La secousse du
+pied entier, elle, ne baisse que de 4 % : le reste vient d'ailleurs. Les tibias se rentrent dedans aussi rarement qu'avant (0,38 et 0,39 % des images).
+
+Deux pièges, trouvés par les bancs :
+
+- **Un écart qui dure plus longtemps pousse le pied dans la balle** (6 cm au début d'un « talon talon ») : `sansBalle` en rend juste ce qu'il faut pour
+  que le pied reste au bord.
+- **Au-dessus d'un joueur couché**, il le poussait sur lui : là, l'écart garde l'ancienne règle, tout de suite et sans rien prévoir (`COTE.couche`).
+
+- **Le banc** : « Les bras de la garde » (`npx tsx tools/jeu-banc-anim.ts`), 0,7 à 1,6 m/s, de côté ou en reculant, après 0,3 s de garde. Sans ce délai, les
+  bras qui changent de pose en se mettant en garde cachaient des bras immobiles : l'ancien jeu passait. Lu ainsi, image par image : 0,33 pour l'ancien jeu,
+  0,90 maintenant, 0,97 pour les captures. Les deux pièges des jambes sont jugés par des contrôles déjà là (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
 
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 

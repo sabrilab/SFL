@@ -1,4 +1,5 @@
 """La main de l'accueil qui pend (31/12/2026), sculptée : des doigts en capsules fondues les unes dans les autres (un champ de distances), puis un maillage lisse.
+   Les doigts sont placés dans le plan de l'écran, sur ceux de l'image de Bola (`im`, ECRAN), puis ramenés au repos de l'os de la main : à relever de nouveau si la pose du bras droit change.
    python3 tools/bola27/modele/reel/mains.py public/jeu/chars/sculpte/mains.bin [pas, 0.0034]      (numpy)
    Une pièce, dans la pose de repos du corps : « detendue » (la droite). Le poignet reprend celui de joueur.bin, rayon, lumière et os : à relancer si le bras change.
    rendu/pose-accueil.js la monte à la place de la main du match, à l'accueil seulement. L'autre main, le poing sur la cuisse : poingplie.py, qui se sert des outils d'ici."""
@@ -21,26 +22,25 @@ def tube(p):
     for i in range(0, len(p), 20000):
         s = slice(i, i + 20000); da = np.angle(np.exp(1j * (A[s, None] - a[None, ok]))); w = np.exp(-(da / .16) ** 2 - ((x[s, None] - q[None, ok, 0]) / .0055) ** 2) + 1e-12; out[s] = (w * r[ok]).sum(1) / w.sum(1)
     out += np.interp(x, [.655, .661, .670, .684], [-.0035, -.0014, .0004, .0010]); d = (R - out) * .9; e = np.maximum(p[:, 0] - .684, 0); d = np.where(e > 0, np.hypot(np.maximum(d + .012, 0), e) - .012, d); return np.maximum(d, .657 - p[:, 0])
-MCP = {'index': V(.765, 1.4030, .0085), 'majeur': V(.7715, 1.4085, -.0135), 'annulaire': V(.7705, 1.4080, -.0355), 'auriculaire': V(.7630, 1.4040, -.0565)}
-def doigt(m, longs, plis, z, r, spire=0):
-    """les trois phalanges : longueurs, plis (degrés, cumulés), dérive en z, rayons"""
-    P = [m]; a = 0
-    for L, f in zip(longs, plis):
-        a += np.radians(f); P.append(P[-1] + L * V(np.cos(a) * np.cos(z), -np.sin(a), np.sin(z)))
-    return P, r
+# la main qui pend, relevée sur l'image de Bola : x, y en pixels d'un zoom (12 fois l'accueil à 1170 px de haut, le poignet de l'image posé sur le nôtre), z en mm vers la caméra ; ECRAN les ramène au repos de la main
+ECRAN = np.array([[-6.00429e-05, -1.15497e-04, 9.77975e-05], [1.50366e-04, -5.74481e-05, 2.44722e-05], [-7.13201e-05, 2.72576e-04, 9.75128e-04], [7.28511e-01, 1.40062, -2.82909e-02]]); PX = 1 / 6147  # (m de la main au repos par pixel)
+im = lambda x, y, z: np.array([x - 400, y - 900, z, 1.]) @ ECRAN
 def detendue():
-    D = {'index': doigt(MCP['index'], (.0400, .0260, .0210), (16, 30, 18), -.02, (.0118, .0106, .0098, .0082)),
-         'majeur': doigt(MCP['majeur'], (.0440, .0290, .0220), (24, 34, 20), -.01, (.0120, .0108, .0100, .0084)),
-         'annulaire': doigt(MCP['annulaire'], (.0410, .0270, .0220), (30, 36, 20), .01, (.0115, .0103, .0095, .0080)),
-         'auriculaire': doigt(MCP['auriculaire'], (.0320, .0210, .0190), (34, 36, 20), .03, (.0104, .0092, .0085, .0072))}
-    return D, ([V(.7000, 1.3950, .0020), V(.7320, 1.3830, .0230), V(.7660, 1.3700, .0290), V(.7950, 1.3570, .0270)], (.0170, .0144, .0126, .0100))
+    """les doigts vus du côté du pouce : l'index descend puis se replie vers la cuisse, les trois autres dépassent derrière lui, le pouce pend devant"""
+    d = lambda P, r: ([im(*p) for p in P], np.array(r) * PX)
+    D = {'index': d([(212, 985, 26), (228, 1225, 30), (300, 1370, 30), (362, 1436, 28)], (74, 66, 60, 50)),
+         'majeur': d([(222, 1000, 4), (262, 1235, 4), (395, 1322, 4), (520, 1368, 2)], (74, 64, 58, 50)),
+         'annulaire': d([(246, 985, -18), (312, 1170, -20), (440, 1225, -22), (572, 1268, -24)], (70, 60, 53, 45)),
+         'auriculaire': d([(285, 950, -38), (372, 1085, -42), (480, 1118, -45), (585, 1148, -48)], (62, 52, 46, 39))}
+    return D, d([(484, 640, 14), (456, 862, 37), (430, 1040, 46), (418, 1172, 44)], (110, 90, 77, 56))
 def champ(p, D, pouce, serre=.0012):
     # la paume : quatre métacarpiens fondus, et le tube du poignet
-    W = [V(.678, 1.4165, -.0190), V(.676, 1.4180, -.0290), V(.676, 1.4175, -.0400), V(.678, 1.4160, -.0480)]; d = tube(p)
-    for w, (n, (P, r)) in zip(W, D.items()): d = doux(d, cone(p, w, P[0] - V(.004, .0015, 0), .0185, r[0] * .98), .014)
-    d = doux(d, cone(p, V(.690, 1.4000, -.045), V(.745, 1.3930, -.050), .0160, .0135), .012)  # le tranchant de la main
-    d = doux(d, cone(p, V(.722, 1.3920, .0120), V(.752, 1.3930, .0080), .0125, .0115), .012)  # la peau entre le pouce et l'index
-    q, r = pouce; d = doux(d, cone(p, V(.682, 1.4030, -.0150), q[0], .0165, r[0]), .014); t = np.full(len(p), 9.)
+    W = [V(.672, 1.4180, -.0200), V(.670, 1.4200, -.0290), V(.670, 1.4195, -.0395), V(.672, 1.4175, -.0470)]; d = tube(p); P = [q[0][0] for q in D.values()]
+    for w, (n, (Q, r)) in zip(W, D.items()): d = doux(d, cone(p, w, Q[0], .0188, r[0] * .98), .014)
+    d = doux(d, cone(p, W[3] * .6 + P[3] * .4, P[3], .0150, .0110), .012)  # le tranchant de la main
+    d = doux(d, cone(p, im(400, 700, -8), im(338, 985, -14), .0170, .0120), .012)  # le creux de la main
+    q, r = pouce; d = doux(d, cone(p, V(.682, 1.4060, -.0170), q[0], .0165, r[0]), .016); d = doux(d, cone(p, q[0] * .6 + P[0] * .4, q[0] * .15 + P[0] * .85, .0125, .0105), .012)  # la chair entre le pouce et l'index
+    t = np.full(len(p), 9.)
     for i in range(3): t = doux(t, cone(p, q[i], q[i + 1], r[i], r[i + 1]), .004)
     d = doux(d, t, .008); F = []
     for P, r in D.values():
@@ -93,7 +93,7 @@ def ecrire(sortie, pieces):
 if __name__ == '__main__':
     R = {}
     for nom, (D, po) in {'detendue': detendue()}.items():
-        f = lambda p: champ(p, D, po); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = ombre(f, P, n) ** 1.7; m = poids(P); os = (13, 12)
+        f = lambda p: champ(p, D, po); P, n, T = mailler(f, V(.650, 1.310, -.090), V(.880, 1.455, .060), float(sys.argv[2]) if len(sys.argv) > 2 else .0034); o = np.maximum(ombre(f, P, n) ** 1.7, .42); m = poids(P); os = (13, 12)
         k = np.clip((P[:, 0] - .668) / .016, 0, 1)
         for i in np.flatnonzero(k < 1):  # au poignet, la lumière de la peau d'origine
             g = np.exp(-((POIGNET[0] - P[i]) ** 2).sum(1) / .005 ** 2) + 1e-12; q = (g[:, None] * POIGNET[1]).sum(0); n[i] = n[i] * k[i] + (1 - k[i]) * q / np.linalg.norm(q); o[i] = o[i] * k[i] + (1 - k[i])

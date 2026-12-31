@@ -58,10 +58,10 @@ function viser(A, B, cible) {
 
 /** (31/12, tous les juges : « il effleure le ballon plus qu'il ne pèse dessus ») l'ombre de la semelle sur le ballon : une calotte noire, juste au-dessus du cuir. Plus on est près du dessous du pied, et plus la semelle est proche, plus elle est dense. */
 function calotte(rayon, talon, bout) {
-  const G = new THREE.SphereGeometry(rayon * 1.006, 32, 18, 0, 2 * Math.PI, 0, 1.5), P = G.attributes.position, C = new Float32Array(P.count * 4), l = new THREE.Vector2().subVectors(bout, talon), k = new THREE.Vector2();
+  const G = new THREE.SphereGeometry(rayon * 1.006, 64, 36, 0, 2 * Math.PI, 0, 1.5), P = G.attributes.position, C = new Float32Array(P.count * 4), l = new THREE.Vector2().subVectors(bout, talon), k = new THREE.Vector2();
   for (let i = 0; i < P.count; i++) {
     k.set(P.getX(i), P.getZ(i)).sub(talon); const d = k.addScaledVector(l, -THREE.MathUtils.clamp(k.dot(l) / l.lengthSq(), 0, 1)).length(), jour = Math.max(rayon - P.getY(i), 0);
-    C[4 * i + 3] = 0.94 * (1 - THREE.MathUtils.smoothstep(d, 0.030, 0.105)) * Math.exp(-((jour / 0.052) ** 1.5)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40);
+    C[4 * i + 3] = (1 - (0.02 + 0.98 * THREE.MathUtils.smoothstep(d, 0.044, 0.108)) ** 1.4) * Math.exp(-((jour / 0.066) ** 2.4)) * THREE.MathUtils.smoothstep(P.getY(i) / rayon, 0.10, 0.40); // (le cuir blanc est bien au-dessus du blanc de l'écran : à 60 %, l'ombre ne s'y voyait pas)
   }
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
 }
@@ -83,7 +83,7 @@ function creerSemelle() {
 /** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
 const POIGNET = 0.676;
 /** Là où le poing se pose sur la cuisse, sous l'index et sous le petit doigt (au repos, poingplie.py les affiche). */
-const APPUI = [[0.7772, 1.3485, -0.0144], [0.7777, 1.3998, -0.0539]];
+const APPUI = [[0.7728, 1.3516, -0.0151], [0.7733, 1.4007, -0.0530]];
 /** Une pièce sculptée à part, montée comme celle du corps qu'elle remplace : même matière, mêmes os, même lumière. */
 const monter = (de, g, n, avant = 'Bola_') => { const o = new THREE.SkinnedMesh(g, de.material); o.name = avant + n; o.castShadow = de.castShadow; o.receiveShadow = de.receiveShadow; o.frustumCulled = false; o.position.copy(de.position); o.quaternion.copy(de.quaternion); o.scale.copy(de.scale); de.parent.add(o); o.bind(de.skeleton, de.bindMatrix); return o; };
 function creerMains(perso, G, carrure = 0) {
@@ -190,7 +190,7 @@ export function creerPoseAccueil() {
     /** L'ombre du pied sur le ballon affiché (son repère : celui du joueur, roulé de très peu). */
     ombrer(balle, rayon) {
       const C = qui?.os.leftfoot, T = qui?.os.lefttoebase; if (!C || !T) return;
-      if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.05)); }
+      if (!ombre) { const k = [C, T].map((o) => { const p = balle.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return new THREE.Vector2(p.x, p.z); }), l = k[1].clone().sub(k[0]).normalize(); ombre = calotte(rayon, k[0].addScaledVector(l, -0.03), k[1].addScaledVector(l, 0.07)); }
       if (ombre.parent !== balle) balle.add(ombre); ombre.visible = true;
       // (31/12, les juges : « le poing ne pèse pas sur la cuisse ») son ombre sur le tissu, sous les jointures, de l'index au petit doigt. Posée ici, une fois le joueur à sa place : calculée dans `poser`, elle tombait sur l'autre hanche
       const M = qui.os.lefthand, K = mains.get(qui)?.bras.skeleton, i = K ? K.bones.indexOf(M) : -1;
