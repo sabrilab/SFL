@@ -10,11 +10,11 @@ import { CONTACT } from './joueur-sculpte.js';
 const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
 /** [os, axe du monde (le joueur regarde vers +z), degrés], dans l'ordre de la chaîne. */
 const POSE_D = [
-  ['hips', Z, -4.4], ['hips', Y, -6],
-  ['spine', Z, 4.6], ['spine1', Z, 3.4], ['spine2', Y, 4], ['neck', Z, -2.8], ['head', Y, 4],
+  ['hips', Z, -6.4], ['hips', Y, -6],
+  ['spine', Z, 5.4], ['spine1', Z, 4.6], ['spine2', Z, 1.6], ['spine2', Y, 5], ['neck', Z, -4.4], ['head', Y, 4],
   // la jambe d'appui (droite) rentre sous le bassin, l'autre se relâche, genou plié
-  ['rightupleg', Z, 12.3], ['rightfoot', Z, -7.5],
-  ['leftupleg', Y, 20], ['leftupleg', Z, -0.5], ['leftupleg', X, -14], ['leftleg', X, 21], ['leftfoot', X, -7], ['leftfoot', Z, 4],
+  ['rightupleg', Y, 14], ['rightupleg', Z, 12.5], ['rightfoot', Z, -6.5], ['rightfoot', Y, 12],
+  ['leftupleg', Y, 30], ['leftupleg', Z, 8], ['leftupleg', X, -12], ['leftleg', X, 18], ['leftfoot', X, -6], ['leftfoot', Z, -2],
   // les bras : l'un le long du corps, l'autre un peu en avant
   ['leftarm', Z, -6.5], ['leftarm', X, -5], ['leftforearm', X, -17], ['leftforearm', Y, 4], ['leftforearm', Z, -2],
   ['rightarm', Z, 4.5], ['rightarm', X, 5], ['rightforearm', X, -13], ['rightforearm', Y, -4], ['rightforearm', Z, 1],
@@ -48,8 +48,8 @@ const FICHES = {
  * poignet, doigts, paume, coude ; x : vers l'autre côté.
  */
 const CROISES = [
-  { M: [0.084, -0.226, 0.168], d: [0.62, -0.16, -0.77], N: [-0.76, 0.02, -0.65], coude: [-0.55, -0.82, 0.16] },
-  { M: [0.066, -0.214, 0.202], d: [0.93, 0.12, -0.34], N: [-0.33, 0.02, -0.94], coude: [-0.58, -0.80, 0.14] },
+  { M: [0.088, -0.182, 0.176], d: [0.66, 0.10, -0.74], N: [-0.74, 0.02, -0.67], coude: [-0.80, -0.58, 0.20] },
+  { M: [0.070, -0.206, 0.196], d: [0.93, 0.12, -0.34], N: [-0.33, 0.02, -0.94], coude: [-0.82, -0.55, 0.18] },
 ];
 /** (26/12, le jury : « la main sur la hanche flotte ») Elle tient la taille, au-dessus de l'ourlet, les doigts devant et le pouce derrière. Du bassin, x vers dehors. */
 const TAILLE = { M: [0.196, 0.130, -0.036], d: [-0.22, -0.42, 0.88], N: [-0.93, -0.06, -0.36], coude: [0.90, 0.05, -0.50] };
