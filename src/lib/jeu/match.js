@@ -1315,7 +1315,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       poseSalon.retirer(v.perso); // (30/12) la pose de l'accueil, ôtée avant l'animateur : rien n'en reste au coup d'envoi
       v.anim.maj(e, h); if (v.cache.saut) seTenir(v.anim, e);
       if (perdu(v, M.t)) { sautes[i] = 1; v.cadence.oublier(); v.anim.maj(etatAnim(M, j, I, p, bVue, v.cache, R * kBalle, dyB), 0); }
-      if (salon && i === placeDe(vitrine.equipe)) poseSalon.poser(v.perso, dt, R);
+      if (salon && i === placeDe(vitrine.equipe)) poseSalon.poser(v.perso, dt, R * BALLE_V);
       else if (salon && vitrine.pote && i === placeDe(1 - vitrine.equipe)) poseSalon.accompagner(v.perso);
     }
     mainsSurCorps.maj(vus, dt, sautent, pasDe); // (23/12) la main de l'un se pose sur l'autre, elle n'y entre plus (rendu/corps-a-corps.js)
@@ -1351,6 +1351,7 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
   const poseSalon = creerPoseAccueil(), dessous = new THREE.Vector3(), oeilV = { x: 0, d: 5 }; // (30/12) ton joueur, dans la pose de l'image de Bola
   let vitrine = null; // { equipe: 0 | 1, pote: boolean }
   const vitrineActive = () => !!vitrine && (m().phase === 'attente' || (m().phase === 'fin' && !finaleDe(m()))) && !demo && !scene && !banc.auto && !simGelee(RL) && !cam.fixe && !renderer.xr.isPresenting && !ar.actif;
+  const BALLE_V = 1.12; // (31/12, mesuré sur l'image de Bola : le ballon y fait 14,7 % de la hauteur du joueur, 13,2 % chez nous) le genou monte avec lui
   const ECART_V = 0.62, PLACE_V = 0.95; // l'écart des deux joueurs ; seul, la place du « + » à ta droite
   function poserVitrine() {
     const a = placeDe(vitrine.equipe), b = placeDe(1 - vitrine.equipe);
@@ -1361,9 +1362,10 @@ export async function creerMatch(conteneur, { profils: profilsDonnes = null, equ
       else r.visible = false;
       if (r.visible) r.updateMatrixWorld(true); // (23/12 : les ombres lisent les os ; elles restaient à sa place du coup d'envoi, et il flottait)
     }
-    // le ballon, sous son pied, à sa vraie taille (en match, il est grossi sur un petit écran : taille())
-    const r = vus[a].perso.racine, roule = poseSalon.balle(dessous, R); dessous.applyQuaternion(r.quaternion).add(r.position);
-    balle.visible = true; balle.scale.setScalar(1); balle.position.copy(dessous); bVue.x = bInterp.x = dessous.x; bVue.y = bInterp.y = dessous.y; bVue.z = bInterp.z = dessous.z; balle.quaternion.setFromAxisAngle(axeB.set(1, 0, 0), roule).multiply(qBalle.setFromAxisAngle(axeB.set(0, 1, 0), r.rotation.y));
+    // le ballon, sous son pied, à la taille de l'image (en match, il est grossi sur un petit écran : taille())
+    const r = vus[a].perso.racine, roule = poseSalon.balle(dessous, R * BALLE_V); dessous.applyQuaternion(r.quaternion).add(r.position);
+    balle.visible = true; balle.scale.setScalar(BALLE_V); balle.position.copy(dessous); bVue.x = bInterp.x = dessous.x; bVue.y = bInterp.y = dessous.y; bVue.z = bInterp.z = dessous.z; balle.quaternion.setFromAxisAngle(axeB.set(1, 0, 0), roule).multiply(qBalle.setFromAxisAngle(axeB.set(0, 1, 0), r.rotation.y));
+    balle.updateMatrixWorld(true); poseSalon.ombrer(balle, R);
   }
   // (22/12, Bola : « un réalisme digne de Unreal Engine avec Fortnite ») la lumière du salon : le soleil ou les projecteurs du
   // fond passent derrière toi et dessinent ton contour ; une grande lampe chaude, à gauche de la caméra, éclaire ton visage, une
