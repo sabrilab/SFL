@@ -4,10 +4,10 @@
 // placer, d'abord les « Je viens », ou tout l'effectif, par ligne si on veut.
 // Une place choisie, ceux dont c'est le poste passent devant. Au téléphone,
 // une bande au bas de l'écran, sous le pouce ; sur ordinateur, une liste entre
-// les deux terrains. La loupe cherche dans toute la ligue, ou un nom d'ailleurs.
+// les deux terrains. « Ajouter » cherche dans toute la ligue, ou un nom d'ailleurs.
 
 import { useState } from "react";
-import { Check, Search } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { CarteDe, FORMAT_CARTE } from "@/components/sfl/mini-carte";
 import { accord, ligneDe, rolesDe, type Ligne, type Role } from "@/lib/sfl/formations";
 import { haptique } from "@/lib/sfl/haptique";
@@ -31,7 +31,7 @@ export function ReserveOnze({
   choisi,
   tenu,
   onToucher,
-  onChercher,
+  onAjouter,
 }: {
   joueurs: EnReserve[];
   /** Le poste de la place choisie : les siens devant. */
@@ -39,7 +39,7 @@ export function ReserveOnze({
   choisi: string | null;
   tenu: string | null;
   onToucher: (nom: string) => void;
-  onChercher: () => void;
+  onAjouter: () => void;
 }) {
   const viennent = joueurs.filter((j) => j.vient);
   const [voulu, setVoulu] = useState<Filtre | null>(null);
@@ -68,18 +68,21 @@ export function ReserveOnze({
 
   return (
     <>
+      <button type="button" onClick={onAjouter} className="bouton-secondaire hidden h-11 shrink-0 items-center justify-center gap-2 text-ligne font-semibold lg:flex">
+        <Plus className="size-[18px]" strokeWidth={2.25} /> Ajouter un joueur
+      </button>
       {/* Au téléphone, une ligne ; sur ordinateur, qui, puis quelle ligne du terrain. */}
-      <div className="flex shrink-0 gap-1 overflow-x-auto [scrollbar-width:none] lg:grid lg:grid-cols-6 [&::-webkit-scrollbar]:hidden">
+      <div data-filtres className="flex shrink-0 gap-1 overflow-x-auto [scrollbar-width:none] lg:grid lg:grid-cols-6 [&::-webkit-scrollbar]:hidden">
         {puce(filtre === "viens", `Je viens ${viennent.length}`, () => setVoulu("viens"), "lg:col-span-3")}
-        {puce(filtre === "tous", "Tous", () => setVoulu("tous"), "lg:col-span-2")}
-        <button type="button" aria-label="Chercher un joueur" onClick={onChercher} className="hidden h-8 place-items-center rounded-full bg-secondary text-encre-2 lg:grid">
-          <Search className="size-4" />
-        </button>
+        {puce(filtre === "tous", "Tous", () => setVoulu("tous"), "lg:col-span-3")}
         {LIGNES.map((l) => puce(ligne === l, l, () => setLigne(ligne === l ? null : l), "lg:col-span-2"))}
       </div>
       <div className="-mx-1 flex min-h-[68px] gap-2 overflow-x-auto px-1 pt-0.5 [scrollbar-width:none] lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-y-auto [&::-webkit-scrollbar]:hidden">
-        <button type="button" aria-label="Chercher un joueur" onClick={onChercher} className="grid size-[49px] shrink-0 place-items-center rounded-[13px] border-[1.5px] border-dashed border-foreground/35 text-encre-2 lg:hidden">
-          <Search className="size-[18px]" />
+        <button type="button" onClick={onAjouter} className="flex w-[52px] shrink-0 flex-col items-center gap-0.5 lg:hidden">
+          <span className="grid size-[49px] place-items-center rounded-[13px] bg-foreground text-background">
+            <Plus className="size-5" strokeWidth={2.5} />
+          </span>
+          <span className="text-[11px] leading-[14px] font-semibold">Ajouter</span>
         </button>
         {liste.map((j) => (
           <button

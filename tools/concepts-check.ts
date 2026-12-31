@@ -14,9 +14,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { aVenir, dimancheSuivant, dureeDuConcept, equipesDe, estFinale, faceAFace, quandDuConcept, titreDuConcept, venusDe, type ConceptLu } from "../src/lib/sfl/concepts";
-import { accord, FORMATIONS, placesDe, rolesDe, type Formation } from "../src/lib/sfl/formations";
+import { liensDe, noteDeLien, tonDe, traitsDe, voisinsDe } from "../src/lib/sfl/liens";
+import type { Saison } from "../src/lib/sfl/saisie/types";
+import { accord, FAMILLES, FORMATIONS, nomDe, placesDe, rolesDe, type Formation } from "../src/lib/sfl/formations";
+import { cibleDe, consignesDe, direAdversaire, direConsignes, donnerPlacement, donnerPressing, nombreDeConsignes, placementDe, pressingDe } from "../src/lib/sfl/consignes";
 import {
-  basculerCapitaine, capitaineDe, choisirFormation, completer, direPlace, forceDe, formationDe, lirePlaces, memesPlaces, photoDuOnze, placeDe, placesPrises, poser, rejouer, retirer, tailleDuBanc, type Places,
+  ajouter, assiseLibre, auBoutDuBanc, basculerRole, capitaineDe, choisirFormation, completer, direPlace, forceDe, formationDe, lirePlaces, memesPlaces, photoDuOnze, placeDe, placesPrises, poser, recoitDesConsignes, reecrire, rejouer, retirer, ROLES_EQUIPE, tailleDuBanc, tenantDe, type Places,
 } from "../src/lib/sfl/onze";
 import type { Camp } from "../src/lib/sfl/maillots";
 
@@ -103,6 +106,9 @@ for (const f of formations) {
   // Autant de défenseurs que la formation le dit.
   assert.equal(places.filter((p) => ["DD", "DC", "DG"].includes(p.role)).length, f[0] === "3" ? 3 : Number(f[0]), `4 · ${f} : sa défense`);
 }
+assert.deepEqual(FAMILLES.flatMap((x) => x.formations.map(([f]) => f)).sort(), [...formations].sort(), "4 · chaque formation rangée, une seule fois");
+assert.deepEqual([nomDe("4-3-3 faux 9"), nomDe("4-1-2-1-2"), nomDe("3-5-2")], [{ titre: "4-3-3", variante: "Faux 9" }, { titre: "4-4-2", variante: "Losange" }, { titre: "3-5-2" }]);
+assert.deepEqual([accord("AT", "F9"), accord("MOC", "F9"), accord("AG", "F9"), accord("DC", "F9")], [2, 2, 1, 0], "4 · un avant ou un meneur en faux 9");
 assert.deepEqual([rolesDe("mc/BU"), rolesDe("—"), rolesDe("LA B.R.I"), rolesDe(null)], [["MC", "AT"], [], [], []]);
 assert.deepEqual([accord("AT", "AT"), accord("AD", "AG"), accord("G", "AT"), accord("—", "AT")], [2, 1, 0, null], "4 · à son poste, voisin, ailleurs, on ne sait pas");
 assert.deepEqual([formationDe({}, "Noirs"), formationDe({ FN: "9-9-9" }, "Noirs"), formationDe({ FB: "3-5-2" }, "Blancs")], ["4-3-3", "4-3-3", "3-5-2"]);
@@ -112,13 +118,87 @@ assert.deepEqual(placesPrises(range), [["N9", "a"], ["B9", "b"]], "4 · un régl
 assert.equal(placeDe({ FN: "4-4-2" }, "4-4-2"), null);
 assert.deepEqual(choisirFormation({ N9: "a", N2: "b" }, "Noirs", "5-3-2"), { N9: "a", N2: "b", FN: "5-3-2" }, "4 · la formation ne déplace le nom de personne");
 assert.ok(memesPlaces(choisirFormation(range, "Blancs", "4-3-3"), range), "4 · la même formation, aucun geste");
-const cap = basculerCapitaine({ N9: "a", B9: "b", N12: "c" }, "a");
+const cap = basculerRole({ N9: "a", B9: "b", N12: "c" }, "capitaine", "a");
 assert.deepEqual([capitaineDe(cap, "Noirs"), capitaineDe(cap, "Blancs")], ["a", null]);
-assert.equal(capitaineDe(basculerCapitaine(cap, "c"), "Noirs"), "c", "4 · un seul capitaine par équipe");
-assert.deepEqual(basculerCapitaine(cap, "a"), { N9: "a", B9: "b", N12: "c" }, "4 · et on lui reprend");
+assert.equal(capitaineDe(basculerRole(cap, "capitaine", "c"), "Noirs"), "c", "4 · un seul capitaine par équipe");
+assert.deepEqual(basculerRole(cap, "capitaine", "a"), { N9: "a", B9: "b", N12: "c" }, "4 · et on lui reprend");
 assert.equal(capitaineDe(poser(cap, "a", "N2"), "Noirs"), "a", "4 · il change de poste, il garde le brassard");
 for (const [parti, l] of [["en face", poser(cap, "a", "B9")], ["sorti", retirer(cap, "a")], ["coach", poser(cap, "a", "NC")]] as const) assert.equal(capitaineDe(l, "Noirs"), null, `4 · ${parti}, il rend le brassard`);
-assert.deepEqual(basculerCapitaine({ A: "Joad" }, "Joad"), { A: "Joad" }, "4 · un arbitre n'est pas capitaine");
+assert.deepEqual(basculerRole({ A: "Joad" }, "capitaine", "Joad"), { A: "Joad" }, "4 · un arbitre n'est pas capitaine");
+// Les tireurs, comme le capitaine : un par équipe, qui suit le joueur.
+const tireur = basculerRole(basculerRole(cap, "penaltys", "a"), "corners", "c");
+assert.deepEqual([tenantDe(tireur, "penaltys", "Noirs"), tenantDe(tireur, "francs", "Noirs"), tenantDe(tireur, "corners", "Noirs"), capitaineDe(tireur, "Noirs")], ["a", null, "c", "a"]);
+assert.deepEqual(retirer(tireur, "a"), { B9: "b", N12: "c", TCN: "c" }, "4 · parti, il laisse tous ses rôles");
+// Les consignes vont au poste : « mon défenseur gauche presse l'attaquant droit ».
+const consigne = donnerPlacement(donnerPressing({ N3: "Sidali Ben", B7: "Selim L", N9: "Kamil" }, "N3", "B7"), "N3", "monte");
+assert.deepEqual([cibleDe(consigne, "N3"), pressingDe(consigne, "N3"), placementDe(consigne, "N3"), nombreDeConsignes(consigne, "N3")], ["B7", "individuel", "monte", 2]);
+assert.deepEqual(direConsignes(basculerRole(consigne, "corners", "Sidali Ben"), "N3"), ["Pressing individuel sur Selim", "Monte", "Corners"]);
+assert.deepEqual(direConsignes(poser(consigne, "Naim", "N3"), "N3"), ["Pressing individuel sur Selim", "Monte"], "4 · remplacé, le poste garde sa consigne");
+assert.equal(direConsignes(poser(consigne, "Anas", "B7"), "N3")[0], "Pressing individuel sur Anas", "4 · l'adversaire remplacé, le nouveau est pressé");
+assert.deepEqual([direAdversaire({}, "B7"), direAdversaire({}, "B8"), direAdversaire({ FB: "4-4-2" }, "B7")], ["l'AD", "le MC", "le MD"], "4 · la place encore libre");
+assert.deepEqual(donnerPressing(consigne, "N3", "B7"), donnerPlacement({ N3: "Sidali Ben", B7: "Selim L", N9: "Kamil" }, "N3", "monte"), "4 · la même une seconde fois l'enlève");
+assert.equal(pressingDe(donnerPressing(consigne, "N3", "zone"), "N3"), "zone", "4 · un seul pressing à la fois");
+assert.deepEqual(consignesDe(basculerRole(consigne, "capitaine", "Kamil"), "Noirs").map((x) => [x.cle, x.mots.length]), [["N3", 2], ["N9", 1]]);
+assert.deepEqual(consignesDe(consigne, "Blancs"), [], "4 · en face, rien");
+assert.deepEqual(["N3", "B11", "N1", "N12", "NC", "A"].map(recoitDesConsignes), [true, true, false, false, false, false], "4 · une consigne, c'est pour le champ");
+assert.deepEqual(lirePlaces({ N3: "a", PN3: "B7", MN3: "monte", PN4: "N7", PN5: "B12", PN6: "haut", MN7: "haut", PN1: "B9", PNC: "haut", TPN: "a", TFN: "z", TXN: "a" }), { N3: "a", PN3: "B7", MN3: "monte", PN6: "haut", TPN: "a" }, "4 · la base ne rend que des consignes connues");
+assert.ok(memesPlaces(lirePlaces(consigne), consigne));
+// Ajouté à la main, on ne finit pas dans le but sans être gardien.
+const pleins = Object.fromEntries(["N", "B"].flatMap((c) => Array.from({ length: 10 }, (_, i) => [`${c}${i + 2}`, `${c}j${i}`])));
+assert.equal(placeDe(ajouter(pleins, { nom: "Adil", poste: "MC" }), "Adil"), "N12", "4 · les onze complets : au banc");
+assert.equal(placeDe(ajouter(pleins, { nom: "Adil", poste: "G" }), "Adil"), "N1", "4 · un gardien, dans le but");
+assert.equal(placeDe(ajouter({ ...pleins, N12: "x", B12: "y", N1: "g", B1: "h" }, { nom: "Adil" }), "Adil"), "N13");
+assert.equal(placeDe(ajouter({}, { nom: "Adil", poste: "AT" }), "Adil"), "N9");
+assert.deepEqual([auBoutDuBanc({}, "N17"), auBoutDuBanc({}, "N16"), auBoutDuBanc({ N12: "a", N13: "b", N14: "c", N15: "d", N16: "e" }, "N17"), auBoutDuBanc({}, "A")], [false, true, true, false]);
+// Relecture du 31/12 : chaque défaut trouvé, et ce qu'il donne maintenant.
+assert.deepEqual([tailleDuBanc({ N16: "a" }, "Noirs", true), auBoutDuBanc({ N16: "a" }, "N17"), assiseLibre({ N12: "a", N16: "b" }, "Noirs")], [6, true, "N13"], "4 · le « + » reste au bout du banc, et remplit la première place libre");
+{
+  const plein = Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => [`N${n}`, `n${n}`]));
+  const face = Object.fromEntries([1, 2, 3, 4, 5, 6, 8, 9, 10, 11].map((n) => [`B${n}`, `b${n}`]));
+  assert.equal(placeDe(ajouter({ ...plein, ...face }, { nom: "Adil", poste: "AD" }, (n) => (n[0] === "b" ? 80 : 70)), "Adil"), "B7", "4 · que le but ici : la place libre en face");
+  const base = { N9: "a", N4: "b", KN: "a", TPN: "a" };
+  assert.deepEqual(rejouer(poser(base, "a", "N7"), { avant: base, apres: poser(base, "c", "N9") }), { N4: "b", N7: "a", N9: "c", KN: "a", TPN: "a" }, "4 · il joue encore, chez l'autre admin : il garde ses rôles");
+  assert.deepEqual(rejouer(poser(base, "a", "N7"), { avant: base, apres: basculerRole(base, "capitaine", "a") }), { N4: "b", N7: "a", TPN: "a" }, "4 · repris exprès, il le perd");
+  assert.deepEqual(rejouer({ N16: "x" }, { avant: {}, apres: { N16: "y" } }), { N16: "x", N12: "y" }, "4 · deux admins sur la même place du banc");
+}
+{
+  const f = { N9: "Kamil", N7: "Selim", KN: "Kamil", TPN: "Kamil" };
+  const echange = { avant: f, apres: poser(f, "Selim", "N9") };
+  assert.deepEqual(rejouer(poser(echange.apres, "Adil", "N9"), { avant: echange.apres, apres: f }), { N9: "Adil", N7: "Kamil", KN: "Kamil", TPN: "Kamil" }, "4 · annuler un échange dont l'autre est sorti : personne d'autre ne sort");
+  assert.deepEqual(rejouer(poser(f, "Adil", "N7"), echange), { N9: "Kamil", N7: "Adil", KN: "Kamil", TPN: "Kamil" });
+  assert.deepEqual(rejouer({ N12: "x", N13: "y" }, { avant: { N12: "y" }, apres: {} }), { N12: "x" }, "4 · annuler un remplaçant assis à côté");
+  assert.deepEqual(reecrire({ N9: "a", ZN: "demain", FN: "9-9-9" }, (p) => poser(p, "b", "N8")), { N9: "a", N8: "b", ZN: "demain", FN: "9-9-9" }, "4 · un réglage d'une version plus récente reste");
+}
+assert.deepEqual([direAdversaire({ B7: "Adil Zerhoui", B9: "Adil" }, "B7"), direAdversaire({ B7: "Adil Zerhoui", N9: "Adil" }, "B7")], ["Adil Zerhoui (AD)", "Adil"], "4 · deux Adil en face : on dit lequel");
+
+// Les liens (liens.ts), sur deux saisons.
+{
+  const ligne = (j: number, player: string, team: string, result: string | null, buts = 0, passes = 0) => ({ j, player, team, statut: "Présent", result, sflTime: false, buts, passes, cleanSheet: false, mvp: false });
+  const jour = (j: number) => ({ j, date: "D1", sflTime: false });
+  const saison = {
+    numero: 1, roster: [], convocations: [], journees: [jour(1), jour(2)],
+    entries: [ligne(1, "Kylian", "Noirs 1", "Victoire", 0, 3), ligne(1, "Zakary", "Noirs 1", "Victoire", 3, 0), ligne(1, "Adil", "Blancs 1", "Défaite"), ligne(1, "X1", "Blancs 1", "Défaite", 4, 4), ligne(2, "Kylian", "Noirs 1", null), ligne(2, "Adil", "Noirs 1", null), ligne(2, "Zakary", "Blancs 1", null)],
+    archives: [{ numero: 0, nom: "Saison 0", cloturee: "", journees: [jour(1)], roster: [], entries: [ligne(1, "Zakary", "Orange", "Nul", 1), ligne(1, "Kylian", "Bleu", "Nul", 1)] }],
+  } as unknown as Saison;
+  const lire = liensDe(saison);
+  const { note, ...faits } = lire("Zakary", "Kylian");
+  assert.deepEqual([faits, lire("Kylian", "Zakary").note], [{ ensemble: 1, contre: 1, buts: [3, 3] }, note], "5 · ensemble, l'un contre l'autre, buts et passes D ; dans les deux sens");
+  assert.ok(note > lire("Kylian", "Adil").note && lire("Kylian", "Adil").note > 0, "5 · les passes font monter le lien ; jouer contre compte un peu");
+  assert.deepEqual([lire("Kylian", "Adil").ensemble, lire("Adil", "X1").note, lire("Kylian", "Personne").note], [0, 0, 0], "5 · ni match à venir, ni place d'Xtratime");
+  assert.deepEqual([0, 29, 30, 59, 60, 99].map(tonDe), ["rouge", "rouge", "orange", "orange", "vert", "vert"]);
+  for (const f of formations) {
+    const traits = voisinsDe(f);
+    const places = placesDe(f);
+    for (const a of places) for (const b of places) if (a.numero < b.numero && Math.abs(a.u - b.u) < 0.148) assert.ok(Math.abs(a.v - b.v) > 0.2279, `5 · ${f} : ${a.numero} et ${b.numero} se couvrent`);
+    assert.ok(traits.length >= 13 && traits.length <= 24 && placesDe(f).every((p) => traits.some((t) => t.includes(p.numero))), `5 · ${f} : chacun a un voisin`);
+  }
+  for (const f of ["4-4-2", "4-4-2 double pivot", "4-2-3-1", "4-5-1"] as const) assert.ok(["2-7", "3-11"].every((c) => voisinsDe(f).some((t) => [...t].sort((x, y) => x - y).join("-") === c)), `5 · ${f} : chaque latéral est lié à son ailier`);
+  const inverse = lire("Adil", "Zakary");
+  assert.deepEqual([inverse.ensemble, inverse.contre, inverse.buts], [0, 1, [0, 0]]);
+  assert.deepEqual([traitsDe({ N9: "Kylian", N1: "Zakary" }, "Noirs", lire), noteDeLien([])], [[], null], "5 · deux places sans lien, pas de trait");
+  const duo = traitsDe({ N4: "Kylian", N5: "Zakary" }, "Noirs", lire);
+  assert.deepEqual([duo.map((t) => [t.a, t.b].sort()), noteDeLien(duo)], [[["N4", "N5"]], note]);
+}
 // La compo auto suit la formation : vingt-deux postes, vingt-deux joueurs à leur poste.
 for (const f of formations) {
   const effectif = placesDe(f).flatMap((p, i) => [{ nom: `n${p.numero}`, poste: p.role, note: 80 - i }, { nom: `b${p.numero}`, poste: p.role, note: 80 - i }]);
@@ -142,22 +222,29 @@ for (let tour = 0; tour < 4000; tour++) {
   let avant: Places = {};
   for (let i = hasard(20); i > 0; i--) avant = poser(avant, `j${hasard(26)}`, cles[hasard(cles.length)]);
   const nom = `j${hasard(26)}`;
-  if (hasard(2)) avant = basculerCapitaine(choisirFormation(avant, "Noirs", formations[hasard(9)]), `j${hasard(26)}`);
+  const poste = `N${2 + hasard(10)}`;
+  if (hasard(2)) avant = donnerPressing(avant, poste, `B${1 + hasard(11)}`);
+  if (hasard(2)) avant = basculerRole(choisirFormation(avant, "Noirs", formations[hasard(9)]), ROLES_EQUIPE[hasard(4)], `j${hasard(26)}`);
   const apres = [
     () => poser(avant, nom, cles[hasard(cles.length)]),
     () => retirer(avant, nom),
     () => completer(avant, venus(26)),
-    () => basculerCapitaine(avant, nom),
+    () => basculerRole(avant, "capitaine", nom),
     () => choisirFormation(avant, hasard(2) ? "Noirs" : "Blancs", formations[hasard(9)]),
-  ][hasard(5)]();
+    () => basculerRole(avant, "penaltys", nom),
+    () => donnerPressing(avant, poste, hasard(2) ? "haut" : `B${1 + hasard(11)}`),
+    () => donnerPlacement(avant, poste, hasard(2) ? "monte" : "reste"),
+  ][hasard(8)]();
   assert.deepEqual(refait(avant, avant, apres), apres, "4 · refait sur la même feuille, le même geste");
   assert.deepEqual(refait(apres, avant, apres), apres, "4 · refait deux fois, rien de plus");
   assert.deepEqual(refait(apres, apres, avant), avant, "4 · annulé, la feuille d'avant");
   let autre = avant;
   for (let i = hasard(6); i > 0; i--) autre = poser(autre, `k${hasard(9)}`, cles[hasard(cles.length)]);
+  if (hasard(2)) autre = donnerPressing(autre, poste, "zone");
   if (hasard(2)) autre = choisirFormation(autre, "Noirs", formations[hasard(9)]);
-  if (hasard(2)) autre = basculerCapitaine(autre, `k${hasard(9)}`);
+  if (hasard(2)) autre = basculerRole(autre, "capitaine", `k${hasard(9)}`);
   const nous = refait(autre, avant, apres);
+  if (pressingDe(autre, poste) === "zone" && pressingDe(avant, poste) !== "zone") assert.equal(pressingDe(nous, poste), "zone", "4 · la consigne qu'un autre vient de donner reste");
   for (const camp of ["Noirs", "Blancs"] as const) {
     if (formationDe(autre, camp) !== formationDe(avant, camp)) assert.equal(formationDe(nous, camp), formationDe(autre, camp), "4 · la formation qu'un autre vient de choisir reste");
     const brassard = capitaineDe(autre, camp);
@@ -176,7 +263,7 @@ assert.deepEqual([equipesDe(base), equipesDe({ ...base, feuille: { places: { N9:
 // 5 · Jamais une journée.
 const racine = join(__dirname, "..");
 const lire = (f: string) => readFileSync(join(racine, f), "utf8");
-const fichiers = ["src/lib/sfl/concepts.ts", "src/lib/sfl/concepts-demo.ts", "src/lib/sfl/onze.ts", "src/lib/sfl/formations.ts", ...["composer-onze", "reserve-onze", "joueur-onze", "terrain-equipe", "choisir-formation"].map((f) => `src/components/sfl/admin/journee/${f}.tsx`), "src/hooks/use-concepts.ts", ...readdirSync(join(racine, "src/components/sfl/concepts")).map((f) => `src/components/sfl/concepts/${f}`)];
+const fichiers = ["src/lib/sfl/concepts.ts", "src/lib/sfl/concepts-demo.ts", "src/lib/sfl/onze.ts", "src/lib/sfl/formations.ts", "src/lib/sfl/consignes.ts", ...["composer-onze", "consignes-onze", "reserve-onze", "joueur-onze", "terrain-equipe", "choisir-formation"].map((f) => `src/components/sfl/admin/journee/${f}.tsx`), "src/hooks/use-concepts.ts", ...readdirSync(join(racine, "src/components/sfl/concepts")).map((f) => `src/components/sfl/concepts/${f}`)];
 for (const f of fichiers) assert.doesNotMatch(lire(f), /from\("(convocations|presence|saison)"\)|saisie\/(store|mutations|sync)/, `5 · ${f} touche à la ligue`);
 const sql = lire("supabase/schema.sql");
 const partie = sql.slice(sql.indexOf("Les concepts de la SFL"));

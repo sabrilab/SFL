@@ -28,21 +28,54 @@
 .te[data-camp="Blancs"] .te__role[data-accord="1"] { --a: #c25700; }
 .te[data-camp="Blancs"] .te__role[data-accord="0"] { --a: #c81e14; }
 .te__nom { max-width: 21cqw; margin-top: 2px; padding: 0 4px; border-radius: 5px; background: var(--fond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(11px, 3cqw, 14px); font-weight: 700; line-height: 1.27; }
-.te__brassard { position: absolute; top: 12px; right: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
+.te__brassard { position: absolute; top: 12px; left: -7px; display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--n, #0b0b0c); border-radius: 50%; background: #fff; color: #0b0b0c; font-size: 10.5px; font-weight: 800; line-height: 1; }
+
+/* La carte fait 14,8 % du terrain (terrain-equipe.tsx) : un long nom élargit la place, pas elle. */
+.te__place .te__brassard { left: calc(50% - 7.4cqw - 7px); }
+/* « Je viens » : la pastille des feuilles de match, sur le coin haut de la carte. */
+.te__vient { position: absolute; top: 5px; right: calc(50% - 7.4cqw); width: 0; height: 0; }
+/* Ses consignes, au bord gauche, sous le brassard. */
+.te__consignes { position: absolute; left: calc(50% - 7.4cqw - 8px); bottom: 24px; display: grid; gap: 2px; }
+.te__consignes svg { width: 19px; height: 19px; padding: 3px; border: 1.5px solid #0b0b0c; border-radius: 50%; background: #fff; color: #0b0b0c; }
 
 /* Choisie, ou sous la carte tenue. */
 .te__place::before, .te__assise::before { content: ""; position: absolute; inset: -5px -5px 11px; border: 3px solid currentColor; border-radius: 12px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
 /* Une place libre n'a pas de nom dessous. */
 .te__place:not([data-nom])::before { bottom: -5px; }
+.te__place::before { left: calc(50% - 7.4cqw - 5px); right: calc(50% - 7.4cqw - 5px); }
 .te__assise::before { inset: -4px 0 14px; border-radius: 15px; border-width: 2.5px; }
 .te__place[data-choisie]::before, .te__place[data-survol]::before, .te__assise[data-choisie]::before, .te__assise[data-survol]::before { opacity: 1; }
 .te__place[data-choisie], .te__place[data-survol] { z-index: 3; transform: translate(-50%, -50%) scale(calc(var(--loin, 1) * 1.08)); }
 .te__place[data-tenu] > :first-child, .te__assise[data-tenu] > :first-child { opacity: 0.25; }
 
+/* L'adversaire que presse le joueur choisi : quatre coins, comme un viseur. */
+.te__place[data-cible]::after, .viseur__place[aria-selected="true"]::after { content: ""; position: absolute; inset: -9px -9px 7px; --v: var(--viseur, currentColor); background: linear-gradient(var(--v) 0 0) 0 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 0 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 100% / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 100% / 3.5px 14px; background-repeat: no-repeat; pointer-events: none; }
+.te__place[data-cible]::after { left: calc(50% - 7.4cqw - 9px); right: calc(50% - 7.4cqw - 9px); }
+.te__place[data-cible] { z-index: 2; }
+
 /* La note de l'équipe et celle de ses lignes, dans les coins libres à côté du but. */
-.te__force { position: absolute; left: 12px; bottom: 8px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
-.te__lignes { position: absolute; right: 13px; bottom: 11px; display: grid; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; }
+.te__force { position: absolute; left: 22px; bottom: 50px; font-family: var(--font-anton); font-size: 44px; line-height: 1; }
+.te__lignes { position: absolute; right: 24px; bottom: 26px; display: grid; gap: 3px; font-size: 10.5px; font-weight: 600; line-height: 1; text-align: right; }
 .te__lignes b { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Les liens entre voisins : rouge, orange ou vert, cernés de noir pour tenir sur le jaune. */
+[data-ton="vert"] { --t: #16a34a; }
+[data-ton="orange"] { --t: #ff8a1f; }
+[data-ton="rouge"] { --t: #e5352b; }
+.te__liens { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.te__liens path { stroke: #0b0b0c; stroke-width: 7px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.te__liens path + path { stroke: var(--t); stroke-width: 4px; }
+.te__liens g { transition: opacity 0.15s; }
+.te__liens[data-choix] g:not([data-sien]) { opacity: 0.18; }
+.lien-note { display: inline-grid; flex: none; place-items: center; min-width: 34px; height: 26px; padding: 0 7px; border-radius: 99px; background: var(--t); color: #0b0b0c; font-size: 13px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.lien-note[data-ton="rouge"] { color: #fff; }
+.lien-note--grande { height: 32px; padding: 0 11px; font-size: 17px; }
+/* Sur le buste : ni le visage, ni le poste, ni la note du joueur. */
+.te__lien-note { position: absolute; left: calc(50% - 1.3cqw); top: 17cqw; min-width: 0; height: 20px; padding: 0 5px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
+.te__lien { position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 99px; background: var(--trait); color: var(--fond); font-size: 12px; font-weight: 700; line-height: 1; }
+.te__lien::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px #0b0b0c; }
+.te__lien::after { content: ""; position: absolute; inset: -9px -8px; }
+.te__lien b { font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* Le coach, le banc, l'arbitre. */
 .te__banc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 8px; padding-top: 12px; }
@@ -50,18 +83,33 @@
 .te__assise .te__nom { max-width: 100%; margin: 0; padding: 0 1px; background: none; color: var(--muted-foreground); font-size: 10.5px; }
 .te__assise[data-nom] .te__nom { color: var(--foreground); }
 .te__assise .te__libre { display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px dashed rgba(128, 128, 120, 0.7); border-radius: 24%; font: 400 20px/1 var(--font-anton); }
-.te__assise .te__brassard { top: -6px; right: -2px; }
+.te__assise .te__brassard { top: -6px; left: -2px; }
+.te__assise--ajouter .te__libre { border: 0; background: var(--foreground); color: var(--background); font: 500 26px/1 var(--font-inter), sans-serif; }
+.te__assise--ajouter .te__nom { color: var(--foreground); }
 .te__assise--arbitre .te__libre { border: 0; background: var(--foreground); color: var(--background); }
 
 /* Les deux terrains côte à côte : les notes se comparent entre eux, et l'arbitre y a sa place. */
 @media (min-width: 1280px) {
   .te__force, .te__lignes, .te__assise--arbitre { display: none; }
+  .te__lien { height: 30px; padding: 0 12px 0 10px; font-size: 13px; }
   .te__banc { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 /* Sur ordinateur, l'arbitre entre les deux équipes (composer-onze.tsx). */
 .te__arbitre { touch-action: manipulation; -webkit-touch-callout: none; border-radius: 14px; outline: 2.5px solid transparent; outline-offset: 4px; }
 .te__arbitre[data-choisie], .te__arbitre[data-survol] { outline-color: currentColor; }
+
+/* Choisir l'adversaire à presser (consignes-onze.tsx) : son équipe, sur son terrain. */
+.viseur { position: relative; width: 100%; height: clamp(290px, 42dvh, 348px); border-radius: 22px; background: #ffe13a; color: #0b0b0c; user-select: none; -webkit-user-select: none; }
+.viseur[data-camp="Blancs"] { background: #0b0b0c; color: #ffe13a; }
+.viseur > svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; opacity: 0.35; }
+.viseur > svg path { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.viseur__place { position: absolute; display: grid; justify-items: center; gap: 1px; transform: translate(-50%, -50%); touch-action: manipulation; }
+.viseur__place img { pointer-events: none; }
+.viseur__place[aria-selected="true"] { z-index: 1; }
+.viseur__place[aria-selected="true"]::after { inset: -6px -6px 10px; }
+.viseur__libre { display: grid; place-items: center; width: 42px; height: 42px; border: 1.5px dashed currentColor; border-radius: 24%; font-size: 12px; font-weight: 800; }
+.viseur__nom { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; line-height: 14px; }
 
 /* Le terrain d'une formation, en petit : onze points. */
 .mini-terrain { display: block; width: 100%; aspect-ratio: 100 / 118; border-radius: 14px; background: var(--j); color: var(--n); }

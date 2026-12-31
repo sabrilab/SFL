@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { conceptsDemo, ecrireDemo, FAUX_JOUEUR } from "@/lib/sfl/concepts-demo";
 import { isHidden } from "@/lib/sfl/hidden";
 import { heureLisible } from "@/lib/sfl/moment-du-match";
-import { lirePlaces, retirer, type Places } from "@/lib/sfl/onze";
+import { lirePlaces, type Places, reecrire, retirer } from "@/lib/sfl/onze";
 
 /** Les dessins de carte. */
 export const FACES = { "1c1": "1 contre 1", "11c11": "11 contre 11", mots: "Le nom en lettres" } as const;
@@ -235,7 +235,7 @@ export const changerFeuille = (id: number, changer: (places: Places) => Places) 
       const feuilles = () => supabase().from("concept_feuilles");
       const lue = await feuilles().select("places").eq("concept_id", id);
       if (lue.error) return lue;
-      return feuilles().upsert({ concept_id: id, places: changer(lirePlaces(lue.data[0]?.places)) }).select("concept_id");
+      return feuilles().upsert({ concept_id: id, places: reecrire(lue.data[0]?.places, changer) }).select("concept_id");
     },
   );
 

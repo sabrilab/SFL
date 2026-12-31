@@ -243,9 +243,10 @@ export function TerrainPlaces({
  * droit de la carte. Elle garde à peu près sa taille à l'écran sur une carte
  * réduite au fond du terrain, comme les puces des titres. Elle déborde à
  * droite plus qu'en haut : une rangée n'est qu'à 5 px de l'étiquette de la
- * rangée de devant (places-terrain.ts), qu'elle ne doit pas toucher.
+ * rangée de devant (places-terrain.ts), qu'elle ne doit pas toucher. La même
+ * sur les équipes du 11 contre 11 (admin/journee/terrain-equipe.tsx).
  */
-function PastilleVient({ echelle }: { echelle: number }) {
+export function PastilleVient({ echelle }: { echelle: number }) {
   const d = Math.min(22, Math.max(15, 16 / (echelle || 1)));
   return (
     <span
