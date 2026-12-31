@@ -51,6 +51,7 @@ import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
 import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
 import { creerEncaisse } from './encaisse.js';
+import { creerAuSol } from './au-sol.js';
 import { creerCorpsGardien } from './gardien-corps.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { creerCorpsReflexe } from './reflexes.js';
@@ -632,6 +633,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     return b;
   }
   let decalG = 0;
+  const surHerbe = jambes ? creerAuSol(perso, jambes.sous) : null; // (31/12) un corps qui tombe, couché, qui se relève : rien sous l'herbe
   const solG = { debout: true, y: 0, sem: [0, 0], vit: [0, 0], prec: [new THREE.Vector3(), new THREE.Vector3()], diag: { debout: true, bas: 0, haut: 0, pose: 0 } };
   function ancrerGardien(e, dt) {
     const G = e.geste;
@@ -1042,6 +1044,9 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     diag.appuiLoco[0] = diag.tenus[0]; diag.appuiLoco[1] = diag.tenus[1];
     ecarterBras(e, dt);
     tirerMaillot(e, dt);
+    // (31/12) il tombe, il se relève : rien sous l'herbe (le gardien : renversé seulement ; ses plongeons ont leur propre sol, gardien-corps.js)
+    if (surHerbe && (e.mode === 'sol' || e.mode === 'releve') && (!gardien || /^(trip|fall|getup)/.test(e.geste?.nom ?? ''))) { if (e.mode === 'releve') surHerbe.poser(total, false); surHerbe.maj(total, dt); }
+    else if (surHerbe) surHerbe.poser(total, true); // (il vient de se relever : la fin de ce qui le séparait de l'herbe)
     if (perso.majTete) perso.majTete();
   }
   const infosG = { capV: 0, al: 0, at: 0, libre: 0, net: false, devantD: false, tete: { lacet: 0, tangage: 0 } };

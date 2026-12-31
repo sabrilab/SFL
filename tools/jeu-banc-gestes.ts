@@ -342,8 +342,8 @@ function ecarts(a: Any, b: Any) {
 }
 
 // ─────────────────────────── 2. le gardien, sur le vrai corps ───────────────────────────
-// (29/12) … ni pendant qu'il se relève : un gardien bousculé est tombé dans l'échantillon, et la pose du relevé a un pied sous l'herbe à ses premières
-// images (12 cm). Ce défaut est en ligne depuis le 26/12, les mêmes poses au millimètre près ; il reste à corriger dans le clip du relevé
+// (29/12) … ni pendant qu'il se relève : un gardien bousculé est tombé dans l'échantillon, et la pose du relevé avait un pied sous l'herbe à ses premières
+// images (12 cm). (31/12) Corrigé (rendu/au-sol.js) : son relevé a de nouveau sa place dans le contrôle, à part, pour ce qui passe sous l'herbe
 const AU_SOL = (k: Any) => k.mode === 'sol' || k.mode === 'releve' || (k.g && (k.g.type === 'plongeon' || k.g.type === 'battu' || (k.g.type === 'arret' && /k_low|k_block|k_high|k_dive|k_miss/.test(k.g.nom))));
 async function bancGardien() {
   const modele = await chargerFootballeur();
@@ -351,7 +351,7 @@ async function bancGardien() {
   const moy = (t: number[]) => t.reduce((a, b) => a + b, 0) / Math.max(1, t.length);
   // a) des matchs IA contre IA : les semelles des deux gardiens, hors plongeon
   const bas: number[] = [], haut: number[] = [], parGeste: Record<string, number[]> = {};
-  let pire = -Infinity, pireOu = '', enfonce = Infinity, envol = 0, envolVite = 0, poses = 0; // (poses : la semelle la plus basse quand il ne bouge presque pas)
+  let pire = -Infinity, pireOu = '', releve = Infinity /* (31/12) les semelles d'un gardien renversé qui se relève */, enfonce = Infinity, envol = 0, envolVite = 0, poses = 0; // (poses : la semelle la plus basse quand il ne bouge presque pas)
   const sem = [0, 0];
   for (let g = 1; g <= 2; g++) {
     const M: Any = creerMonde({ graine: 40 + g, duree: 90, humains: [false, false], aides: [0, 0] });
@@ -373,6 +373,7 @@ async function bancGardien() {
       if (k % 2) return;
       compter(Mm.t);
       for (const j of Mm.joueurs) {
+        if (j.gardien && j.mode === 'releve' && /^getup/.test(j.g?.nom ?? '')) { persos[j.i].semelle(sem); releve = Math.min(releve, sem[0], sem[1]); }
         if (!j.gardien || AU_SOL(j)) continue;
         persos[j.i].semelle(sem);
         const lo = Math.min(sem[0], sem[1]), hi = Math.max(sem[0], sem[1]);
@@ -389,8 +390,8 @@ async function bancGardien() {
   }
   const pg = Object.entries(parGeste).map(([k, v]) => `${k} ${(100 * moy(v)).toFixed(1)}/${(100 * Math.max(...v)).toFixed(1)}`).join(', ');
   RES.gardienPieds = { images: bas.length, moy_cm: 100 * moy(bas), p90_cm: 100 * q(bas, 0.9), max_cm: 100 * pire, min_cm: 100 * enfonce, ou: pireOu, autre_moy_cm: 100 * moy(haut), autre_p90_cm: 100 * q(haut, 0.9) };
-  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.028 && poses <= 0.026 /* (29/12 : 2,5 et 2 cm avant. Les matchs du banc ne sont plus les mêmes depuis la force d'un homme, et le gardien, dont le corps n'a pas changé, y passe par deux instants que l'ancien match ne visitait pas : graine 42, 69,8 s, son sautillement sur place lève ses deux semelles de 2,2 à 2,5 cm pendant 4 images (mesuré pareil avec les jambes de la version en ligne posées sur ce moteur) ; graine 41, 43,5 s, 2,6 cm sur une image. Dit au fil du gardien. 24/12 : 2 cm est la borne même du rendu, à l'arrondi près ; au petit trot, 1,32 m/s, un pas l'a décollé de 2,1 cm sur une image de 7 798) */ && envol <= 0.08 /* (24/12 : lancé, il court comme un joueur de champ, dont le pied le plus bas monte à 11,8 cm une fois sur cent, à 4 m/s) */ && envolVite <= 0.135 /* (25/12 : 12 avant. C'est le plus haut d'un match entier, et 12,6 sur une seule image d'un sprint : la même foulée que les joueurs de champ) */ && enfonce >= -0.02,
-    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2,8 cm au plus, ni enfoncée de plus de 2 cm) ; presque immobile, ${f1(100 * poses)} cm au plus (2,6) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (8), ${f1(100 * envolVite)} lancé (13,5) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
+  verifier('Gardien : pieds au sol hors plongeon (vrai corps de la page)', bas.length > 2000 && pire <= 0.028 && poses <= 0.026 /* (29/12 : 2,5 et 2 cm avant. Les matchs du banc ne sont plus les mêmes depuis la force d'un homme, et le gardien, dont le corps n'a pas changé, y passe par deux instants que l'ancien match ne visitait pas : graine 42, 69,8 s, son sautillement sur place lève ses deux semelles de 2,2 à 2,5 cm pendant 4 images (mesuré pareil avec les jambes de la version en ligne posées sur ce moteur) ; graine 41, 43,5 s, 2,6 cm sur une image. Dit au fil du gardien. 24/12 : 2 cm est la borne même du rendu, à l'arrondi près ; au petit trot, 1,32 m/s, un pas l'a décollé de 2,1 cm sur une image de 7 798) */ && envol <= 0.08 /* (24/12 : lancé, il court comme un joueur de champ, dont le pied le plus bas monte à 11,8 cm une fois sur cent, à 4 m/s) */ && envolVite <= 0.135 /* (25/12 : 12 avant. C'est le plus haut d'un match entier, et 12,6 sur une seule image d'un sprint : la même foulée que les joueurs de champ) */ && enfonce >= -0.02 && releve >= -0.02,
+    `${bas.length} images ; semelle la plus basse : moyenne ${f1(100 * moy(bas))} cm, 90e centile ${f1(100 * q(bas, 0.9))} cm, au plus ${f1(100 * pire)} cm (${pireOu}), au moins ${f1(100 * enfonce)} cm (2,8 cm au plus, ni enfoncée de plus de 2 cm) ; renversé, il se relève : ${releve < Infinity ? `${f1(100 * releve)} cm au moins (pareil)` : 'pas vu'} ; presque immobile, ${f1(100 * poses)} cm au plus (2,6) ; en l'air, son petit saut et la course : ${f1(100 * envol)} cm au plus (8), ${f1(100 * envolVite)} lancé (13,5) ; l'autre pied : moyenne ${f1(100 * moy(haut))} cm, 90e centile ${f1(100 * q(haut, 0.9))} cm ; par geste (moyenne/max, cm) : ${pg}`);
   const vus = gestesGardien(), voulus = ['plongeon', 'face', 'haut', 'ramasse', 'pied', 'fente', 'croix', 'battu fente'];
   verifier('Gardien : chacun de ses gestes posé jusqu\'au bout', voulus.every((n) => vus[n] > 0), `${Object.entries(vus).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ${c}`).join(', ')}${voulus.some((n) => !vus[n]) ? ` ; JAMAIS VUS : ${voulus.filter((n) => !vus[n]).join(', ')}` : ''}`);
   const T = tirsGardien();

@@ -23,8 +23,10 @@ const POSE = {
 };
 const HANCHES = [-.0016, .9244, .0262];
 // (31/12, le jury : « la chaussure d'appui paraît plus petite que celle posée sur le ballon ») mesurées sur l'image, à la taille du joueur : l'appui, plus loin de la caméra, un dixième plus grand, l'autre un rien plus petit ; et le poing, plus gros, « des doigts courts »
-const TAILLES = { rightfoot: 1.10, leftfoot: 0.97, lefthand: 1.13, righthand: 1.06 };
-const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+const TAILLES = { rightfoot: 1.16, leftfoot: 0.97, lefthand: 1.13, righthand: 1.06 };
+// le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
+const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
+const NOMS = Object.keys(POSE), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), but = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), g = new THREE.Vector3();
 const q = new THREE.Quaternion(), w = new THREE.Quaternion(), pied = new THREE.Quaternion(), qr = new THREE.Quaternion();
 /** Le bout de l'os A vers un point : tourne A pour que son enfant B regarde `cible`. */
@@ -47,6 +49,13 @@ export function creerPoseAccueil() {
       hanches.copy(O.hips.position); NOMS.forEach((n, i) => { const o = O[n]; if (!o) return; avant[i].copy(o.quaternion); o.quaternion.fromArray(POSE[n]).normalize(); });
       O.hips.position.fromArray(HANCHES); for (const n in TAILLES) if (O[n]) { tailles[n] = O[n].scale.x; O[n].scale.setScalar(tailles[n] * TAILLES[n]); }
       perso.racine.updateMatrixWorld(true); perso.racine.getWorldQuaternion(qr);
+      // (31/12, tous les juges : « un pied d'appui sans semelle ni crampons lisibles ») il était enfoncé de 15 mm sous la pelouse, et montait et descendait avec l'attente du match, qui
+      // remonte le joueur entier : à plat, ses crampons sur l'herbe, il ne bouge plus. Le bassin suit
+      const F = O.rightfoot, H = O.hips;
+      if (F) {
+        plier(F, Y, SOL.lacet); plier(F, X, SOL.pointe); perso.racine.getWorldPosition(u); F.getWorldPosition(v); F.getWorldScale(b); a.copy(v); v.y = u.y + SOL.haut * b.y;
+        H.parent.worldToLocal(a); H.parent.worldToLocal(v); H.position.add(v.sub(a)); H.updateWorldMatrix(false, true);
+      }
       const s = Math.sin((2 * Math.PI * t) / 4.3), l = Math.sin((2 * Math.PI * t) / 9.1), d = Math.sin((2 * Math.PI * t) / 6.7 + 1);
       // il respire : le buste s'ouvre, les épaules montent, la nuque compense ; le poids va et vient
       plier(O.spine, Z, 0.010 * l); plier(O.spine1, X, -0.014 * s); plier(O.spine2, X, -0.012 * s); plier(O.neck, X, 0.018 * s); plier(O.neck, Z, -0.008 * l);
