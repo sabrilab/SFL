@@ -35,7 +35,7 @@ import * as Bcl from '../src/lib/jeu/sim/boucle.js';
 import * as Cst0 from '../src/lib/jeu/sim/constantes.js';
 import { creerChoc } from '../src/lib/jeu/rendu/ballon-choc.js';
 import { peauPres } from '../src/lib/jeu/rendu/pied.js';
-import { creerPouce } from './jeu-pouce.ts';
+import { creerPouce } from './jeu-pouce';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;

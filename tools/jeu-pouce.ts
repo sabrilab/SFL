@@ -32,7 +32,7 @@ export function creerPouce(M: Any, graine = 7, style: { gestes?: number } = {}) 
     if (attente && (M.t - attente > 1.1 || (por && por.i !== moi.i))) attente = null;
     if (por && por.i === moi.i) {
       if (dernier !== moi.i) { dernier = moi.i; prise = M.t; cible = null; }
-      let pres = 99, q: Any = null; for (const o of M.joueurs) if (o.e === 1 && !o.gardien && !o.absent) { const d = X(o.p.x - moi.p.x, o.p.z - moi.p.z); if (d < pres) { pres = d; q = o; } }
+      let pres = 99; for (const o of M.joueurs) if (o.e === 1 && !o.gardien && !o.absent) pres = Math.min(pres, X(o.p.x - moi.p.x, o.p.z - moi.p.z));
       const but = X(moi.p.x, bz - moi.p.z), s = Math.sign(bz);
       if (attente) return;
       if (but < 9 && Math.abs(moi.p.x) < 6) { vers(-moi.p.x * 0.6 + (alea() - 0.5) * 4, bz - moi.p.z); appui(1, 0.08 + alea() * 0.25); attente = M.t; return; }
