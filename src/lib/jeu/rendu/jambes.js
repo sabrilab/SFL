@@ -32,6 +32,9 @@
 //     et en marchant le talon se rabat plus doucement à la pose (PAS.talonCalme) ;
 //   · (31/12) un coureur ne se pose plus la jambe raide : à la fin du pas, elle ralentit avant d'être droite (PAS.arrive, arriver) ; le genou
 //     claquait de 20 à 30° en une image dès que le pied touchait l'herbe ;
+//   · (31/12, lot 63) un pied ne saute plus d'un coup, visible surtout au ralenti (tools/jeu-banc-ralenti.ts) : ce qu'on ajoute à une jambe pour
+//     l'œil (l'écart d'amortirGenou, celui du ballon, celui des deux jambes) ne revient jamais dans son élan ni dans l'angle d'où repart l'image
+//     d'après, et se rend à vitesse bornée (rendreEcart, PAS.rendBalle, COTE.cede) ;
 //   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
 //     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //
@@ -65,6 +68,7 @@ export const PAS = {
   avance: 0.02,                     // s : le talon se lève pour la hanche telle qu'elle sera dans ce temps-là
   appuiMin: 0.085,                  // s : un pied qui vient de se poser porte au moins ce temps-là
   ecarte: 2,                        // (30/12) m/s : un pied planté s'écarte du ballon qui passe à cette vitesse au plus
+  rendBalle: 6,                     // (31/12) m/s : en l'air, ce dont le ballon l'a écarté se rend à cette vitesse au plus
   bassin: 0.085,                    // la descente du bassin au plus
   // (25/12) demi-tour, arrêt : un pied posé plus loin que libre (m, à plat) attire le bassin vers lui (part, m au plus)
   loin: { libre: 0.36, part: 0.7, max: 0.22, talon: 42 * DEG, tolere: 0.03, va: 4.5, pas: [0.4, 0.02], elan: 40 },
@@ -192,10 +196,11 @@ export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, arret:
 /**
  * (30/12) Deux jambes côte à côte (ecarterJambes) : libre (m), de l'axe d'un tibia à l'autre, au moins ; le pied en l'air s'écarte de max (m)
  * au plus, par un ressort sans rebond (31/12 : vite et rend, rad/s, pour s'écarter et pour revenir), et il le voit venir (prevoit, s) ; au-dessus d'un
- * joueur couché, l'écart vient et s'en va tout de suite, sans rien prévoir (couche, m/s ; sinon il le pousse sur lui) ; tourne (rad/s) : le côté où passe
- * chacune ; les genoux s'ouvrent de genou (rad) au plus, à ouvre (rad/s), peu quand tourner autour de la jambe ne les écarte pas (mou, m²).
+ * joueur couché, l'écart vient et s'en va tout de suite, sans rien prévoir (couche, m/s ; sinon il le pousse sur lui) ; près de la balle, il cède à
+ * cede m/s au plus (sansBalle) ; tourne (rad/s) : le côté où passe chacune ; les genoux s'ouvrent de genou (rad) au plus, à ouvre (rad/s), peu quand
+ * tourner autour de la jambe ne les écarte pas (mou, m²).
  */
-export const COTE = { libre: 0.13, vite: 60, rend: 15, prevoit: [0.03, 0.06], couche: [6, 1], max: 0.16, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
+export const COTE = { libre: 0.13, vite: 60, rend: 15, prevoit: [0.03, 0.06], couche: [6, 1], cede: 8, max: 0.16, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
 /** (31/12) Une jambe tapée par la balle (cogner) : le pied à pres (m) au plus de la balle, part (m) au plus, en tant de temps, et revient en tant (s). */
 export const COUP = { pres: 0.55, part: 0.17, en: [0.06, 0.28] };
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
@@ -278,6 +283,7 @@ export function creerJambes(perso) {
       // l'état
       sol: true, x: 0, z: 0, lacet: 0, tPose: 0, a0: 0, reste: Q(), lc0: 0, tc0: 0, rho: Q(), // l'appui ; la pose du clip
       dirG: V().copy(f), vif: false, tourne: 0, nA: 0, nT: 1, nOk: false, tA: 0, tK: 0, tT: 1, ec: 0, ecx: 0, ecz: 0, // la direction du genou, à l'image d'avant
+      ecarte: V(), part: false, // (31/12 : ce dont le ballon l'écarte, à cette image ; gardé à part de son chemin ou non : rendreEcart)
       eK: 0, eV: 0, eG: 0, eX: 0, eZ: 0, hx: 0, hz: 0, dirN: null, // (son écart de l'autre jambe, l'ouverture de son genou, et de quel côté : ecarterJambes ; hx, hz : cet écart, à cette image)
       cote: false, cx: 0, cz: 0, contour: 0, contourV: 0, long: null, vuC: 0, place: { x: 0, z: 0, vx: 0, vz: 0, vu: 0 }, // (le côté par où il contourne l'autre jambe, et de combien : contourner ; sa place au sol, vue de la hanche : placer)
       u: 1, tAir: 1, duree: 0.2, tMin: 0.13, c0: V(), dL: 0, dT: 0, kR: 1, lv: 0, tv: 0, petit: false, saute: false, pose: 0, rase: false, finVol: null, // le pas en l'air
@@ -291,7 +297,7 @@ export function creerJambes(perso) {
   });
   const diag = { tenus: [false, false], pas: [0, 0], bassin: 0, ecartBalle: null, contact: 0, semelle: [0, 0] };
   const e = { bassin: 0, bassinV: 0, monte: 0, monteV: 0, marche: 0, leve: 0, leveV: 0, dx: 0, dz: 0, dxV: 0, dzV: 0, immobile: 0, bouge: false, phase: null, premier: true, dernierPas: 0, figure: false, vol: 0, vitesse: 0, ux: 0, uz: 1, devant: 0, pose0: 0, libre: 1, y0: 0, balle: null, rayon: 0 };
-  const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter, recul };
+  const outils = { pieds, y0: 0, ballon: null, rayon: 0, bassin: 0, bas, lire, orienter, poseContact, planter, recul, rendreEcart };
 
   /** (26/12) La vitesse, dans dt, de ce qui va de x (lancé à v) à b (qui avance à vb) : au plus bas ou haut (par s), sans gagner ni perdre plus de a·dt, et sans dépasser b. */
   function vers(x, v, b, vb, a, bas, haut, dt) {
@@ -383,7 +389,14 @@ export function creerJambes(perso) {
     verser(P, P.a0, 1, q1, v2);
     P.x = P.out.x - v2.x; P.z = P.out.z - v2.z;
     P.sol = true; P.tPose = 0; P.u = 1; P.petit = false; P.tard = 0;
+    P.ecarte.set(0, 0, 0); P.part = false;
   }
+  /**
+   * (31/12, lot 63) En l'air, ce qui tient un pied hors du ballon (P.ecarte) se garde à part de son chemin (P.part), comme l'écart des deux jambes. Compté
+   * dans son élan, il s'ajoutait à chaque image : une passe armée au-dessus de la balle emportait la jambe à hauteur de poitrine. Une touche, une frappe
+   * dessinée repartent de là où on voit le pied : l'écart entre alors dans son chemin.
+   */
+  function rendreEcart(P) { if (P.part) { P.prec.add(P.ecarte); P.ecarte.set(0, 0, 0); P.part = false; } }
   /** Le pied quitte le sol : le pas part de la pose tenue, et rejoint celle du clip. */
   function lever(P, duree, petit) {
     P.sol = false; P.u = 0; P.tAir = 0; P.duree = duree; P.petit = petit; P.pose = 0; P.tot = false; P.cote = false; P.contour = 0; P.tard = 0;
@@ -514,7 +527,8 @@ export function creerJambes(perso) {
     v0.copy(vS);
     nv.copy(A).sub(H); const D2 = nv.length(); nv.multiplyScalar(1 / D2);
     d.addScaledVector(nv, -d.dot(nv)); if (d.lengthSq() > 1e-8) p2.copy(d).normalize();
-    P.genou = Math.acos(clamp((lc * lc + lt * lt - D2 * D2) / (2 * lc * lt), -1, 1));
+    // (31/12, lot 63) l'angle du pas, sans l'écart d'amortirGenou : il était compté deux fois dès l'image suivante, et la jambe partait en l'air en six images
+    if (!P.retenu) P.genou = Math.acos(clamp((lc * lc + lt * lt - D2 * D2) / (2 * lc * lt), -1, 1));
     return D2;
   }
 
@@ -741,6 +755,11 @@ export function creerJambes(perso) {
       if (!P.sol && e.figure && P.finVol != null) P.tMin = Math.min(P.tMin, Math.max(0.045, P.finVol)); // (il allait se poser : le même pas, au même instant)
     }
     e.figure = !!FG; e.capture = !!G;
+    // (31/12, lot 63) une fiche commence ou finit : ce dont la balle écartait un pied posé reste sa place, il ne glisse pas
+    for (const P of pieds) {
+      if (ctx.saut) { P.ecarte.set(0, 0, 0); P.part = false; }
+      else if (P.sol && !!P.part !== !!FG) { P.x += P.ecarte.x; P.z += P.ecarte.z; P.ecarte.set(0, 0, 0); P.part = !!FG; P.tK = 0; }
+    }
     // (22/12) il démarre : le pied que la foulée tient déjà en l'air se lève à cette image, pas au tour d'après (il restait planté
     // jusqu'à 0,3 s, le corps partait comme une planche) ; un seul : l'autre pousse
     if (part) {
@@ -1048,11 +1067,17 @@ export function creerJambes(perso) {
       const b = bas(P, P.out, P.qOut) - y0; if (b < 0.004) P.out.y += 0.004 - b;
     }
     for (const P of pieds) P.pousse = 0;
-    if (ctx.balle && ctx.rayon > 0) for (const P of pieds) {
+    if (!ctx.balle || !(ctx.rayon > 0)) pieds.forEach(rendreEcart);
+    else for (const P of pieds) {
       if (FG && (P.sol || FG.auBallon(P.i))) {
         // (posé, il ne patine pas : la fiche l'a posé à côté ; l'écart qu'il avait en se posant, il le garde jusqu'à ce qu'il se lève)
-        if (!P.sol) P.tK = Math.max(0, P.tK - 5 * dt);
-        P.out.x += Math.sin(P.tA) * P.tK; P.out.z += Math.cos(P.tA) * P.tK;
+        if (!P.sol) {
+          // (31/12, lot 63 : au contact, l'écart qu'il avait en arrivant finit de s'effacer, il ne tombe pas d'un coup)
+          const l = P.part ? P.ecarte.length() : 0, m = PAS.rendBalle * dt;
+          if (l > m) P.out.add(P.ecarte.multiplyScalar(1 - m / l)); else P.ecarte.set(0, 0, 0);
+          P.tK = 0; P.part = true; continue;
+        }
+        P.ecarte.set(Math.sin(P.tA) * P.tK, 0, Math.cos(P.tA) * P.tK); P.out.add(P.ecarte); P.part = true;
         continue;
       }
       v4.copy(P.out);
@@ -1062,8 +1087,21 @@ export function creerJambes(perso) {
       else { degagerTibia(P, ctx, dt); degager(P, ctx, FG ? FG.contact(P.i) : C, y0, FG || !(P.ge && P.ge.oui) ? dt : 0); }
       // (30/12) planté dans l'herbe, il ne s'écarte pas plus vite que PAS.ecarte : une passe à 11 m/s qui lui filait entre les jambes le faisait sauter
       // de 18 cm pour une seule image, et revenir ; le genou claquait. Si vite passée, elle ne se voit pas dans la chaussure
-      v2.copy(P.out).sub(v4); P.ecarte ??= V();
+      v2.copy(P.out).sub(v4);
       if (P.sol && !FG && !ctx.saut) { v1.copy(v2).sub(P.ecarte); const l = v1.length(), m = PAS.ecarte * dt; if (l > m) { v2.copy(P.ecarte).addScaledVector(v1, m / l); P.out.copy(v4).add(v2); } }
+      else {
+        // (31/12, lot 63) en l'air, l'écart se rend à PAS.rendBalle m/s au plus : le pied fait le tour de la balle, il ne revient pas d'un bond dès qu'elle
+        // est passée. Rendu, il ne remet pas le pied dedans (degager, dt 0). Une touche en cours garde son écart dans son chemin (unGeste)
+        const seul = !ctx.saut && dt > 0 && (!!FG || !(P.enTouche || (P.ge && P.ge.oui)));
+        if (seul && P.part) {
+          v1.copy(P.ecarte).sub(v2); const l = v1.length(), m = PAS.rendBalle * dt;
+          if (l > m) {
+            P.out.copy(v4).add(v2).addScaledVector(v1, 1 - m / l); const nA = P.nA, nOk = P.nOk; P.nOk = false;
+            degager(P, ctx, FG ? FG.contact(P.i) : C, y0, 0, !!FG && FG.tir() && !P.veutTouche); P.nA = nA; P.nOk = nOk; v2.copy(P.out).sub(v4);
+          }
+        }
+        P.part = seul;
+      }
       P.ecarte.copy(v2);
       P.pousse = v4.distanceTo(P.out); // (ce qu'il a fallu l'écarter du ballon : le banc le lit)
     }
@@ -1124,7 +1162,7 @@ export function creerJambes(perso) {
       if (P.rase && !P.sol && P.wC <= 0 && bas(P, P.out, P.qOut) - y0 < 0.02) { planter(P, y0); P.saute = P.xPhase >= (P.i ? d : g); }
       // (le pas suit son propre trajet : ni l'écart du genou, ni celui des deux jambes. Compté dans son élan, l'écart s'ajoutait à chaque image et lançait le
       // pied loin de sa place, jusqu'à la poitrine quand le jeu ralentit après un but)
-      v3.copy(P.retenu ? P.sans : P.out); v3.x -= P.hx; v3.z -= P.hz;
+      v3.copy(P.retenu ? P.sans : P.out); v3.x -= P.hx; v3.z -= P.hz; if (P.part) v3.sub(P.ecarte); // (… ni ce dont le ballon l'écarte)
       // (31/12) sa vitesse se lit sur 2,5 ms au moins : entre deux images presque au même instant (les films d'essai redessinent sans avancer le temps), un
       // écart d'un millimètre en faisait mille mètres par seconde, et le pied partait à hauteur de poitrine
       if (dt > 0) P.vA.lerp(v1.copy(v3).sub(P.prec).multiplyScalar(1 / dt), Math.min(1, dt / 0.0025)); else P.vA.set(0, 0, 0);
@@ -1308,6 +1346,7 @@ export function creerJambes(perso) {
     vitesseDuPied(P, ctx, dt);
     if (unGeste(P, ctx, C, y0, dt)) return;
     const vers = P.veutTouche && ctx.rayon > 0;
+    if (vers) rendreEcart(P); // (31/12, lot 63)
     // (un écart encore en cours — le contact d'avant — s'efface pendant que le nouveau monte : pas de saut)
     if (vers !== P.enTouche) {
       P.enTouche = vers; P.off0.copy(P.cur); P.oL = P.cL; P.oT = P.cT; P.oR = P.cR; P.offT = 0;
@@ -1374,6 +1413,7 @@ export function creerJambes(perso) {
     if (G.oui && G.img !== image - 1) G.oui = false;
     const base = (P.geB ??= V()).copy(P.out); // (la place du pas ordinaire, avant que ce geste n'y touche : l'écart se mesure depuis elle)
     const vers = P.veutTouche && ctx.rayon > 0 && C.tau > -0.5 * dt;
+    if (vers || G.oui) rendreEcart(P); // (31/12, lot 63 : la courbe part de là où on voit le pied)
     if (vers) {
       if (P.plVu !== image) { G.oui = false; return false; }
       const w = P.wC = Math.min(lisse(1 - Math.max(0, C.tau) / C.avant), P.wC + dt / 0.05), T = Math.max(dt, C.tau + dt);
@@ -1437,7 +1477,8 @@ export function creerJambes(perso) {
       const qh2 = v3.x * v3.x + v3.z * v3.z;
       if (enjambe && v3.y > 0) {
         // (un peu plus vers le haut que le plus court : au milieu de la balle, il monte au lieu d'hésiter entre deux bords)
-        P.nOk = false; v2.copy(v3); v2.y += Math.min(0.08, 2 * v3.y); v2.multiplyScalar(L0 / (v2.length() || 1)); P.out.add(v2).sub(v3);
+        // (31/12, lot 63 : de plus en plus, en y entrant ; dès le premier millimètre, il sautait de 13 cm en une image)
+        P.nOk = false; v2.copy(v3); v2.y += Math.min(0.08, 2 * v3.y) * Math.min(1, (L0 - v3.length()) / 0.03); v2.multiplyScalar(L0 / (v2.length() || 1)); P.out.add(v2).sub(v3);
         continue;
       }
       if (n === 0 || !P.nOk) {
@@ -1596,9 +1637,10 @@ export function creerJambes(perso) {
     for (const P of pieds) {
       P.eG += clamp((P === A ? ga : gb) - P.eG, -COTE.ouvre * dt, COTE.ouvre * dt);
       if (P.sol) { P.prec.x += P.hx; P.prec.z += P.hz; P.eK = P.eV = P.hx = P.hz = 0; continue; } // (posé : sa place compte déjà l'écart)
+      const hx0 = P.hx, hz0 = P.hz;
       P.eK = glisser(P, P === A ? (la ? w * (lb ? 0.5 : 1) : 0) : lb ? w * (la ? 0.5 : 1) : 0, dt); P.eV = Re.v;
       { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.hx = P.eX * k; P.hz = P.eZ * k; P.out.x += P.hx; P.out.z += P.hz; }
-      if (P.eK > 0.004) sansBalle(P, ctx);
+      if (P.eK > 0.004) sansBalle(P, ctx, dt, hx0, hz0);
     }
   }
   /**
@@ -1616,13 +1658,16 @@ export function creerJambes(perso) {
     P.hx += C.d.x * k; P.hz += C.d.z * k; P.out.x += C.d.x * k; P.out.z += C.d.z * k;
   }
   /** (31/12) L'écart ne pousse pas un pied dans la balle : il en rend ce qu'il faut (de quoi rester au bord ; tout, si le pied y était déjà sans lui). */
-  function sansBalle(P, ctx) {
+  function sansBalle(P, ctx, dt, hx0, hz0) {
     const c = ctx.balle, L0 = (ctx.rayon ?? 0) - 0.006; if (!c || L0 <= 0 || c.y > 1.2) return;
     const dx = P.out.x - c.x, dz = P.out.z - c.z; if (dx * dx + dz * dz > 0.2) return;
     vuDuPied(P, c, v0); const avec = peauPres(v0.x, v0.y, v0.z, v1); if (avec >= L0) return;
     P.out.x -= P.hx; P.out.z -= P.hz; vuDuPied(P, c, v0); const sans = peauPres(v0.x, v0.y, v0.z, v1);
     const part = sans > avec + 1e-5 ? clamp((sans - L0) / (sans - avec), 0, 1) : 1;
-    P.hx *= part; P.hz *= part; P.out.x += P.hx; P.out.z += P.hz;
+    P.hx *= part; P.hz *= part;
+    // (31/12, lot 63 : il cède à COTE.cede m/s au plus ; ôté d'un coup, il ajoutait 9 cm à ce dont la balle écartait déjà le pied)
+    if (dt > 0) { const x = P.hx - hx0, z = P.hz - hz0, l = Math.hypot(x, z), m = COTE.cede * dt; if (l > m) { P.hx = hx0 + (x * m) / l; P.hz = hz0 + (z * m) / l; } }
+    P.out.x += P.hx; P.out.z += P.hz;
   }
   /** L'écart du pied en l'air, à cette image, s'il va vers k (sa vitesse, dans Re.v). */
   const glisser = (P, k, dt) => {

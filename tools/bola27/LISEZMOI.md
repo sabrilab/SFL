@@ -2425,6 +2425,38 @@ Deux pièges, trouvés par les bancs :
   bras qui changent de pose en se mettant en garde cachaient des bras immobiles : l'ancien jeu passait. Lu ainsi, image par image : 0,33 pour l'ancien jeu,
   0,90 maintenant, 0,97 pour les captures. Les deux pièges des jambes sont jugés par des contrôles déjà là (« Dribbles : rien dans le ballon », « Un joueur couché »), mêmes limites.
 
+## Un pied qui saute, vu au ralenti (31/12/2026)
+
+Regardés à 166 images par seconde de jeu, comme un but revu au ralenti, douze matchs de vingt secondes montraient 44 fois un pied à plus de 22 m/s vu du
+bassin : il partait en l'air ou de côté en deux ou trois images, puis revenait. Aucun vrai pied n'y va, même en frappant. À 60 images par seconde, le saut
+se perd entre deux images : les bancs ne le voyaient pas. Maintenant : 11 fois, dont deux jambes qui finissent une frappe.
+
+La cause principale : **un écart ajouté pour l'œil, compté deux fois.** `amortirGenou` adoucit le pli du genou par un écart (`P.gO`) posé sur l'angle du
+pas. Quand `retenirCuisse` avait freiné la cuisse, il gardait comme angle du pas (`P.genou`) celui de la jambe dessinée, écart compris ; l'image
+d'après l'ajoutait encore, et la jambe montait à hauteur de hanche en six images. L'état d'où repart l'image suivante est toujours celui d'AVANT les
+corrections.
+
+Les autres, une par une :
+
+- **Ce qui tient un pied hors du ballon entrait dans son élan** : une passe armée au-dessus de la balle emportait la jambe jusqu'à la poitrine. L'écart
+  est gardé à part (`P.ecarte`, `P.part`), et se rend à 6 m/s au plus (`PAS.rendBalle`). Une touche ou une fiche repart, elle, de là où l'on voit le pied
+  (`rendreEcart`).
+- **Une fiche récrite pendant qu'un pied va à la balle** (le stick tourne juste avant la touche) refaisait tout son chemin en une image. La touche se
+  reconnaît à son numéro (`S.k`), pas à son objet, qui est neuf à chaque récriture ; le nouveau chemin se rejoint peu à peu (`raccorder`), et dans les six
+  derniers centièmes, le côté où part la balle ne tourne plus que de 4 rad/s (`SANS_SAUT`, `rendu/figures.js`).
+- **Un appui demandé alors que le pied est encore à 30 cm de l'herbe** : il a le temps de descendre (`descendre`). Le chemin qui lui reste se mesure vu du
+  corps qui avance, pas dans l'herbe : en plein sprint, il se posait sinon 5 centièmes trop tard, et loin de sa place.
+- **Le passage au-dessus de la balle** poussait le pied de 13 cm dès le premier millimètre : de plus en plus, maintenant. Et l'écart des deux jambes, près de
+  la balle, cède à 8 m/s au plus au lieu de s'effacer d'un coup (`COTE.cede`).
+- **Une balle contrée debout, à 80 cm du sol** : la simulation borne la hauteur du tacle, le pied, lui, montait d'un coup (`RATE_HAUT`).
+
+Le dessin seul change : la simulation, donc le jeu, est la même.
+
+- **Le banc**, nouveau : `npx tsx tools/jeu-banc-ralenti.ts` (quatre matchs au pouce simulé, un par terrain, environ 45 s ; `--detail` les liste). Six sauts par
+  minute de match au plus, les huit joueurs de champ ensemble ; l'ancien jeu en fait 13,5 et le rate, celui-ci 2,3.
+- **Reste à faire** : une frappe à 25 m/s qui passe dans la jambe d'un copain l'écarte encore d'un coup (il ne la voit pas venir) ; un appui demandé
+  trop tôt quand le pied est encore un mètre derrière.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
