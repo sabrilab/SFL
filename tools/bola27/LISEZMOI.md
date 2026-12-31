@@ -2340,6 +2340,17 @@ Ce qui n'a servi qu'un temps repart de rien quand un geste s'est glissé entre d
 
 - **Le banc** : « Des pieds sans coup sec » (`npx tsx tools/jeu-banc-contacts.ts --pouce --graines=1,2,3,4,5,6`, environ 2 min) : 6 % des images du joueur tenu au plus, 3 % de celles des autres ; l'ancien jeu le rate.
 
+## Le pied qui va à la balle, un seul geste (31/12/2026)
+
+Avant une touche ordinaire (une conduite, un contrôle, une prise), le pied avait un trajet pour aller vers la balle et un autre, corrigé à part, pour ne pas y entrer (`degager`) : le deuxième intervenait une fois le premier fini, sans la borne qui adoucit le reste (`suivre`). Un pied pris de vitesse, ou qui devait contourner la balle pour la toucher du bon côté, sautait d'un coup au lieu de tourner autour d'elle.
+
+Aller à la balle, la toucher, se poser : `unGeste` (`rendu/jambes.js`) trace maintenant une seule courbe, refaite à chaque image d'où en est le pied et de la vitesse qu'il a, qui contourne la balle elle-même au lieu de s'y corriger après coup. Un contact rapide (une passe, une frappe : `VIF`) garde l'ancien trajet, qui connaît déjà le sien.
+
+Mesuré sur 191 touches de conduite du joueur tenu (huit matchs d'une minute, deux par terrain) : la force du pied en allant vers la balle baisse d'environ un quart (médiane 343 → 240 m/s²) ; à l'instant du contact, elle ne bouge presque pas (313 → 320, la balle impose là son propre à-coup) ; juste après, un peu plus douce (257 → 233).
+
+- **Le banc** : pas de contrôle dédié pour cette première version ; le pied dans la balle et la jambe qui la traverse restent jugés par les contrôles déjà là (« Aucun pied dans la balle », « Rien ne la traverse », `jeu-banc-contacts.ts`), qui passent toujours.
+- **Reste à faire** : l'à-coup exactement au contact, plus lié à la balle elle-même qu'au trajet ; et le même geste pour les reprises et les passes de volée (`VIF`), qui gardent pour l'instant l'ancien trajet.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand
