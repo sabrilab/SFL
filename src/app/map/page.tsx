@@ -73,7 +73,7 @@ import { formatDeDate } from "@/lib/format-date";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   CalendarDays,
   ChartSpline,
@@ -2245,11 +2245,12 @@ export default function MapPage() {
                   onClick={() => ouvrirFiche(true)}
                   className="bouton-principal bouton--braise flex h-[30px] items-center gap-[7px] px-3.5 text-[13px] font-semibold"
                 >
-                  <MapPin className="size-3.5" strokeWidth={2.4} /> Donner l&apos;adresse{conceptIci ? "" : " du match"}
+                  <MapPin className="size-3.5" strokeWidth={2.4} /> {conceptIci?.lieu ? "Changer l'adresse" : `Donner l'adresse${conceptIci ? "" : " du match"}`}
                 </button>
               ) : (
                 <span className="flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-semibold shadow-[0_3px_6px_rgba(0,0,0,0.14)]" style={{ background: BLANC, color: ENCRE }}>
-                  Lieu à venir
+                  {/* Une ville sans adresse : elle se dit, sans itinéraire vers son centre. */}
+                  {conceptIci?.lieu ?? "Lieu à venir"}
                 </span>
               )}
             </div>
@@ -2275,7 +2276,7 @@ export default function MapPage() {
                 premier={conceptIci?.id}
                 terrains={terrains}
                 aujourdhui={aujourdhui}
-                chercher={(bouton, onPlacer) => <ChercheAdresse bouton={bouton} onPlacer={(nom, adresse, l) => onPlacer({ lieu: nom, adresse, lat: l.lat, lng: l.lng })} />}
+                chercher={(bouton, onPlacer) => <ChercheAdresse sansNom bouton={bouton} onPlacer={(nom, adresse, l) => onPlacer({ lieu: nom, adresse, lat: l.lat, lng: l.lng })} />}
               />
             </div>
             <Terrains saison={saisieStore.load()} terrains={terrains} onSauver={sauver} />
@@ -3296,11 +3297,15 @@ function ChercheAdresse({
   onPlacer,
   bouton,
   nomInitial = "",
+  sansNom = false,
 }: {
   onPlacer: (nom: string, adresse: string, lieu: Lieu) => void;
   bouton: string;
   nomInitial?: string;
+  /** Une adresse suffit : sans nom, sa rue en tient lieu. */
+  sansNom?: boolean;
 }) {
+  const champ = useId();
   const [nom, setNom] = useState(nomInitial);
   const [adresse, setAdresse] = useState("");
   const [lieux, setLieux] = useState<Lieu[]>([]);
@@ -3355,13 +3360,13 @@ function ChercheAdresse({
         <Input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Five du canal" maxLength={40} />
       </label>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="adresse-terrain" className="text-[13px] font-semibold">
+        <label htmlFor={champ} className="text-[13px] font-semibold">
           Adresse
         </label>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            id="adresse-terrain"
+            id={champ}
             value={adresse}
             onChange={(e) => taper(e.target.value)}
             onKeyDown={(e) => {
@@ -3375,12 +3380,12 @@ function ChercheAdresse({
             className="pl-9"
             role="combobox"
             aria-expanded={lieux.length > 0}
-            aria-controls="adresses-proposees"
+            aria-controls={`${champ}-proposees`}
           />
           {cherche && <span className="absolute top-1/2 right-3 size-3 -translate-y-1/2 animate-pulse rounded-full bg-muted-foreground/60" aria-hidden />}
         </div>
         {lieux.length > 0 && (
-          <ul id="adresses-proposees" role="listbox" className="overflow-hidden rounded-2xl border border-border bg-popover">
+          <ul id={`${champ}-proposees`} role="listbox" className="overflow-hidden rounded-2xl border border-border bg-popover">
             {lieux.map((l) => (
               <li key={`${l.lat},${l.lng},${l.libelle}`} role="option" aria-selected={false}>
                 <button
@@ -3420,10 +3425,11 @@ function ChercheAdresse({
       </div>
 
       <Button
-        disabled={!choisi || !nom.trim()}
+        disabled={!choisi || !(nom.trim() || sansNom)}
         onClick={() => {
-          if (!choisi || !nom.trim()) return;
-          onPlacer(nom.trim(), choisi.libelle, choisi);
+          const dit = nom.trim() || (sansNom && choisi?.libelle.split(/,|\s\d{5}\s/)[0].slice(0, 40).trim());
+          if (!choisi || !dit) return;
+          onPlacer(dit, choisi.libelle, choisi);
           setNom("");
           setAdresse("");
           setLieux([]);
