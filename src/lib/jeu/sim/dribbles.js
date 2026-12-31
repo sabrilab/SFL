@@ -21,7 +21,7 @@ import { PAS, G, DEDANS, LB, LX, BALLON } from './constantes.js';
 import { atan2, cos, hypot, sin, exp } from './maths.js';
 import { clamp, enrouler, lancerGeste, finirGeste, libre } from './corps.js';
 import { annoncer, phasePied } from './foulee.js';
-import { porteur, rouler, vitesseTouche, balleApres, hauteurApres, annulerTouche, chasser } from './gestes.js';
+import { aideAuxLignes, porteur, rouler, vitesseTouche, balleApres, hauteurApres, annulerTouche, chasser, sortirDedans } from './gestes.js';
 import { copierBalle, creerBalle, pasBalle, viser as lancerVers } from './ballon.js';
 import { FIGURES, courbe, allureFigure, planifier, corriger, auPlan, vuDuCorps, duDepart, versDepart, sortieDe, parDessous } from './figures.js';
 import { demanderGrandPont, demanderPont, devantLui, grandPontPossible, ouvreBientot } from './pont.js';
@@ -243,8 +243,9 @@ export function demanderFigure(m, j, nom, dx = 0, dz = 0, juste = false) {
   const vers = hypot(dx, dz) > 0.2 ? atan2(dx, dz) : null;
   annulerTouche(m, j); j.tp = null;
   if (nom === 'dribble') nom = choisirDribble(m, j, vers);
-  if (nom === 'pont') return demanderPont(m, j) || demanderGrandPont(m, j); // (23/12) trop loin de lui pour ses jambes : à côté ; personne : devant
-  if (nom === 'grandPont') return demanderGrandPont(m, j);
+  // (23/12) trop loin de lui pour ses jambes : à côté ; personne : devant ; (31/12) ni la place ni le moment (sim/pont.js) : un autre geste
+  if (nom === 'pont' || nom === 'grandPont') { if ((nom === 'pont' && demanderPont(m, j)) || demanderGrandPont(m, j, nom === 'pont')) return true; nom = 'autre'; }
+  if (nom === 'autre') { nom = choisirDribble(m, j, vers, true); juste = false; }
   if (!juste) while (s > (FIGURES[nom].vmax ?? 99) && LANCE[nom]) nom = LANCE[nom]; // (trop lancé pour s'arrêter : le même genre de geste, en courant)
   j.prepa = { nom, t0: m.t, vers, c: cote(j, vers) };
   pasDribble(m, j);
@@ -284,10 +285,13 @@ export function pasDribble(m, j) {
   if (Q.freine) { j.int.dx = j.int.dz = 0; j.int.allure = j.int.sprint = 0; Q.t0 = m.t; return; }
   const u = (m.t - Q.t0) / ATTENTE;
   if (Q.c) { const D = devant(m, j); unCote(m, j, F, Q.c, Q.vers, D.o, R0, auDos(m, j, D)); } else deuxCotes(m, j, F, R0);
-  const prix = R0.prix;
   // (on est exigeant au début, de moins en moins ensuite ; le ballon arrive déjà sous lui : attendre serait pire ; à la fin, il part
   // si le pied peut atteindre le ballon)
-  if (prix < 1 + 5 * u * u + (R0.avance < -0.05 ? 4 : 0) || (u >= 1 && R0.reste < 0.5)) { j.prepa = null; lancer(m, j, R0); return; }
+  const part = R0.prix < 1 + 5 * u * u + (R0.avance < -0.05 ? 4 : 0) || (u >= 1 && R0.reste < 0.5);
+  // (31/12) jusqu'à son premier appui sur elle, la balle roule toute seule : si elle doit sortir d'ici là, il la ramène d'abord, d'une touche
+  Q.mene = m.t - Q.t0 < LIGNES.ramene && aideAuxLignes(m, j) && sortira(m, F.touches[0].t + (part ? 0 : LIGNES.attend));
+  if (Q.mene) return;
+  if (part) { j.prepa = null; lancer(m, j, R0); return; }
   // (un ballon poussé loin devant, en plein sprint : il va d'abord le rejoindre, une seconde au plus)
   const b = m.balle, s = hypot(j.v.x, j.v.z), d = hypot(b.p.x - j.p.x, b.p.z - j.p.z);
   if (u >= 1.15 && (d < 0.95 || m.t - Q.t0 > 1)) { j.prepa = null; return; }
@@ -306,13 +310,36 @@ function tracer(D) {
   for (const k of D.rattrape) corriger(D.plan, k[0], k[1], k[2], k[3]);
 }
 
+/**
+ * (31/12, Bola le 15/12 : « trop de sorties de terrain ») Un geste suit la course qu'il avait en partant, et près d'une ligne elle l'emmenait dehors, sa
+ * balle avec lui (roulé-passement : 31 fois sur 100). Dès la première touche, son trajet rentre peu à peu : le rattrapage qui lui sert déjà à
+ * rejoindre sa balle, et les touches suivantes, dites depuis son corps, rentrent avec lui. bord, fond : à combien des lignes il finit ; but : devant
+ * lui, rien ; vite : de tant de mètres par seconde de geste au plus ; lance : lancé vers la ligne, de cette part de sa vitesse vers elle ; suite :
+ * là où il sera tant après la fin ; ramene : le temps de la ramener avant de partir ; attend : ce qu'il attend encore, à peu près, quand il ne part
+ * pas tout de suite.
+ */
+const LIGNES = { bord: 0.15, fond: 0.9, but: 2.2, vite: 1.15, lance: 0.6, suite: 0.2, ramene: 0.6, attend: 0.1 };
+function rentrer(m, j, D) {
+  if (!aideAuxLignes(m, j)) return;
+  const d = D.F.duree, t0 = D.F.touches[0].t; auPlan(D.plan, d + LIGNES.suite, eC); duDepart(D, eC.x, eC.z, eB);
+  let ex = Math.max(0, Math.abs(eB.x) - DEDANS + LIGNES.bord) * -Math.sign(eB.x), ez = Math.abs(eB.x) < LIGNES.but ? 0 : Math.max(0, Math.abs(eB.z) - LB + LIGNES.fond) * -Math.sign(eB.z);
+  const L = hypot(ex, ez), sn = sin(D.h0), cs = cos(D.h0); if (L < 0.05 || d - t0 < 0.15) return;
+  const k = Math.min(1, (Math.max(LIGNES.vite, (-LIGNES.lance * (j.v.x * ex + j.v.z * ez)) / L) * (d - t0)) / L); ex *= k; ez *= k;
+  D.rattrape.push([t0, d, D.c * (cs * ex - sn * ez), sn * ex + cs * ez]); tracer(D);
+}
+/** La balle, si personne n'y touche d'ici h s, sort-elle ? */
+function sortira(m, h) {
+  ballonDans(m, h, eA);
+  return Math.abs(eA.x) > LX - 0.15 || (Math.abs(eA.z) > LB - 0.15 && Math.abs(eA.x) > LIGNES.but);
+}
+
 const ANCIENS = { passement: 'passement', passement2: 'passement', roulette: 'roulette', feinteCorps: 'feinte', crochet: 'crochet', crochetExt: 'crochet', crochetTalon: 'crochet', rateau: 'tirerArriere', cruyff: 'tirerArriere' };
 function lancer(m, j, R) {
   const F = R.F, D = {
     F, nom: F.nom, c: R.c, x0: R.x0, z0: R.z0, h0: R.h0, s0: R.s0, vx: R.vx, vz: R.vz, out: R.out, rattrape: [[0, F.touches[0].t, R.ex, R.ez]], plan: null,
     dcap: enrouler(j.cap - R.h0), k: 0, dit: -1, tenu: null, trompe: false, perdu: null,
   };
-  tracer(D);
+  tracer(D); rentrer(m, j, D);
   annulerTouche(m, j); j.tp = null; j.chasse = 0;
   j.conduit = 0;
   lancerGeste(j, 'figure', { type: 'figure', fin: F.duree, donnees: D }); j.partiT = m.t;
@@ -406,6 +433,7 @@ function viser(m, j, D, t, T, x, z, vx, vz, out) {
   // successifs s'emballait quand la semelle le tient plus longtemps qu'il ne roule ensuite : il partait à 5 m/s au lieu de 3)
   const rx = px - (tient * vx) / 2, rz = pz - (tient * vz) / 2, L = hypot(rx, rz), v = Math.min(VMAX, (vitesseTouche(L, h, 1) * h) / (h + tient / 2));
   if (L > 0.02) { out.x = (rx / L) * v; out.z = (rz / L) * v; } else { out.x = 0; out.z = 0; }
+  if (T === D.F.touches[D.F.touches.length - 1]) sortirDedans(m, j, out, 0.35 + Math.min(0.65, Math.max(0, 0.22 * (hypot(out.x, out.z) - 4)))); // (31/12, Bola le 15/12 : « trop de sorties de terrain »)
   return out;
 }
 
@@ -528,7 +556,7 @@ export function figurePerdue(m, j) {
 const SORT = ['hocus', 'vaEtVient', 'rouleCrochet', 'tourniquet', 'roule', 'retrait', 'derriere', 'crochetTalon', 'arretDepart', 'virgule'], PLACE = ['passement', 'passement2', 'roulePassement', 'pianote', 'talonTalon'];
 const DROIT = ['arretDepart', 'talonTalon', 'vaEtVient', 'roule', 'croqueta'];
 const FEINTES = ['passement', 'passement2', 'passementInv', 'roulePassement', 'croqueta', 'croqueta2', 'elastico', 'elasticoInv', 'feinteCorps', 'roulette', 'pianote', 'talonTalon', 'louche'];
-export function choisirDribble(m, j, vers = null) {
+export function choisirDribble(m, j, vers = null, sansPont = false) {
   const s = hypot(j.v.x, j.v.z), D = devant(m, j), c = cote(j, vers);
   const a = vers == null ? 0 : Math.abs(enrouler(vers - D.h)) * (180 / Math.PI), pres = D.d < 2.4, loin = D.d > 4.5;
   const vire = vers == null ? (pres ? 0.8 : 0.3) : a < 35 ? 0.3 : a < 130 ? 0.8 + 2.4 * clamp((a - 40) / 45, 0, 1) : 0.6, dos = a > 125 ? 4 : 0;
@@ -590,10 +618,10 @@ export function choisirDribble(m, j, vers = null) {
   }
   // (22/12) quelqu'un devant lui, dont les jambes s'ouvrent : le petit pont, une fois sur deux ou trois (sim/pont.js)
   const o = a < 50 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 1 ? devantLui(m, j) : null, dejaPont = j.derniers?.indexOf('pont') ?? -1;
-  if (o && ouvreBientot(m, j, o) < 0.3) { P.pont = Math.max(0.5, 0.7 * total) * (dejaPont < 0 ? 1 : dejaPont === 0 ? 0.15 : 0.5); total += P.pont; noms.push('pont'); }
+  if (o && !sansPont && ouvreBientot(m, j, o) < 0.3) { P.pont = Math.max(0.5, 0.7 * total) * (dejaPont < 0 ? 1 : dejaPont === 0 ? 0.15 : 0.5); total += P.pont; noms.push('pont'); }
   // (23/12) lancé, un défenseur devant et de la place derrière lui : le grand pont
   const og = s > 3 && a < 60 && hypot(m.balle.p.x - j.p.x, m.balle.p.z - j.p.z) < 1 ? grandPontPossible(m, j) : null, dejaG = j.derniers?.indexOf('grandPont') ?? -1;
-  if (og) { P.grandPont = Math.max(0.3, 0.3 * total) * (dejaG < 0 ? 1 : dejaG === 0 ? 0.05 : 0.4); total += P.grandPont; noms.push('grandPont'); }
+  if (og && !sansPont) { P.grandPont = Math.max(0.3, 0.3 * total) * (dejaG < 0 ? 1 : dejaG === 0 ? 0.05 : 0.4); total += P.grandPont; noms.push('grandPont'); }
   let u = m.rng.dribbles.u() * total;
   for (const n of noms) { u -= P[n]; if (u <= 0) return n; }
   return noms[0];

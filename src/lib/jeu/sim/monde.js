@@ -76,7 +76,7 @@ import { pasBouclier, protegeAuto } from './bouclier.js';
 import { demanderFigure, demanderGeste, pasDribble, pasFigure, finFigure, figurePerdue } from './dribbles.js';
 import { credule, leurrer, longerBattu, pasElimine, tournerAutour } from './elimine.js';
 import { FIGURES } from './figures.js';
-import { demanderPont, pasPont, pasPonte, jouerGrandPont, jouerPont } from './pont.js';
+import { pasPont, pasPonte, jouerGrandPont, jouerPont, jouerPoussee, POUSSEE } from './pont.js';
 import { atan2, cos, hypot, sin } from './maths.js';
 import { exigerMesures, CLIPS } from './clips.js';
 import { LIEUX, lieuDe } from './lieux.js';
@@ -399,6 +399,10 @@ function copierIntention(j, src) {
   // (correctifs #32 : l'allure que donne le stick lui-même, avant les courses automatiques ; corps.js, le premier appui)
   it.stickHumain = it.allure; it.souple = false;
   it.recupere = false;
+  // (31/12) tout ce que l'ordinateur lui demandait un pas plus tôt s'efface. La marche arrière restait (it.recule, écrite par ia.js, effacée par
+  // intentionVide seulement) : pris en main pendant qu'il reculait, il plafonnait à 2,6 m/s, stick et sprint à fond, jusqu'à ce que l'ordinateur le
+  // reprenne ; une prise en main sur quinze, 8 % du temps balle au pied. (it.tourne : pasDemande l'efface à chaque pas)
+  it.recule = it.calme = it.doux = it.arrondi = it.presse = false; it.hate = it.v = 0; it.colle = it.enFace = null;
   it.regard = src.regard ?? null; it.contenir = !!src.contenir; it.protege = !!src.protege; it.charge = !!src.charge; it.vaBalle = true; it.cherche = false;
   it.tire = !!src.tire;
   // (bola-app#32, lot A) la charge en cours : touche tenue, puissance de la jauge, appui bref, côté du but visé
@@ -493,7 +497,7 @@ function agir(m, j) {
   if (a.type === 'feinte' || a.type === 'passement') { demanderFigure(m, j, a.type === 'feinte' ? 'feinteCorps' : a.double ? 'passement2' : 'passement', a.dx ?? 0, a.dz ?? 0); return; }
   if (a.type === 'talonnade') { talonnade(m, j, a.cote ?? 0); return; }
   if (a.type === 'sombrero') { demanderGeste(m, j, 'sombrero'); return; }
-  if (a.type === 'petitPont') { demanderPont(m, j); return; }
+  if (a.type === 'petitPont') { demanderFigure(m, j, 'pont', a.dx ?? j.int.dx, a.dz ?? j.int.dz); return; } // (31/12 : un autre derrière lui la prendrait : autre chose, pas rien ; sim/pont.js)
   if (a.type === 'pousser') { pousser(m, j, a.dx ?? sin(j.cap), a.dz ?? cos(j.cap)); return; }
   if (a.type === 'tirerArriere') { demanderGeste(m, j, 'tirerArriere', a.dx ?? -sin(j.cap), a.dz ?? -cos(j.cap)); return; }
   if (a.type === 'jongle') { jongler(m, j); return; }
@@ -724,9 +728,7 @@ function jouerTouche(m, j) {
   } else if (T.type === 'grandPont') {
     jouerGrandPont(m, j, a); rouler(b);
   } else if (T.type === 'pousser') {
-    const v = clamp(s + 3.2, 4.5, 9.5);
-    b.v.x = sin(a.h) * v; b.v.z = cos(a.h) * v; b.v.y = 0;
-    b.possesseur = null; b.recepteur = j.i;
+    jouerPoussee(m, j, a); // (31/12 : dosée, là où il la reprend le premier ; sim/pont.js)
     rouler(b); m.ev('pousser', { j: j.i });
   } else if (T.type === 'rate') {
     b.v.x = sin(a.h) * a.v; b.v.z = cos(a.h) * a.v; b.v.y = 0;
@@ -1472,7 +1474,7 @@ function avancerMonde(m, entrees) {
   if (ELAN.actif) for (const e of [0, 1]) m.elan[e] = Math.min(1, m.elan[e] + ELAN.parSeconde * PAS);
   for (const j of m.joueurs) j.elan = ELAN.actif ? m.elan[j.e] : 0;
   pasContres(m); // (24/12) une frappe part : ceux qui sont devant se placent, puis se jettent (sim/contre.js)
-  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else if (j.pont || j.prepa?.nom === 'pont') pasPont(m, j); else pasDribble(m, j); }
+  for (const j of m.joueurs) if (!j.absent) { agir(m, j); pasDemande(m, j); pasAnticipation(m, j); if (j.prepa?.nom === 'semelle') pasSemelle(m, j); else if (j.pont || j.prepa?.nom === 'pont' || j.prepa?.nom === 'grandPont') { if (pasPont(m, j)) demanderFigure(m, j, 'autre', j.int.dx, j.int.dz); } else pasDribble(m, j); }
   const p = porteur(m);
   for (let i = 0; i < m.joueurs.length; i++) {
     const j = m.joueurs[i];
@@ -1515,7 +1517,7 @@ function avancerMonde(m, entrees) {
       if (j.tp && (j !== q || (j.demande && !conduitEncore(j.demande)) || j.mode === 'sol' || j.mode === 'releve')) { j.tp = null; if (j.ct && j.ct.t > m.t) { j.ct.t = -9; j.toucheT = m.t - 9; } }
     }
     if (q?.g?.type === 'figure') pasFigure(m, q);
-    else if (q?.prepa && !q.prepa.freine) { /* (un dribble se prépare : la balle roule jusqu'au pied, sim/dribbles.js) */ }
+    else if (q?.prepa && !q.prepa.freine && !q.prepa.mene) { /* (un dribble se prépare : la balle roule jusqu'au pied, sim/dribbles.js) */ }
     else if (q?.tp) { if (pasProgramme(m, q)) jouerTouche(m, q); }
     else if (q && (!q.demande || conduitEncore(q.demande))) { // (22/12 : tant que la touche est tenue, ou qu'il tourne vers sa cible, il conduit toujours la balle)
       if (!amortir(m, q)) pasConduite(m, q);
@@ -1548,6 +1550,7 @@ function avancerMonde(m, entrees) {
         if (j.gardien || j.absent || !libre(j)) continue;
         const hum = m.humains[j.e] && m.controle[j.e] === j.i;
         if (aerien && !(hum && j.aide >= 1 && !j.demande)) continue; // (17/12) en l'air : seulement le joueur tenu, avec les aides, qui ne demande pas une reprise
+        if (j.pont?.file && m.t - j.pont.t < POUSSEE.reprend) continue; // (31/12 : elle vient de quitter son pied)
         const pourLui = b.recepteur === j.i && vb < JEU.aimant.vPasse; // (17/12 : 12,5 m/s, 10 avant ; une passe appuyée se contrôle encore, moins bien)
         const d = hypot(j.p.x - b.p.x, j.p.z - b.p.z);
         // (14/12, parties jouées au doigt : la balle libre restait jusqu'à 1,3 s à 30 cm du pied sans être prise, il
@@ -1556,7 +1559,7 @@ function avancerMonde(m, entrees) {
         const seul = hum && j.aide >= 1 && d < 0.9 && b.recepteur == null && !((j.int.allure ?? 0) > 0.5 && ((j.int.dx ?? 0) * (b.p.x - j.p.x) + (j.int.dz ?? 0) * (b.p.z - j.p.z)) / (d || 1) < -0.3);
         if (!pourLui && (hum ? !((j.prendreT > m.t || seul) && vb < 6) : !(vb < JEU.aimant.vLibreIA && b.recepteur == null))) continue;
         // (21/12) la passe qui lui arrive : il la contrôle quand elle est à son pied, pas à 1,2 m de lui (gestes.js)
-        if (pourLui && b.p.y < 0.45 && d < 3 && attendreControle(m, j) > 0) continue;
+        if (pourLui && !j.pont?.file && b.p.y < 0.45 && d < 3 && attendreControle(m, j) > 0) continue;
         // (correctifs #32) la portée : 1,2 m pour la passe qui arrive et pour ○ d'un humain, la portée du pied pour l'IA
         // (22/12 : la passe, à portée de jambe ; avant, 1,2 m, il la contrôlait alors qu'elle l'avait déjà dépassé)
         if (d < (pourLui ? JEU.aimant.passe : hum ? JEU.aimant.prise : JEU.aimant.priseIA) && d < bd) { bd = d; best = j; bPour = pourLui; }
@@ -1567,7 +1570,8 @@ function avancerMonde(m, entrees) {
         const priseHumaine = !bPour && m.humains[best.e] && m.controle[best.e] === best.i && best.prendreT > m.t;
         // (24/12 : une balle qui passe à cinq mètres par seconde ne devient pas la sienne parce qu'elle est près de lui ; il la contrôle, ou
         // elle continue. Elle était à lui sans qu'il l'ait touchée, il la croyait à ses pieds et partait sans elle)
-        touche = bPour ? pasControle(m, best, false, true) : hypot(b.v.x - best.v.x, b.v.z - best.v.z) > JEU.aimant.vPrise ? pasControle(m, best) : prendreBalle(m, best);
+        // (31/12 : celle qu'il a poussée lui-même devant lui : il l'a rejointe, il continue de la conduire, sans s'arrêter pour la contrôler)
+        touche = bPour && !best.pont?.file ? pasControle(m, best, false, true) : hypot(b.v.x - best.v.x, b.v.z - best.v.z) > JEU.aimant.vPrise ? pasControle(m, best) : prendreBalle(m, best);
         if (touche) { best.prendreT = 0; best.priseGeste = priseHumaine ? m.t : null; }
       }
     }

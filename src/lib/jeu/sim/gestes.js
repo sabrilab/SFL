@@ -469,6 +469,14 @@ function controlerDedans(m, j, vx, vz, vy) {
   else garderDedans(b, vx, vz, 0.3, 1, b.p.y > 0.45 ? (vy + Math.sqrt(vy * vy + 2 * G * (b.p.y - 0.3))) / G : 0, Math.sign(butDe(j.e)));
 }
 
+/** (31/12) Des lignes, et un joueur qu'on aide à ne pas les passer (l'ordinateur, ou les aides d'un humain). */
+export const aideAuxLignes = (m, j) => aDesLignes(m) && !sansAide(m, j);
+/** (31/12) La dernière touche d'un geste, près d'une ligne : elle ne sort pas toute seule dans les T s qui viennent, elle file le long. v : sa vitesse, corrigée. */
+export function sortirDedans(m, j, v, T) {
+  if (!aideAuxLignes(m, j)) return;
+  garderDedans(m.balle, v.x, v.z, T, 1, 0, Math.sign(butDe(j.e))); v.x = eD.x; v.z = eD.z;
+}
+
 /**
  * (15/12, le chantier du ballon ; 21/12, la touche est au pied) La conduite par touches. Le joueur ne tient pas la balle :
  * il la pousse du pied, elle part un peu plus vite que lui, glisse, se met à rouler, ralentit, il la rattrape et la
@@ -1349,6 +1357,7 @@ export function preparerPrises(m) {
   for (const j of m.joueurs) {
     if (j.absent || j.gardien || (j.g && !acheve(j.g)) || (j.demande && !j.demande.tenue) || j.file || j.int?.action || j.tp) continue;
     const pourLui = R1 === j;
+    if (j.pont?.file) continue; // (31/12 : la balle qu'il vient de pousser devant lui, il la reprend dans sa course ; monde.js)
     if (Math.abs(b.p.x - j.p.x) > 8 || Math.abs(b.p.z - j.p.z) > 8) continue;
     // (une balle lente, sans destinataire, il va dessus et la conduit ; à l'arrêt, il la laisse venir et la prend)
     if (!pourLui && (hypot(b.v.x - j.v.x, b.v.z - j.v.z) < (hypot(j.v.x, j.v.z) < 1.2 ? 2.2 : vb < 5.5 ? 5.5 : 4) || pasPourLui(m, j))) continue;

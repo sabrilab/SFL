@@ -34,6 +34,7 @@ import * as Ral from '../src/lib/jeu/rendu/ralenti.js';
 import * as Pla from '../src/lib/jeu/rendu/ralenti-plans.js';
 import * as Eff from '../src/lib/jeu/rendu/effets.js';
 import * as Son from '../src/lib/jeu/rendu/son.js';
+import { DRIBBLES } from '../src/lib/jeu/entrees/prises.js';
 import * as Pol from '../src/lib/jeu/police.js';
 import * as Scn from '../src/lib/jeu/sim/scenarios.js';
 import * as Jgl from '../src/lib/jeu/sim/jongle.js';
@@ -933,6 +934,52 @@ if (fait('reste')) {
   verifier('Petit pont', court.n >= 18 && court.passe >= court.n * 0.4 && garde.n >= 18 && garde.passe >= garde.n * 0.8 && tard.passe <= 24 * 0.2 && feinte.n >= 14 && feinte.passe >= feinte.n * 0.6
     && court.repris >= court.passe * 0.8 && garde.repris >= garde.passe * 0.8 && feinte.repris >= feinte.passe * 0.8 && Math.max(court.t, garde.t, feinte.t) <= 1.75,
     `le défenseur court vers lui : ${dit(court)} ; posé en garde : ${dit(garde)}, et demandé trop tard ${tard.passe} sur ${tard.n} ; pris par une feinte : ${dit(feinte)}`);
+}
+if (fait('reste')) {
+  // (31/12, lot 57) un pont demandé de trois ou quatre mètres : la balle partait tout de suite, le défenseur n'était pas dupe et la prenait (27 fois
+  // sur 36 ici). Il court d'abord sur lui, et le joue au bon moment (sim/pont.js, approcher).
+  const essai = (nom: string, g: number) => {
+    const v = [2.6, 3.6, 4.6][g % 3], dD = [3.0, 3.5, 4.0, 4.4][g % 4], m: Any = creerMonde({ graine: 40 + g, humains: [true, false], aides: [1, 0], presents: [4, 5, 6] });
+    demarrer(m, { intro: false }); m.controleFixe = [4, null]; m.phase = 'jeu'; m.phaseT = 0;
+    const p = m.joueurs[4], o = m.joueurs[6], b = m.balle;
+    p.p.x = ((g % 7) - 3) * 0.9; p.p.z = 5; p.cap = Math.PI; p.v.x = 0; p.v.z = p.int.vz = -v; p.mode = 'loco'; p.phase = (g * 0.37) % 2;
+    o.p.x = p.p.x + ((g % 5) - 2) * 0.15; o.p.z = 5 - dD; o.cap = 0; o.v.x = o.v.z = 0; o.mode = 'loco';
+    b.p.x = p.p.x; b.p.y = R; b.p.z = 4.5; b.v.x = b.v.y = 0; b.v.z = -v; rouler(b); b.possesseur = 4; b.dernier = 4; b.dernierT = m.t; b.garde = null;
+    let parti = false, trompe = false;
+    for (let i = 0; i < 260; i++) {
+      pas(m, [{ dx: 0, dz: -1, allure: 0.8, sprint: 0, stickHumain: 0.8, action: i === 5 ? { type: 'dribble', nom, commande: 'dribble', dx: 0, dz: -1 } : null }, null]);
+      for (const e of m.evts) { if (e.j === 4 && (e.type === 'petitPont' || (e.type === 'dribble' && e.nom === 'grandPont'))) parti = true; if (e.type === 'trompe') trompe = true; }
+      m.evts.length = 0;
+      if (b.garde != null || m.hors || (b.possesseur != null && m.joueurs[b.possesseur].e === 1)) return { parti, trompe, passe: false };
+      if (parti && b.possesseur === 4 && p.p.z < o.p.z - 0.3) return { parti, trompe, passe: true };
+    }
+    return { parti, trompe, passe: false };
+  };
+  const bilan = (nom: string) => { const L = Array.from({ length: 24 }, (_, g) => essai(nom, g)); return { n: L.length, passe: L.filter((x) => x.passe).length, trompe: L.filter((x) => x.trompe).length }; };
+  const petit = bilan('pont'), grandP = bilan('grandPont');
+  verifier('Un pont demandé de loin', petit.passe >= 20 && grandP.passe >= 20 && grandP.trompe >= 20, `demandés de 3 à 4,4 m, la balle reprise derrière lui : petit pont ${petit.passe} sur ${petit.n}, grand pont ${grandP.passe} sur ${grandP.n} (le défenseur trompé ${grandP.trompe} fois)`);
+}
+if (fait('reste')) {
+  // (31/12, lot 57 ; Bola, le 15/12 : « trop de sorties de terrain ») un geste demandé en courant vers la ligne, le stick le long : sa course emmenait la
+  // balle dehors 32 fois sur 186. Son trajet et sa dernière touche rentrent dans le terrain (sim/dribbles.js, rentrer ; sim/gestes.js, sortirDedans).
+  const noms = DRIBBLES.map((d: Any) => d.nom).filter((n: string) => !['feinteFrappe', 'talonnade', 'pont', 'grandPont'].includes(n));
+  let n = 0, partis = 0; const dehors: Record<string, number> = {};
+  for (const nom of noms) for (let g = 0; g < 6; g++) {
+    const c = g % 2 ? 1 : -1, a = (([20, 40, 60][Math.floor(g / 2)]) * Math.PI) / 180, v = g % 4 < 2 ? 3.2 : 4.6, sx = c * Math.sin(a), sz = -Math.cos(a);
+    const m: Any = creerMonde({ graine: 90 + g, humains: [true, false], aides: [1, 0], presents: [4, 5, 6] });
+    demarrer(m, { intro: false }); m.controleFixe = [4, null]; m.phase = 'jeu'; m.phaseT = 0;
+    const p = m.joueurs[4], o = m.joueurs[6], b = m.balle, x0 = [5.4, 6.6, 7.6][g % 3];
+    p.p.x = c * x0; p.p.z = 4; p.v.x = p.int.vx = sx * v; p.v.z = p.int.vz = sz * v; p.cap = Math.atan2(sx, sz); p.mode = 'loco'; p.phase = (g * 0.37) % 2; o.p.x = c * (x0 - 2.5); o.p.z = -1.5; o.cap = 0;
+    b.p.x = p.p.x + sx * 0.5; b.p.z = p.p.z + sz * 0.5; b.p.y = R; b.v.x = sx * v; b.v.y = 0; b.v.z = sz * v; rouler(b); b.possesseur = 4; b.dernier = 4; b.dernierT = m.t; b.garde = null;
+    let parti = false, hors = false;
+    for (let i = 0; i < 228 && !hors && (b.possesseur == null || b.possesseur === 4); i++) {
+      pas(m, [{ dx: 0, dz: -1, allure: 0.8, sprint: 0, stickHumain: 0.8, action: i === 5 ? { type: 'dribble', nom, commande: 'dribble', dx: 0, dz: -1 } : null }, null]);
+      if (m.evts.some((e: Any) => e.type === 'dribble')) parti = true; m.evts.length = 0; hors = !!m.hors;
+    }
+    n++; partis += +parti; if (hors) dehors[nom] = (dehors[nom] ?? 0) + 1;
+  }
+  const s = Object.values(dehors).reduce((a, c) => a + c, 0);
+  verifier("Un geste au bord d'une ligne", partis >= n * 0.98 && s <= n * 0.02, `${noms.length} gestes demandés en courant vers la ligne, de 1,4 à 3,6 m d'elle : ${partis} partis sur ${n}, la balle sort ${s} fois ${s ? JSON.stringify(dehors) : ''}`);
 }
 
 // ─────────────────────────── duels, ballon, IA collective (bola-app#26, lot 2) ───────────────────────────
