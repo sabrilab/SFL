@@ -3,7 +3,9 @@
 // l'attente du match, faite pour repartir : les bras écartés, les genoux pliés, on y lisait un gardien de but. Par-dessus, il respire, son poids va d'un côté à l'autre et le pied fait
 // à peine rouler le ballon. Seulement à l'accueil, seulement pour ton joueur ; rien ne touche la simulation.
 import * as THREE from 'three';
-import { CONTACT, lireMains } from '../joueur-sculpte.js';
+import { CONTACT, lireChaussures, lireCol, lireMains } from '../joueur-sculpte.js';
+import { auGabarit } from '../personnage-bola.js';
+import { poidsTissu } from '../tissu.js';
 
 /** Les os de la pose, dans leur parent (x, y, z, w). */
 const POSE = {
@@ -32,7 +34,7 @@ const DE_LA_TETE = ['head', 'neck'], TETE = 0.966;
 const agrandir = (o, n) => { const s = o.scale.x; o.scale.setScalar(n !== 'head' ? s * TAILLES[n] : s > 0.5 ? TETE : s); return s; };
 const AGRANDIS = [...new Set([...Object.keys(TAILLES), ...DE_LA_TETE])];
 // le pied d'appui : à quelle hauteur la cheville se tient pour que les crampons touchent l'herbe (m, à la taille du pied), et sa petite correction (rad)
-const SOL = { haut: 0.1215, lacet: 0.052, pointe: -0.052 };
+const SOL = { herbe: 0.026, haut: 0.1215, lacet: 0.052, pointe: -0.052 };
 // (31/12, l'image de Bola) le genou levé s'ouvre vers le dehors, à l'aplomb du pied posé sur le ballon : les deux jambes du short se séparent en V (rad)
 const GENOU = -0.28;
 // (31/12, les juges : « des épaules étroites » ; mesuré sur l'image : 1,08 fois plus larges pour la même taille) l'attache des bras plus loin du cou (`poserEpaules`, joueur-sculpte.js, la replace à chaque image) ; les épaules plus hautes, elles, paraissaient haussées
@@ -64,11 +66,27 @@ function calotte(rayon, talon, bout) {
   G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_semelle'; o.renderOrder = 1; return o;
 }
 
+/**
+ * (31/12, tous les juges : « le pied d'appui semble à peine posé ») l'ombre de sa semelle sur l'herbe : la forme d'une chaussure, pleine dessous, fondue en quatre centimètres autour. Celles du match
+ * (effets.js) sont de grandes taches rondes, faites pour être vues de la télé. Repère : la cheville à l'origine, le bout du pied vers +z ; m, à la taille du pied.
+ */
+const SEMELLE = { talon: [0, -0.008, 0.028], plante: [0, 0.160, 0.044], bord: 0.045, force: 0.94 };
+function creerSemelle() {
+  const G = new THREE.PlaneGeometry(0.22, 0.38, 28, 46).rotateX(-Math.PI / 2).translate(0, 0, 0.078), P = G.attributes.position, C = new Float32Array(P.count * 4), { talon: A, plante: B, bord, force } = SEMELLE;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), z = P.getZ(i), dx = B[0] - A[0], dz = B[1] - A[1], k = THREE.MathUtils.clamp(((x - A[0]) * dx + (z - A[1]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - A[0] - k * dx, z - A[1] - k * dz) - A[2] - k * (B[2] - A[2]);
+    C[4 * i + 3] = force * (1 - THREE.MathUtils.smoothstep(d, -0.006, bord)) ** 1.6;
+  }
+  G.setAttribute('color', new THREE.BufferAttribute(C, 4)); const o = new THREE.Mesh(G, new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false })); o.name = 'ombre_appui'; o.renderOrder = 3; return o;
+}
+
 /** (31/12, tous les juges : « des doigts anguleux, soudés ») les mains du corps sont faites pour le match : à l'accueil, une main sculptée à part les remplace, montée sur le même poignet. Elle partage la peau, l'os et la lumière du bras. */
 const POIGNET = 0.676;
+/** Une pièce sculptée à part, montée comme celle du corps qu'elle remplace : même matière, mêmes os, même lumière. */
+const monter = (de, g, n, avant = 'Bola_') => { const o = new THREE.SkinnedMesh(g, de.material); o.name = avant + n; o.castShadow = de.castShadow; o.receiveShadow = de.receiveShadow; o.frustumCulled = false; o.position.copy(de.position); o.quaternion.copy(de.quaternion); o.scale.copy(de.scale); de.parent.add(o); o.bind(de.skeleton, de.bindMatrix); return o; };
 function creerMains(perso, G) {
   const bras = perso.racine.getObjectByName('Bola_chair'); if (!bras) return null;
-  const poser = (g, n) => { const o = new THREE.SkinnedMesh(g, bras.material); o.name = 'Bola_' + n; o.castShadow = bras.castShadow; o.receiveShadow = bras.receiveShadow; o.frustumCulled = false; o.position.copy(bras.position); o.quaternion.copy(bras.quaternion); o.scale.copy(bras.scale); bras.parent.add(o); o.bind(bras.skeleton, bras.bindMatrix); return o; };
+  const poser = (g, n) => monter(bras, g, n);
   const cotes = [G.poing && 1, G.detendue && -1].filter(Boolean), P = bras.geometry.attributes.position, I = bras.geometry.index.array, n = bras.geometry.userData.plein ?? I.length, garde = [];
   const main = (i) => cotes.some((s) => s * P.getX(i) > POIGNET);
   for (let i = 0; i < n; i += 3) if (!(main(I[i]) && main(I[i + 1]) && main(I[i + 2]))) garde.push(I[i], I[i + 1], I[i + 2]);
@@ -76,17 +94,46 @@ function creerMains(perso, G) {
   return { bras, avec: bras.geometry, sans, mains: Object.entries(G).map(([k, g]) => poser(g, k)) };
 }
 
+/**
+ * (31/12, tous les juges : « un col au bord dentelé ») la bande du col est faite pour le match, 52 tranches cousues au tissu : à l'accueil, un col sculpté à part la recouvre (tools/bola27/modele/reel/colaccueil.py),
+ * une bande égale aux bords nets, l'encoche droite de l'image de Bola. L'ancienne bande n'est plus dessinée, et le bord du tissu se range sous le milieu de la nouvelle : rien n'en dépasse.
+ */
+const TRANCHE = 12, HAUTS = [1, 8, 5]; // les points d'une tranche : son bord du dedans, celui du dehors, le milieu du dessus
+function creerCol(perso, forme) {
+  const m = perso.racine.getObjectByName('Bola_maillot'), avec = m?.geometry; if (avec?.userData.carrure == null) return null;
+  const g = auGabarit('col', forme, avec.userData.carrure); if (!g.attributes.aTissu) poidsTissu(g, g, 'maillot');
+  const C = g.attributes.position, N = C.count / TRANCHE, S = Array.from({ length: N }, (_, i) => HAUTS.map((k) => new THREE.Vector3().fromBufferAttribute(C, i * TRANCHE + k)));
+  for (const s of S) { s[3] = s[1].clone().sub(s[0]); s[4] = s[2].clone().sub(s[0]).addScaledVector(s[3], -0.5).normalize(); }
+  const P = avec.attributes.position.clone(), O = avec.attributes.aOmbre, p = new THREE.Vector3(), k = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i); if (p.y < 1.42 || Math.abs(p.x) > 0.10 || O.getX(i) < 0.04) continue;
+    let mieux = null, loin = 0.022, part = 0; for (const s of S) { const t = k.subVectors(p, s[0]).dot(s[3]) / s[3].lengthSq(), d = k.addScaledVector(s[3], -THREE.MathUtils.clamp(t, 0, 1)).length(); if (d < loin) { loin = d; mieux = s; part = t; } }
+    if (!mieux) continue; const t = Math.max(part, 0.6), haut = k.subVectors(p, mieux[0]).dot(mieux[4]), bas = -0.0009, reste = 1 - THREE.MathUtils.smoothstep(t, 1.05, 1.9);
+    if (part < 0.6) p.copy(mieux[0]).addScaledVector(mieux[3], 0.6).addScaledVector(mieux[4], -0.0004); else if (haut > bas && part < 1.9) p.addScaledVector(mieux[4], (bas - haut) * reste); // (pas plus bas : la peau du cou est juste dessous)
+    P.setXYZ(i, p.x, p.y, p.z);
+  }
+  const sans = new THREE.BufferGeometry(); for (const [n, v] of Object.entries(avec.attributes)) sans.setAttribute(n, n === 'position' ? P : v); const I = avec.index.array, garde = []; for (let i = 0; i < avec.userData.plein; i += 3) if (O.getX(I[i]) >= 0.04 || O.getX(I[i + 1]) >= 0.04 || O.getX(I[i + 2]) >= 0.04) garde.push(I[i], I[i + 1], I[i + 2]); sans.setIndex(garde);
+  return { m, avec, sans, col: monter(m, g, 'col', 'Accueil_') };
+}
+
 export function creerPoseAccueil() {
   const avant = NOMS.map(() => new THREE.Quaternion()), hanches = new THREE.Vector3(), tailles = {};
-  let qui = null, ami = null, t = 0, roule = 0, ombre = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {});
-  const montrer = (perso, oui) => { if (oui && formes && !mains.has(perso)) mains.set(perso, creerMains(perso, formes)); const M = mains.get(perso); if (!M) return; M.bras.geometry = oui ? M.sans : M.avec; for (const o of M.mains) o.visible = oui; };
+  let qui = null, ami = null, t = 0, roule = 0, ombre = null, appui = null, formes = null; const mains = new WeakMap(); lireMains().then((G) => { formes = G; }).catch(() => {}); let paire = null; const pieds = new WeakMap(); lireChaussures().then((g) => { paire = g; }).catch(() => {});
+  /** (31/12, tous les juges : « le bout fait un bec, la cheville se fond dans la chaussure, le talon est un bloc ») les chaussures du match laissent la place à une paire sculptée, à l'accueil seulement. */
+  const chausser = (perso, oui) => {
+    if (oui && paire && !pieds.has(perso)) { const o = perso.racine.getObjectByName('Bola_crampons'); pieds.set(perso, o && { o, neuve: monter(o, paire, 'chaussures', 'Accueil_') }); }
+    const M = pieds.get(perso); if (M) { M.o.visible = !oui; M.neuve.visible = oui; }
+  };
+  let forme = null; const cols = new WeakMap(); lireCol().then((g) => { forme = g; }).catch(() => {});
+  const border = (perso, oui) => { if (oui && forme && !cols.has(perso)) cols.set(perso, creerCol(perso, forme)); const M = cols.get(perso); if (M) { M.m.geometry = oui ? M.sans : M.avec; M.col.visible = oui; } };
+  const montrer = (perso, oui) => { chausser(perso, oui); border(perso, oui); if (oui && formes && !mains.has(perso)) mains.set(perso, creerMains(perso, formes)); const M = mains.get(perso); if (!M) return; M.bras.geometry = oui ? M.sans : M.avec; for (const o of M.mains) o.visible = oui; };
   /** Un os tourne, de peu, autour d'un axe du joueur. */
   const plier = (o, axe, angle) => { if (!o) return; o.parent.getWorldQuaternion(w).invert(); o.quaternion.premultiply(q.setFromAxisAngle(a.copy(axe).applyQuaternion(qr).applyQuaternion(w), angle)); o.updateWorldMatrix(false, true); };
   return {
     /** Avant l'animateur : il retrouve les os de ce joueur comme il les a laissés. */
     retirer(perso = qui) {
       if (ami && perso === ami) { for (const n of DE_LA_TETE) ami.os[n]?.scale.setScalar(tailles[`ami ${n}`]); ami = null; }
-      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; montrer(qui, false); qui = null;
+      if (!qui || perso !== qui) return; NOMS.forEach((n, i) => qui.os[n]?.quaternion.copy(avant[i])); qui.os.hips.position.copy(hanches); for (const n of BRAS) if (qui.os[n]) qui.os[n].userData.ecart = 1; for (const n of AGRANDIS) qui.os[n]?.scale.setScalar(tailles[n]); CONTACT[0].de.value.w = 0; if (ombre) ombre.visible = false; if (appui) appui.visible = false; montrer(qui, false); qui = null;
     },
     /** Ton pote, à côté de toi : il garde sa pose, la tête aux mêmes proportions que la tienne. */
     accompagner(perso) { this.retirer(ami); ami = perso; for (const n of DE_LA_TETE) { const o = perso.os[n]; if (o) tailles[`ami ${n}`] = agrandir(o, n); } perso.racine.updateMatrixWorld(true); },
@@ -102,6 +149,9 @@ export function creerPoseAccueil() {
       if (F) {
         plier(F, Y, SOL.lacet); plier(F, X, SOL.pointe); perso.racine.getWorldPosition(u); F.getWorldPosition(v); F.getWorldScale(b); a.copy(v); v.y = u.y + SOL.haut * b.y;
         H.parent.worldToLocal(a); H.parent.worldToLocal(v); H.position.add(v.sub(a)); H.updateWorldMatrix(false, true);
+        // son ombre sur l'herbe : sous lui, dans son sens, juste au-dessus des taches du match
+        appui ??= creerSemelle(); if (appui.parent !== perso.racine) perso.racine.add(appui); appui.visible = true;
+        F.getWorldPosition(u); (O.righttoebase ?? F).getWorldPosition(v); perso.racine.worldToLocal(u); perso.racine.worldToLocal(v); appui.position.set(u.x, SOL.herbe, u.z); appui.rotation.y = Math.atan2(v.x - u.x, v.z - u.z); appui.scale.setScalar(TAILLES.rightfoot);
       }
       const s = Math.sin((2 * Math.PI * t) / 4.3), l = Math.sin((2 * Math.PI * t) / 9.1), d = Math.sin((2 * Math.PI * t) / 6.7 + 1);
       // il respire : le buste s'ouvre, les épaules montent, la nuque compense ; le poids va et vient

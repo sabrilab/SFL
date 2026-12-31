@@ -93,7 +93,7 @@ def poids(P):  # au poignet, les os de la peau d'origine ; plus loin, la main se
 def ecrire(sortie, pieces):
     E, B = {}, []; bourre = lambda x: x + b'\0' * (-len(x) % 4)
     for nom, (P, n, o, m, T, os) in pieces.items():
-        a, e = P.min(0), np.ptp(P, axis=0); N = len(P); J = np.zeros((N, 4), 'u1'); J[:] = [*os, 0, 0]; w = np.zeros((N, 4), 'u1'); w[:, 0] = np.round(m * 255); w[:, 1] = 255 - w[:, 0]; E[nom] = {'n': N, 't': len(T), 'a': a.tolist(), 'b': e.tolist()}
+        a, e = P.min(0), np.ptp(P, axis=0); N = len(P); J = np.zeros((N, 4), 'u1'); J[:, 0] = os[0]; J[:, 1] = os[1]; w = np.zeros((N, 4), 'u1'); w[:, 0] = np.round(m * 255); w[:, 1] = 255 - w[:, 0]; E[nom] = {'n': N, 't': len(T), 'a': a.tolist(), 'b': e.tolist()}
         B += [np.round((P - a) / e * 65535).astype('<u2').tobytes(), np.round(n * 127).astype('i1').tobytes(), np.round(np.clip(o, 0, 1) * 255).astype('u1').tobytes(), J.tobytes(), w.tobytes(), T.astype('<u2').tobytes()]
     h = json.dumps(E, separators=(',', ':')).encode(); h += b' ' * (-(len(h)) % 4); open(sortie, 'wb').write(struct.pack('<I', len(h)) + h + b''.join(bourre(x) for x in B)); print({k: (v['n'], v['t']) for k, v in E.items()})
 if __name__ == '__main__':

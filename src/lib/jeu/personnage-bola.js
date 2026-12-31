@@ -1046,7 +1046,8 @@ const ample = (c) => { const buste = 1 + (c > 0 ? 0.075 : 0.055) * c, ventre = 1
 export function auGabarit(nom, g, carrure) {
   const c = Math.round(carrure * 4) / 4; if (nom === 'crampons') return g; const os = { bas: galbe, jambe: galbe, bras: muscle, short: ample }[nom]; if (os) return memoire(`c${nom}${c}`, 120, () => (c ? deformer(g, os(c)) : g.clone())); // (une copie, même à la carrure 0 : rendu/loin.js écrit ses paliers et sa fenêtre de dessin dans la forme qu'il affiche, et les autres carrures se clonent sur l'origine)
   // (29/12) le maillot est déjà ajusté à ce corps (reel/ajuster.py), col compris : ici, la carrure, puis la distance au bord du col
-  if (nom === 'maillot') return memoire(`c${nom}${c}`, 120, () => encoler(deformer(g, c ? gabarit(c, false) : () => {})));
+  if (nom === 'col') return memoire(`c${nom}${c}`, 120, () => deformer(g, c ? gabarit(c, false) : () => {})); // (31/12) le col sculpté de l'accueil (rendu/pose-accueil.js), à la carrure du maillot qu'il borde
+  if (nom === 'maillot') return memoire(`c${nom}${c}`, 120, () => { const m = encoler(deformer(g, c ? gabarit(c, false) : () => {})); Object.assign(m.userData, { carrure: c, plein: m.index.count }); return m; });
   return memoire(`c${nom}${c}`, 120, () => deformer(g, gabarit(c)));
 }
 /** De combien les épaules s'écartent (l'os du bras). */
