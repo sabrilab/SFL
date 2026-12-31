@@ -50,6 +50,7 @@ import { creerPiedsFigure, creerCorpsFigure } from './figures.js';
 import { creerCorpsTir, styleTir } from './frappes.js';
 import { creerCorpsControle } from './controles.js';
 import { creerCorpsBouclier, creerCorpsContact, creerCorpsGarde } from './duels.js';
+import { creerEncaisse } from './encaisse.js';
 import { creerCorpsGardien } from './gardien-corps.js';
 import { creerCorpsGlisse } from './glissade.js';
 import { creerCorpsReflexe } from './reflexes.js';
@@ -218,6 +219,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
   // (22/12) les dribbles dessinés à la main : aucun clip, les pieds et le haut du corps viennent de leur fiche
   const dessin = jambes && versMonde3 ? { corps: creerCorpsFigure(perso, versMonde3), tir: creerCorpsTir(perso), controle: creerCorpsControle(perso), garde: creerCorpsGarde(perso), contact: creerCorpsContact(perso), bouclier: creerCorpsBouclier(perso), pieds: creerPiedsFigure(versMonde3), glisse: null } : null;
   if (dessin?.corps && !gardien) dessin.reflexe = creerCorpsReflexe(perso, dessin.corps.pose); // une balle qui passe tout près : la jambe tendue, ou l'épaule tournée
+  if (dessin?.corps && !gardien) dessin.encaisse = creerEncaisse(perso, dessin.corps.pose); // (31/12) la balle qui le tape
   if (dessin?.corps) dessin.glisse = creerCorpsGlisse(dessin.corps.pose); // le tacle glissé, sur la hanche, et son relevé
   if (dessin?.glisse) dessin.reprise = creerCorpsReprise(dessin.corps.pose); // la volée, le ciseau, le retourné, la tête
   if (dessin?.glisse) dessin.fete = creerCorpsFete(dessin.corps.pose); // les fins de course d'un buteur : sur les genoux, le saut retourné, le poing au ciel
@@ -668,6 +670,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
 
   // ── (21/12) le joueur de champ : le corps entier s'incline comme un corps qui pousse, freine et vire ──
   const ctx = { W: 0, loco: w, phase: 0, vitesse: 0, a: new THREE.Vector3(), eq: new THREE.Vector3(), eqK: 0, dir: new THREE.Vector3(0, 0, 1), geste: null, libre: 1, saut: false, balle: new THREE.Vector3(), rayon: 0, contact: null };
+  const coupMonde = { t0: 0, age: 0, f: 0, d: new THREE.Vector3() };
   const contactMonde = { pied: 0, tau: 0, avant: 0.1, apres: 0.13, surface: 'avant', vif: false, b: new THREE.Vector3(), d: new THREE.Vector3(), v: new THREE.Vector3() };
   const appuisGeste = {
     jeu: Math.PI, // de combien le corps peut tourner au-dessus d'un pied planté (demi-tour lancé : 6°, puis le pied tourne avec lui)
@@ -790,6 +793,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (22/12) épaule contre épaule (rendu/duels.js) : ses jambes poussent vers l'autre, ses pieds se posent à l'opposé, son corps
     // s'appuie sur lui ; bousculé, il part d'un bloc
     const Ct = dessin?.contact ? dessin.contact.corps(e, capV, dt, debout ? 1 - W : 0) : null;
+    const En = dessin?.encaisse ? dessin.encaisse.corps(e, capV, dt, debout ? (1 - W) * (e.geste ? 0.4 : 1) : 0) : null; // (31/12) la balle vient de le taper (en plein geste, à peine)
     if (Ct && Ct.k > 0.001) { const d = (Ct.pousse - at) * Ct.k; at += d; ax += d * cv; az -= d * sv; }
     // le corps entier bascule autour de ses appuis : vers l'avant pour pousser, en arrière pour freiner, dans le virage
     const kD = debout ? 1 : 0;
@@ -831,7 +835,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     }
     // (les appuis forts se prennent genoux pliés : le corps se tasse jusqu'à 6 cm)
     // (et il se ramasse quand un dribble se prépare)
-    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, 0.07 * Math.abs(fe), e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0) * kG * kD, dt, 13);
+    const tasse = ressort(etat, 'ts', Math.max(E.assis, e.prepa ? 0.04 : 0, 0.07 * Math.abs(fe), e.arme != null ? 0.045 : 0, CHOC.genoux * hM, Ct ? Ct.bas : 0, En ? En.bas : 0) * kG * kD, dt, 13);
     corps.position.y = 0.07 * redresse0 - tasse + kP * (1 - Math.cos(corps.rotation.x) * Math.cos(corps.rotation.z));
     if (jambes && debout) { let h = 0; for (const n in HAUSSE) h += (w[n] ?? 0) * HAUSSE[n]; corps.position.y += h * (1 - W) * (1 - clamp(tasse / 0.05, 0, 1)); }
     if (gardien && diag.etat === 'gardien') {
@@ -848,6 +852,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const { x, y, z } = corps.rotation, a = kP * Math.sin(z), b = kP * Math.cos(z);
       corps.position.x += a * Math.cos(y); corps.position.z -= b * Math.sin(x) + a * Math.sin(y) * Math.cos(x);
     }
+    if (En && (En.px || En.pz)) { const y = corps.rotation.y; corps.position.x += En.px * Math.cos(y) + En.pz * Math.sin(y); corps.position.z += En.pz * Math.cos(y) - En.px * Math.sin(y); } // (son bassin part avec la balle, ses pieds restent)
     if (kA > 0.002) { (ctx.arme ??= { pied: 0, k: 0 }).pied = etat.armeP; ctx.arme.k = kA; } else ctx.arme = null;
     // (22/12) la passe du tac au tac : tout le corps la donne. Du talon, il se penche sur la balle, l'épaule du même côté part devant ;
     // de l'extérieur ou de l'intérieur, il se couche à l'opposé de la balle et s'ouvre vers elle ; les bras s'écartent
@@ -888,6 +893,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     ctx.leve = etat.kP; ctx.lance = etat.vP;
     ctx.droit = debout ? (1 - W) * (1 - bande(etat.wb ?? 0, 0, 1)) * (1 - kA) * (1 - clamp(tasse / 0.05, 0, 1)) : 0; // (26/12 : en marchant, sans la balle, il se tient droit sur ses jambes ; jambes.js, MARCHEUR)
     if (etat.kB > 0.01) relever(etat.kB);
+    // (31/12 : la balle qui le tape le plie pour de bon : après ce qui le tient droit)
+    if (En && (En.dos || En.flanc || En.vrille)) { racine.updateMatrixWorld(true); for (const [o, k] of [[os.spine, 0.35], [os.spine1, 0.35], [os.spine2, 0.3]]) if (o) { tournerMonde(o, lateral, En.dos * k); tournerMonde(o, avant, -En.flanc * k); tournerMonde(o, haut, En.vrille * k); o.updateMatrixWorld(true); } }
     const Cg = posture(e, W);
     if (Cg) {
       const k = Cg.envB * amp;
@@ -912,6 +919,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     // (22/12) le lacet se prend surtout en haut du cou : la base reste dans le col
     for (const [o, kl] of [[os.neck, 0.25], [os.head, 0.75]]) if (o) { tournerMonde(o, lateral, (bas + redresse) * 0.5); tournerMonde(o, avant, penche * 0.5); tournerMonde(o, haut, lacet * kl); }
     if (kY > 0.002) yeux.poser(0.92 * kY, avant, 0.25 * corps.rotation.z + (allure ? allure.D.nuque * DEG : 0), allure ? (0.6 * allure.D.tete + 4 * (e.las ?? 0)) * DEG : 0);
+    if (En && (En.nuque || En.nuqueC)) for (const o of [os.neck, os.head]) if (o) { tournerMonde(o, lateral, 0.5 * En.nuque * amp); tournerMonde(o, avant, -0.5 * En.nuqueC * amp); }
     // les bras s'écartent pour l'équilibre : celui de l'extérieur dans un virage, les deux au freinage
     const bg = ressort(etat, 'bg', E.gauche * kG * kD, dt, 11), bd = ressort(etat, 'bd', E.droite * kG * kD, dt, 11);
     const bH = Math.min(0.75, CHOC.bras * hM + 0.4 * Math.abs(fe));
@@ -941,6 +949,7 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
       const Bq = dessin.bouclier?.maj(e, dt, I); if (Bq && !(ctx.garde?.k > Bq.k)) ctx.garde = Bq; // (de profil, il protège sa balle)
       if (ctx.garde) racine.updateMatrixWorld(true);
       if (dessin.contact?.maj(e, dt, I)) racine.updateMatrixWorld(true);
+      if (dessin.encaisse?.maj()) racine.updateMatrixWorld(true);
       parler(e, dt, I);
       // (23/12) la balle lui échappe de peu, ou lui arrive dessus (rendu/reflexes.js)
       const Rx = dessin.reflexe?.maj(e, dt, I);
@@ -1016,6 +1025,8 @@ export function creerAnimateur(perso, { gardien = false, reduit = false, versMon
     ctx.eq.set(equil.x, 0, equil.z); if (versMonde3) versMonde3(ctx.eq, ctx.eq); ctx.eqK = equil.k;
     if (ctx.vitesse > 0.2) { ctx.dir.set(e.vx / ctx.vitesse, 0, e.vz / ctx.vitesse); if (versMonde3) versMonde3(ctx.dir, ctx.dir); }
     ctx.rayon = e.rayon ?? 0; if (e.boule && versMonde3) versMonde3(e.boule, ctx.balle);
+    const Tc = e.tape; // (31/12) la balle vient de lui taper la jambe : le pied en l'air part avec elle (jambes.js, cogner)
+    if (Tc && Tc.y < 0.75 && versMonde3) { const K = (ctx.coup = coupMonde); K.t0 = Tc.t0; K.age = Tc.age; K.f = 0.3 + 0.7 * Tc.f; versMonde3(K.d.set(Tc.x, 0, Tc.z), K.d); } else ctx.coup = null;
     const Kt = e.contact;
     if (Kt && versMonde3) {
       const K = contactMonde;

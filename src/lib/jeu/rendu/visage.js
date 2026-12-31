@@ -184,6 +184,7 @@ export function creerExpression(perso, graine = 1, versMonde3 = null) {
     let mal = 0;
     if (e.choc && e.choc.age < 0.5) mal = borne(1.3 * e.choc.f, 0.3, 1) * (1 - lisse((e.choc.age - 0.1) / 0.4));
     if (e.bousc && e.bousc.age < 0.6) mal = Math.max(mal, borne(e.bousc.f, 0.2, 0.7) * (1 - lisse((e.bousc.age - 0.15) / 0.45)));
+    if (e.tape && e.tape.age < 0.6) mal = Math.max(mal, borne(1.2 * e.tape.f, 0.2, 0.9) * (1 - lisse((e.tape.age - 0.12) / 0.45))); // (31/12)
     if (G && G.type === 'chute') mal = Math.max(mal, e.mode === 'releve' ? 0.35 : G.t < 0.12 ? 0.5 : G.t < 0.55 ? 1 : 0.65);
     if (e.reflexe?.nom === 'couvre') { const k = fenetre(e.reflexe.age, 0, 0.45, 0.08); mal = Math.max(mal, k); ferme = Math.max(ferme, k); }
     if (mal > 0.01) { mele(E.douleur, mal); om = 24; }

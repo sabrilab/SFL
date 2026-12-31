@@ -2212,6 +2212,22 @@ Le poing levé d'un copain (`rendu/gestuelle.js`, `accolade`) monte de 4 à 6° 
 
 Regardé, et laissé comme c'est : après un contrôle, ton joueur laisse quelquefois filer sa propre balle, parce que le stick montre un autre endroit que la balle. Douze matchs joués par un pouce simulé (14 minutes de jeu, 217 secondes de balle au joueur tenu) : trois fois plus de 0,4 s à plus de 1,2 m d'elle, une seule balle perdue.
 
+## La balle qui tape un corps (31/12/2026)
+
+Deux ou trois fois par match, une balle que personne n'attend tape un joueur : une frappe dans la cuisse, dans le ventre, dans le dos, au visage. Avant, une fois sur trois il continuait à courir comme si de rien n'était ; sinon il jouait une vieille capture d'amorti : la tête rejetée en arrière de soixante degrés pour la poitrine, le genou tenu en l'air un quart de seconde pour la cuisse, alors que la balle était repartie.
+
+`taper` (`sim/corps.js`) note le coup dans `j.tape` : vers où elle le pousse, de quel côté de son axe, à quelle hauteur, de quelle force. Rien d'autre dans la simulation ne le lit : ni la balle, ni sa course, ni le temps ne changent (même empreinte, `REF`). Deux endroits l'appellent : la balle qui rebondit sur un corps (`balleCorps`, `sim/contacts.js`) et le contrôle que rien n'a préparé, de la cuisse ou de la poitrine (`pasControle`, `sim/gestes.js`). `rendu/encaisse.js` le dessine par-dessus sa course :
+
+- au ventre, il se plie autour du choc, les coudes rentrent, les avant-bras viennent devant lui ; aux épaules, son buste part avec la balle ;
+- dans le dos, il se cambre, ou il est poussé en avant si elle le prend haut ; ses bras s'ouvrent ;
+- sur le côté, le coude touché se serre contre les côtes, l'autre bras s'écarte ;
+- dans une jambe, il fléchit, et le pied, s'il est en l'air, part avec la balle avant de reprendre son chemin (`cogner`, `rendu/jambes.js`) ; au visage, la tête part en arrière et revient en un quart de seconde ;
+- son bassin recule de quelques centimètres avec elle, ses pieds restent où ils sont ; il grimace un instant (`rendu/visage.js`).
+
+Le buste et la nuque se plient APRÈS ce qui les tient droits (`relever`, puis `yeux.poser`, dans `rendu/animateur.js`) : posés avant, ces deux-là les redressaient aussitôt et rien ne se voyait. Une balle molle ne donne presque rien, une balle à 22 m/s donne tout (`TAPE`, `ENCAISSE.faible`) ; en plein geste, il n'en reste que quatre dixièmes. Un contrôle préparé (`sim/controles.js`, `sim/aeriens.js`), une jambe jetée devant une frappe (`sim/contre.js`), un joueur au sol et le gardien gardent leurs propres gestes.
+
+Mesuré sur 25 coups de seize matchs, les mêmes qu'avant : la tête à plus de 35° vers le ciel, 4 fois avant, 0 maintenant. `npx tsx tools/jeu-banc-anim.ts --coups` rejoue 32 coups (debout et en course, de quatre côtés, à quatre hauteurs) à côté du même moment sans la balle : il réagit, aucun os ne saute, et une seconde après il n'en reste rien.
+
 ## Le jeu sur les téléphones modestes, et à deux en réseau (25/12/2026)
 
 Bola : « j'ai remarqué les téléphones qui sont pas pro, genre iPhone classique, ils ont du mal à afficher, du coup, il y a du lag. Surtout quand

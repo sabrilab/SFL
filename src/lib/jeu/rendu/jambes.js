@@ -183,6 +183,8 @@ export const LIGNE = { cote: 0.025, passe: 0.11, biais: 0.17, long: 0.32, rend: 
  * au plus, à ouvre (rad/s), peu quand tourner autour de la jambe ne les écarte pas (mou, m²).
  */
 export const COTE = { libre: 0.13, vite: 6, rend: 1, max: 0.16, tourne: 15.7, genou: 28 * DEG, ouvre: 400 * DEG, mou: 0.0015 };
+/** (31/12) Une jambe tapée par la balle (cogner) : le pied à pres (m) au plus de la balle, part (m) au plus, en tant de temps, et revient en tant (s). */
+export const COUP = { pres: 0.55, part: 0.17, en: [0.06, 0.28] };
 /** Le temps (s) que les deux pieds peuvent passer en l'air ensemble : aucun quand on marche, un dixième de seconde en course. */
 export const volMax = (s) => (s < 1.6 ? 0 : s < 3.5 ? 0.047 * (s - 1.6) : Math.min(0.14, 0.09 + 0.018 * (s - 3.5)));
 
@@ -1074,6 +1076,7 @@ export function creerJambes(perso) {
       if (!P.sol) replier(P, P.repli);
     }
     ecarterJambes(FG, dt);
+    if (ctx.coup) cogner(ctx.coup, ctx);
     for (const P of pieds) {
       jambe(P, qHanches, dt);
       // (23/12, Bola : « un jeu triple A ») les os de la jambe telle qu'on la voit, pour ce qui les lit avant le rendu : l'ombre sous
@@ -1461,6 +1464,20 @@ export function creerJambes(perso) {
       P.eK = glisser(P, P === A ? (la ? w * (lb ? 0.5 : 1) : 0) : lb ? w * (la ? 0.5 : 1) : 0, dt);
       { const k = P.eK * (1 - lisse(P.wC)) * e.libre; P.hx = P.eX * k; P.hz = P.eZ * k; P.out.x += P.hx; P.out.z += P.hz; }
     }
+  }
+  /**
+   * (31/12) La balle vient de lui taper la jambe (sim/corps.js, taper) : le pied en l'air le plus près part avec elle, puis reprend son chemin. Comme l'écart
+   * des deux jambes, ce recul n'entre pas dans son élan ; s'il se pose entre-temps, il se pose là où il est.
+   */
+  function cogner(C, ctx) {
+    if (e.coupT !== C.t0) {
+      const d = (P) => (P.sol ? 9 : Math.hypot(P.out.x - ctx.balle.x, P.out.z - ctx.balle.z)), P = d(pieds[0]) < d(pieds[1]) ? pieds[0] : pieds[1];
+      e.coupT = C.t0; e.coupP = d(P) < COUP.pres ? P : null;
+    }
+    const P = e.coupP; if (!P) return;
+    if (P.sol) { e.coupP = null; return; }
+    const k = COUP.part * C.f * lisse(C.age / COUP.en[0]) * (1 - lisse((C.age - COUP.en[0]) / COUP.en[1])) * (1 - lisse(P.wC)) * e.libre;
+    P.hx += C.d.x * k; P.hz += C.d.z * k; P.out.x += C.d.x * k; P.out.z += C.d.z * k;
   }
   /** L'écart du pied en l'air, à cette image, s'il va vers k. */
   const glisser = (P, k, dt) => P.eK + clamp(k - P.eK, -COTE.rend * dt, COTE.vite * dt);
