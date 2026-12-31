@@ -637,7 +637,7 @@ function matiere(genre, code, U, { rugueux, tete = false, base = false, double =
     // (31/12, un juge : « un trou entre le col et le cou ») sur un corps léger (rendu/loin.js), des facettes de la bande de côte montrent leur envers, éclairé de dos : un trou gris dans l'encoche. Devant, il a la clarté de l'endroit
     if (jeu && genre === 'maillot') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '{ float devC = step( 0.2, cLis.g ) * smoothstep( 1.415, 1.430, vPose.y + 0.045 * smoothstep( 0.045, 0.030, abs( vPose.x ) ) ) * smoothstep( 0.105, 0.085, abs( vPose.x ) ) * smoothstep( 0.0, 0.02, vPose.z ); if ( devC > 0.0 && ! endroit() ) outgoingLight = mix( outgoingLight, max( outgoingLight, cLis * 0.74 ), devC ); }\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => `bola-sculpte-v974:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
+  m.customProgramCacheKey = () => `bola-sculpte-v975:${genre}:${tete}:${base}:${visage ? 'v' : ''}${U.uVisage ? 'p' : ''}|${cle}`; return m;
 }
 
 /** La distance au bord de l'encolure (m), positive sous le tissu : la même que dans les nuanceurs (LOGO, encolure). */
