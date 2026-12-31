@@ -87,6 +87,8 @@ const CHOCS = [{ nom: 'la tête', os: ['head'], max: 75, part: 1, avant: 1.7, ba
   { nom: 'les mains', os: ['lefthand', 'righthand'], max: 220, part: 0.38, avant: 0.45, bassin: false }, { nom: 'les genoux', os: ['leftleg', 'rightleg'], max: 330, part: 0.65, avant: 0.85, bassin: true }].map((c) => ({ ...c, n: 0, trop: 0 }));
 // (26/12) ce qui tremble : une articulation qui repart en sens inverse à chaque image, quatre fois de suite au moins, de plus de 5 mm
 const TREMBLE = { os: ['hips', 'head', 'lefthand', 'righthand', 'leftleg', 'rightleg', 'leftfoot', 'rightfoot'], images: 0, fois: 0, ou: '' };
+// (31/12) chaque pied posé : de combien le genou se plie en une image, au plus, dans le dixième de seconde qui suit (°)
+const POSE = { images: 0, n: 0, claque: 0, pire: 0, raide: 0, ou: '' };
 const ELANS: { vide: number; ou: string }[] = []; // (26/12) avant chaque passe et chaque frappe : le plus long temps sans aucun pied dans l'herbe (s)
 const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as number[], tetes: [] as number[], saut: 0, ouSaut: '', bouche: 0, calmes: 0, mal: 0, avant: new Map<Any, number[]>() };
 {
@@ -96,8 +98,10 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
     V.avant.clear(); const S0 = m.joueurs.map(() => ({ arret: 0, t0: -1, bas: 9, court: false })), S1 = m.joueurs.map(() => ({ tenus: [false, false], lance: 0 }));
     const S2: number[][][][][] = m.joueurs.map(() => []), S3 = m.joueurs.map(() => ({ p: [] as number[][][], suite: TREMBLE.os.map(() => 0) })); let racines: (number[] | null)[] = [];
     const S4: { vide: number; G: Any; e: (typeof ELANS)[number] | null }[] = m.joueurs.map(() => ({ vide: 0, G: null, e: null }));
+    const S5 = m.joueurs.map(() => [0, 1].map(() => ({ g: [] as number[], sol: true, n: -1, pli: 0 })));
+    const oublier5 = () => { for (const L of S5) for (const e of L) { e.g.length = 0; e.sol = true; e.n = -1; } };
     filmer(m, 22, [1, 2, 3, 4, 6, 7, 8, 9], ({ k, persos, anims, etats }) => {
-      if (m.phase !== 'jeu') { V.avant.clear(); for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
+      if (m.phase !== 'jeu') { V.avant.clear(); for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; oublier5(); return; } // (le visage d'avant un but ne se compare pas à celui du coup d'envoi)
       images++;
       persos.forEach((P: Any, i: number) => {
         if (!P) return; const f: Float32Array = P.corps.userData.visage.v, e = etats[i], ferme = f[5] > 0.8; V.images++;
@@ -109,12 +113,23 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
       });
       // (un corner, un renvoi : l'image coupe et tout le monde est ailleurs ; ce n'est pas un à-coup)
       const R = persos.map((P: Any) => P && [P.racine.position.x, P.racine.position.z, P.racine.rotation.y]);
-      if (R.filter((r: Any, i: number) => r && racines[i] && (H(r[0] - racines[i]![0], r[1] - racines[i]![1]) > 0.35 || Math.abs(Math.sin((r[2] - racines[i]![2]) / 2)) > 0.34)).length >= 2) { for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; }
+      if (R.filter((r: Any, i: number) => r && racines[i] && (H(r[0] - racines[i]![0], r[1] - racines[i]![1]) > 0.35 || Math.abs(Math.sin((r[2] - racines[i]![2]) / 2)) > 0.34)).length >= 2) { oublier5(); for (const L of S2) L.length = 0; for (const T of S3) T.p.length = 0; }
       racines = R;
       persos.forEach((P: Any, i: number) => {
         if (!P) return; const L = S2[i], b = place(P, 'hips'); if (etats[i].saut) L.length = 0;
         L.push(CHOCS.map((c) => c.os.map((o) => { const p = place(P, o); return c.bassin ? p.map((x, q) => x - b[q]) : p; }))); if (L.length > 3) L.shift(); if (L.length < 3) return;
         CHOCS.forEach((c, n) => c.os.forEach((_, o) => { c.n++; if (!(H(...[0, 1, 2].map((q) => L[2][n][o][q] - 2 * L[1][n][o][q] + L[0][n][o][q])) * 3600 <= c.max)) c.trop++; }));
+      });
+      persos.forEach((P: Any, i: number) => {
+        if (!P) return; POSE.images++;
+        S5[i].forEach((e: { g: number[]; sol: boolean; n: number; pli: number }, q: number) => {
+          if (etats[i].saut) { e.g.length = 0; e.sol = true; e.n = -1; return; }
+          const [h, k, a] = ['upleg', 'leg', 'foot'].map((o) => place(P, (q ? 'right' : 'left') + o)), u = h.map((x, n) => x - k[n]), v = a.map((x, n) => x - k[n]), sol = !!anims[i].jambes.pieds[q].sol;
+          e.g.push(Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / H(...u) / H(...v)))) / DEG); if (e.g.length > 3) e.g.shift();
+          if (sol && !e.sol && e.g.length > 1) { e.n = 0; e.pli = 0; POSE.n++; if (Math.max(...e.g) > 170 && H(m.joueurs[i].v.x, m.joueurs[i].v.z) > 2.5) POSE.raide++; }
+          if (e.n >= 0) { const pli = e.g[e.g.length - 2] - e.g[e.g.length - 1]; if (pli > e.pli) { if (pli > 20 && e.pli <= 20) POSE.claque++; e.pli = pli; if (pli > POSE.pire) { POSE.pire = pli; POSE.ou = `graine ${graine}, ${m.t.toFixed(2)} s, joueur ${i}`; } } if (++e.n > 6 || !sol) e.n = -1; }
+          e.sol = sol;
+        });
       });
       persos.forEach((P: Any, i: number) => {
         if (!P) return; const T = S3[i], p = T.p; TREMBLE.images++; if (etats[i].saut) p.length = 0; p.push(TREMBLE.os.map((o) => place(P, o))); if (p.length > 4) p.shift();
@@ -181,6 +196,8 @@ const V = { images: 0, clins: 0, ferme: new Map<Any, boolean>(), yeux: [] as num
   { const planent = ELANS.filter((x) => x.vide > 0.26).sort((a, b) => b.vide - a.vide), part = planent.length / ELANS.length;
     verifier('Le pas d\'élan', ELANS.length >= 25 && part <= 0.1, `${ELANS.length} passes et frappes : avant le contact, aucun pied dans l'herbe pendant plus d'un quart de seconde ${planent.length} fois (une sur dix au plus ; une sur quatre avant)`);
     if (detail) for (const x of planent.slice(0, 6)) console.log(`       ${x.vide.toFixed(2)} s, ${x.ou}`); }
+  { const minutes = POSE.images / 3600; // (31/12 ; les captures de vrais coureurs : 6 à 7° au milieu, 17 au plus)
+    verifier('Se poser sans claquer', POSE.n > 500 && POSE.claque / minutes <= 4, `${POSE.n} pieds posés : le genou se plie de plus de 20° en une image ${(POSE.claque / minutes).toFixed(1)} fois par minute et par joueur (4 au plus ; 11,7 avant : la jambe arrivait raide), pire ${POSE.pire.toFixed(0)}° (${POSE.ou}) ; ${(100 * POSE.raide / POSE.n).toFixed(1)} % posés le genou à plus de 170° en courant`); }
   { const minutes = TREMBLE.images / 3600; if (detail) console.log(`       ce qui tremble :${TREMBLE.ou}`);
     verifier('Les tremblements', minutes > 5 && TREMBLE.fois / minutes <= 2.5, `une articulation qui va et vient à chaque image, quatre fois de suite : ${(TREMBLE.fois / minutes).toFixed(1)} par minute et par joueur (2,5 au plus ; 4,4 le 30/12 : le genou d'une jambe presque tendue ; 15 avant : le talon d'un joueur qui freine)`); }
 }

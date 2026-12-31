@@ -30,6 +30,8 @@
 //     P.finDans, P.tard) ; après un contrôle en pleine course, le joueur ne flotte plus avant sa passe ;
 //   · (30/12) le genou d'une jambe presque tendue ne tremble plus : en l'air, ce qui repart en sens inverse à chaque image s'en va (sansTrembler),
 //     et en marchant le talon se rabat plus doucement à la pose (PAS.talonCalme) ;
+//   · (31/12) un coureur ne se pose plus la jambe raide : à la fin du pas, elle ralentit avant d'être droite (PAS.arrive, arriver) ; le genou
+//     claquait de 20 à 30° en une image dès que le pied touchait l'herbe ;
 //   · pendant un dribble dessiné (ctx.figure, rendu/figures.js), la fiche du geste dit où vont les pieds ; tout le reste (l'appui
 //     planté, le déroulé, le bassin qui descend, la cinématique inverse) est le même.
 //
@@ -68,6 +70,7 @@ export const PAS = {
   loin: { libre: 0.36, part: 0.7, max: 0.22, talon: 42 * DEG, tolere: 0.03, va: 4.5, pas: [0.4, 0.02], elan: 40 },
   fente: 0.15,                      // (22/12) et pour aller chercher une balle au bout de la jambe : il se fend
   tendue: 0.985,                    // la part de la longueur de jambe qu'on s'autorise
+  arrive: [0.93, 0.035, 0.35, 0.25], // (31/12) la fin du pas : la jambe ne dépasse plus 93 % de sa longueur que de moins en moins, 96,5 au bout (arriver)
   detend: 0.05,                     // s : … et en l'air, elle rend cette longueur en tant de temps après le départ du pied (detendre), en douceur (26/12)
   pose: 20 * DEG,                   // le pied qui descend se redresse : la pointe (ou le talon) pas plus bas que ça
   tordu: 58 * DEG,                  // l'angle entre le pied posé et le corps au-delà duquel le pied se relève
@@ -401,6 +404,20 @@ export function creerJambes(perso) {
   function replier(P, part) {
     v3.copy(P.out).sub(P.H); const D = v3.length(), Lj = P.lc + P.lt, d1 = 0.56 * Lj, m = 0.16 * Lj;
     if (D < d1 && D > 0.01 && part > 0) P.out.addScaledVector(v3, ((d1 - m + m * Math.exp((D - d1) / m)) / D - 1) * part);
+  }
+
+  /**
+   * (31/12) Un coureur ne se pose pas la jambe raide. Une fois sur cinq en plein sprint, le pied arrivait à sa place avant le corps, le genou à 175° ; dès
+   * qu'il touchait l'herbe, le genou se pliait de 20 à 30° en une image (dans les captures de vrais coureurs : 6 à 7°, 17 au plus), et il claquait. La jambe
+   * ralentit avant d'être droite (PAS.arrive : au-delà de quelle part de sa longueur, sur combien ; à partir d'où dans le pas, sur combien), et ce qui manque se
+   * prend à la même hauteur : c'est sa place qui se rapproche du corps, le pied n'arrive ni plus tard, ni en l'air.
+   */
+  function arriver(P, part) {
+    if (!(part > 0)) return;
+    v3.copy(P.out).sub(P.H);
+    const Lj = P.lc + P.lt, D = v3.length(), d0 = PAS.arrive[0] * Lj, m = PAS.arrive[1] * Lj; if (D <= d0) return;
+    const D2 = D + (d0 + m * (1 - Math.exp(-(D - d0) / m)) - D) * part, l = Math.hypot(v3.x, v3.z), l2 = Math.sqrt(Math.max(0, D2 * D2 - v3.y * v3.y));
+    if (l > 0.05 && l2 > 0.5 * l) { const k = l2 / l - 1; P.out.x += v3.x * k; P.out.z += v3.z * k; } else P.out.addScaledVector(v3, D2 / D - 1); // (le pied presque sous la hanche : le long de la jambe)
   }
 
   /**
@@ -1078,6 +1095,8 @@ export function creerJambes(perso) {
       P.vif = P.enTouche || P.jete || P.wC > 0 || !!FG || (!!G && G.jeu > 90 * DEG);
       P.repli = clamp((P.repli ?? 0) + (!FG && !P.sol && P.wC <= 0 && !P.veutTouche && ctx.libre >= 1 ? 1 : -1) * dt / 0.08, 0, 1);
       if (!P.sol) replier(P, P.repli);
+      // (31/12) … ni raide jusqu'à l'herbe : la fin du pas d'un coureur (arriver)
+      if (!P.sol && !FG && !P.jete && ctx.libre >= 1 && P.wC < 1) arriver(P, lisse((P.u - PAS.arrive[2]) / PAS.arrive[3]) * (1 - P.wC) * lisse((s - 1.6) / 0.9) * (1 - e.marche));
     }
     ecarterJambes(FG, dt);
     if (ctx.coup) cogner(ctx.coup, ctx);
