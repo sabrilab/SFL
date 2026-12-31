@@ -144,7 +144,10 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
   const [liens, setLiens] = useState<{ camp: Camp; ouvert: boolean }>({ camp: "Noirs", ouvert: false });
   const [envoi, setEnvoi] = useState(false);
   // La place s'est vidée sous le panneau : il se ferme pour de bon.
-  if (consignes.ouvert && !places[consignes.cle]) setConsignes({ ...consignes, ouvert: false });
+  if (consignes.ouvert && !places[consignes.cle]) {
+    setConsignes({ ...consignes, ouvert: false });
+    setChoix(null);
+  }
   const racine = useRef<HTMLDivElement>(null);
   const publiee = !!c.feuille?.publiee;
 
@@ -275,7 +278,7 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
       placeChoisie && campChoisi && numeroChoisi
         ? () => {
             haptique.choix();
-            faire(basculerRole(places, "capitaine", nomChoisi));
+            changer(basculerRole(places, "capitaine", nomChoisi));
           }
         : undefined,
     consignes: placeChoisie ? nombreDeConsignes(places, placeChoisie) : 0,
@@ -498,9 +501,20 @@ export function ComposerOnze({ c, saison }: { c: ConceptLu; saison: Saison }) {
           // Le joueur suivant qu'on touche se choisit, il ne prend pas sa place.
           if (!ouvert) setChoix(null);
         }}
-        places={places} cle={consignes.cle} onChanger={changer} />
+        places={places}
+        cle={consignes.cle}
+        onChanger={changer}
+      />
 
-      <LiensOnze open={liens.ouvert} onOpenChange={(ouvert) => setLiens((l) => ({ ...l, ouvert }))} camp={liens.camp} traits={traitsDe(places, liens.camp, lire)} />
+      <LiensOnze
+        open={liens.ouvert}
+        onOpenChange={(ouvert) => {
+          setLiens((l) => ({ ...l, ouvert }));
+          if (!ouvert) setChoix(null);
+        }}
+        camp={liens.camp}
+        traits={traitsDe(places, liens.camp, lire)}
+      />
 
       <ChoisirJoueurs
         open={chercher}

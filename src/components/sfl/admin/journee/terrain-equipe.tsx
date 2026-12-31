@@ -13,7 +13,7 @@
 // même que sur les feuilles de match (Bola, 31/12), le brassard, et le signe
 // des consignes (consignes-onze.tsx). L'adversaire que presse le joueur choisi
 // est dans le viseur, sur son terrain. Sous les cartes, les liens entre voisins
-// (lib/sfl/liens.ts) ; un joueur choisi, les siens portent leur note.
+// (lib/sfl/liens.ts) ; un joueur choisi, ses voisins portent la leur.
 //
 // Tout se touche (composer-onze.tsx) : data-place reçoit, data-nom se prend
 // (use-carte-tenue.ts).
@@ -201,6 +201,8 @@ export function TerrainEquipe({
   const points = new Map(champ.map(({ numero, u, v }) => [cleDe(camp, numero), point(u, v)]));
   const lien = noteDeLien(traits);
   const siens = traits.filter((t) => t.a === choisie || t.b === choisie);
+  /** La note du lien avec le joueur choisi, sur la carte de chacun de ses voisins. */
+  const lies = new Map(siens.map((t) => [t.a === choisie ? t.b : t.a, t.lien.note]));
   return (
     <>
       <div ref={ref} className="te" data-camp={camp}>
@@ -237,18 +239,11 @@ export function TerrainEquipe({
             Liens <b>{lien}</b>
           </button>
         )}
-        {siens.map((t) => {
-          const [p, q] = [points.get(t.a)!, points.get(t.b)!];
-          return (
-            <span key={t.a + t.b} className="lien-note te__lien-note" data-ton={tonDe(t.lien.note)} style={{ left: `${(p.x + q.x) / 2}%`, top: `${(p.y + q.y) / 2}%` }}>
-              {t.lien.note}
-            </span>
-          );
-        })}
         {champ.map(({ numero, role, u, v }) => {
           const { nom, accord: a, props } = bouton(cleDe(camp, numero), role);
+          const lie = lies.get(cleDe(camp, numero));
           return (
-            <button key={numero} {...props} className="te__place" style={ou(u, v)}>
+            <button key={numero} {...props} aria-label={lie === undefined ? props["aria-label"] : `${props["aria-label"]}, lien ${lie}`} className="te__place" style={ou(u, v)}>
               {nom ? <CarteDebout nom={nom} camp={camp} largeur={largeur * 0.148} /> : <span className="te__vide" style={{ width: largeur * 0.148, height: largeur * 0.148 * 1.617 }} />}
               <span className="te__role" data-accord={a ?? undefined}>
                 {role}
@@ -260,6 +255,11 @@ export function TerrainEquipe({
               )}
               {nom && nom === capitaine && <b className="te__brassard">C</b>}
               {nom && signes(cleDe(camp, numero))}
+              {lie !== undefined && (
+                <span className="lien-note te__lien-note" data-ton={tonDe(lie)}>
+                  {lie}
+                </span>
+              )}
               {nom && <span className="te__nom">{nom.split(" ")[0]}</span>}
             </button>
           );

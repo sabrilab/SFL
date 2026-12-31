@@ -174,14 +174,19 @@ assert.deepEqual([direAdversaire({ B7: "Adil Zerhoui", B9: "Adil" }, "B7"), dire
   } as unknown as Saison;
   const lire = liensDe(saison);
   const { note, ...faits } = lire("Zakary", "Kylian");
-  assert.deepEqual([faits, lire("Kylian", "Zakary").note], [{ ensemble: 1, contre: 1, buts: 6 }, note], "5 · ensemble, l'un contre l'autre, buts et passes D ; dans les deux sens");
+  assert.deepEqual([faits, lire("Kylian", "Zakary").note], [{ ensemble: 1, contre: 1, buts: [3, 3] }, note], "5 · ensemble, l'un contre l'autre, buts et passes D ; dans les deux sens");
   assert.ok(note > lire("Kylian", "Adil").note && lire("Kylian", "Adil").note > 0, "5 · les passes font monter le lien ; jouer contre compte un peu");
   assert.deepEqual([lire("Kylian", "Adil").ensemble, lire("Adil", "X1").note, lire("Kylian", "Personne").note], [0, 0, 0], "5 · ni match à venir, ni place d'Xtratime");
   assert.deepEqual([0, 29, 30, 59, 60, 99].map(tonDe), ["rouge", "rouge", "orange", "orange", "vert", "vert"]);
   for (const f of formations) {
     const traits = voisinsDe(f);
+    const places = placesDe(f);
+    for (const a of places) for (const b of places) if (a.numero < b.numero && Math.abs(a.u - b.u) < 0.148) assert.ok(Math.abs(a.v - b.v) > 0.2279, `5 · ${f} : ${a.numero} et ${b.numero} se couvrent`);
     assert.ok(traits.length >= 13 && traits.length <= 24 && placesDe(f).every((p) => traits.some((t) => t.includes(p.numero))), `5 · ${f} : chacun a un voisin`);
   }
+  for (const f of ["4-4-2", "4-4-2 double pivot", "4-2-3-1", "4-5-1"] as const) assert.ok(["2-7", "3-11"].every((c) => voisinsDe(f).some((t) => [...t].sort((x, y) => x - y).join("-") === c)), `5 · ${f} : chaque latéral est lié à son ailier`);
+  const inverse = lire("Adil", "Zakary");
+  assert.deepEqual([inverse.ensemble, inverse.contre, inverse.buts], [0, 1, [0, 0]]);
   assert.deepEqual([traitsDe({ N9: "Kylian", N1: "Zakary" }, "Noirs", lire), noteDeLien([])], [[], null], "5 · deux places sans lien, pas de trait");
   const duo = traitsDe({ N4: "Kylian", N5: "Zakary" }, "Noirs", lire);
   assert.deepEqual([duo.map((t) => [t.a, t.b].sort()), noteDeLien(duo)], [[["N4", "N5"]], note]);

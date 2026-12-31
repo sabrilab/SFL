@@ -12,10 +12,10 @@ import "./terrain-equipe.css";
 
 const s = (n: number) => (n > 1 ? "s" : "");
 
-/** « 3 matchs ensemble, 2 contre », puis « 47 buts et passes D à deux ». */
+/** « 3 matchs ensemble, 2 contre », puis ce que chacun y a fait, dans l'ordre des noms : « 28 et 19 buts et passes D ». */
 function direLien({ ensemble, contre, buts }: Lien) {
-  const matchs = ensemble ? `${ensemble} match${s(ensemble)} ensemble${contre ? `, ${contre} contre` : ""}` : contre ? `${contre} match${s(contre)} l'un contre l'autre` : "Jamais sur le même terrain";
-  return ensemble && buts ? [matchs, `${buts} buts et passes D à deux`] : [matchs];
+  const matchs = ensemble ? `${ensemble} match${s(ensemble)} ensemble${contre ? `, ${contre} contre` : ""}` : contre ? `${contre} match${s(contre)} l'un contre l'autre` : "Aucun match noté ensemble";
+  return buts[0] + buts[1] ? [matchs, `${buts[0]} et ${buts[1]} buts et passes D`] : [matchs];
 }
 
 export function LiensOnze({ open, onOpenChange, camp, traits }: { open: boolean; onOpenChange: (o: boolean) => void; camp: Camp; traits: Trait[] }) {
@@ -42,9 +42,9 @@ export function LiensOnze({ open, onOpenChange, camp, traits }: { open: boolean;
                   ))}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ligne font-semibold">{noms.join(" et ")}</span>
+                  <span className="block text-ligne leading-snug font-semibold">{noms.join(" et ")}</span>
                   {direLien(lien).map((ligne) => (
-                    <span key={ligne} className="block truncate text-corps leading-snug text-encre-3">
+                    <span key={ligne} className="block text-corps leading-snug text-encre-3">
                       {ligne}
                     </span>
                   ))}

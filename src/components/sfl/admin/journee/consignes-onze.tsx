@@ -37,6 +37,8 @@ export function ConsignesOnze({
 }) {
   /** « Individuel » touché, l'adversaire pas encore. */
   const [viser, setViser] = useState(false);
+  // Fermé sans passer par la croix (sa place s'est vidée) : le viseur aussi.
+  if (viser && !open) setViser(false);
   const nom = places[cle];
   const camp = campDe(cle);
   if (!nom || !camp) return null;
@@ -72,7 +74,12 @@ export function ConsignesOnze({
 
   return (
     <Sheet open={open} onOpenChange={fermer} titre={`Consignes de ${nom}`}>
-      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] max-w-[560px] rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+      <SheetContent
+        side="bottom"
+        // Le bouton d'où l'on venait a quitté l'écran : au clavier, on revient sur le joueur.
+        finalFocus={() => document.querySelector<HTMLElement>(`[data-place="${cle}"]`)}
+        className="mx-auto max-h-[92dvh] max-w-[560px] rounded-t-[28px] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]"
+      >
         <SheetHeader className="flex-row items-center gap-3 px-5 pt-5 pb-0">
           <CarteDe name={nom} size={FORMAT_CARTE.petite} inerte />
           <span className="min-w-0">

@@ -50,6 +50,7 @@
 
 /* L'adversaire que presse le joueur choisi : quatre coins, comme un viseur. */
 .te__place[data-cible]::after, .viseur__place[aria-selected="true"]::after { content: ""; position: absolute; inset: -9px -9px 7px; --v: var(--viseur, currentColor); background: linear-gradient(var(--v) 0 0) 0 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 0 / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 0 / 3.5px 14px, linear-gradient(var(--v) 0 0) 0 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 0 100% / 3.5px 14px, linear-gradient(var(--v) 0 0) 100% 100% / 14px 3.5px, linear-gradient(var(--v) 0 0) 100% 100% / 3.5px 14px; background-repeat: no-repeat; pointer-events: none; }
+.te__place[data-cible]::after { left: calc(50% - 7.4cqw - 9px); right: calc(50% - 7.4cqw - 9px); }
 .te__place[data-cible] { z-index: 2; }
 
 /* La note de l'équipe et celle de ses lignes, dans les coins libres à côté du but. */
@@ -66,12 +67,13 @@
 .te__liens path + path { stroke: var(--t); stroke-width: 4px; }
 .te__liens g { transition: opacity 0.15s; }
 .te__liens[data-choix] g:not([data-sien]) { opacity: 0.18; }
-.lien-note { display: inline-grid; flex: none; place-items: center; min-width: 34px; height: 26px; padding: 0 7px; border-radius: 99px; background: var(--t); color: #fff; font-size: 13px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.lien-note[data-ton="orange"] { color: #0b0b0c; }
+.lien-note { display: inline-grid; flex: none; place-items: center; min-width: 34px; height: 26px; padding: 0 7px; border-radius: 99px; background: var(--t); color: #0b0b0c; font-size: 13px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.lien-note[data-ton="rouge"] { color: #fff; }
 .lien-note--grande { height: 32px; padding: 0 11px; font-size: 17px; }
-.te__lien-note { position: absolute; z-index: 4; min-width: 0; height: 21px; padding: 0 6px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
+/* Sur le buste : ni le visage, ni le poste, ni la note du joueur. */
+.te__lien-note { position: absolute; left: 50%; top: 15.4cqw; min-width: 0; height: 21px; padding: 0 6px; border: 1.5px solid #0b0b0c; font-size: 12px; transform: translate(-50%, -50%); pointer-events: none; }
 .te__lien { position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 99px; background: var(--trait); color: var(--fond); font-size: 12px; font-weight: 700; line-height: 1; }
-.te__lien::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--t); }
+.te__lien::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px #0b0b0c; }
 .te__lien::after { content: ""; position: absolute; inset: -9px -8px; }
 .te__lien b { font-weight: 800; font-variant-numeric: tabular-nums; }
 
